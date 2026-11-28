@@ -13,9 +13,11 @@ These ideas are parked for later and are not built. They're roughly ordered by h
 - **Multi-fidelity sensing:** a fast, noisy gamma probe (thorium as a proxy for REE) plus a slow, accurate XRF spot reading. The GP would use a different noise level per sensor.
 - **Interactive viewer (Pygame or Godot):** place ore and hazards, and toggle the truth, belief, uncertainty and pheromone layers.
 - **Leach kinetics:** a shrinking-core model with mass-transfer limits. States: [C_REE_liquid, C_REE_solid, biomass, pH]. Arrhenius kinetics and Langmuir uptake.
-- **Biological leaching:** organic-acid-producing microbes (e.g. *Gluconobacter oxydans*), and lanmodulin-style selective REE capture.
+- **Bioreactor instead of an acid leach (the "fungus garden" made literal).** Organic-acid-producing microbes (e.g. *Gluconobacter oxydans*) leach the ore, and lanmodulin-style proteins could capture REE selectively. Model Monod growth, acid production and leach kinetics. Compare acid leach vs. bioleach on kWh/kg, reagent per kg, residence time and recovery. Bioleaching is slower, so batch results come back later: test how a longer feedback delay slows the swarm's learning.
 - **Other feedstocks:** copper mine waste, tailings, coal ash.
-- **Heterogeneous swarm:** separate scout, digger and hauler morphologies, possibly evolved per mine.
+- **Heterogeneous swarm (castes):** separate scout, digger and hauler morphologies, possibly evolved per mine. In bigger mines, haul distance grows, so a dedicated hauler caste (no cutter, bigger bucket) should pay off.
+- **"Replete" robots:** honeypot ants have repletes, workers that store food in their own bodies for the colony. The robot version is a mobile battery and ore buffer parked at a tunnel junction. It tops up passing robots, so the charger comes to the swarm. It's a direct attack on the charger bottleneck.
+- **Colony growth and scale-up:** reinvest output into new robots and new leach capacity (e.g. containerised fabrication at the mine). Find when growth pays back. Extend the mass and energy balance to a full-size mine to test feasibility.
 - **Central dispatcher comparison:** a central auction-based dispatcher vs. the decentralised ant rules, under good and bad comms.
 - **Unreal Engine:** a photoreal digital-factory version.
 

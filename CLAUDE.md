@@ -28,4 +28,4 @@ runs/       per-tick JSON logs (generated, git-ignored)
 - Python venv in `venv/` (git-ignored): numpy, scipy, matplotlib, pillow, pytest.
 - Run: `venv/bin/python scripts/run_sim.py --seed 42`. Tests: `venv/bin/python -m pytest tests/`.
 - Godot 4.x (Matt will install). Git LFS is not installed yet. It's only needed if large binary assets appear; prefer small or procedural assets.
-- GitHub repo to create: `MattillaTheHun/swarm-mining-twin` (public). Matt creates it on github.com, or installs the `gh` CLI and runs `gh auth login` himself.
+- GitHub: https://github.com/MattillaTheHun/swarm-mining-twin (public, created Nov 28, 2026). Remote `origin` uses SSH, and Matt's SSH key is already authorised. This repo's git config uses Matt's GitHub noreply email; keep it that way so his personal email never lands in public history. The `gh` CLI isn't installed.
