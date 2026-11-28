@@ -20,3 +20,7 @@ CLAUDE.local.md
 # Generated sim logs
 runs/
 .pytest_cache/
+
+# Game demo: local high scores
+game/highscores.json
+game/highscores.json.tmp

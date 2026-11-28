@@ -1,0 +1,3 @@
+# Optional: only needed for the game demo (venv/bin/python -m game).
+-r requirements.txt
+pygame>=2.6
