@@ -1,0 +1,91 @@
+"""All simulation parameters in one place.
+
+Every number here is illustrative: chosen to make the dynamics visible, not
+fitted to a real mine. Units are noted next to each field.
+Time: 1 tick = 1 minute. A 12-hour shift is 720 ticks.
+"""
+from dataclasses import dataclass, asdict
+
+
+@dataclass
+class SimConfig:
+    # --- run -------------------------------------------------------------
+    seed: int = 42
+    ticks: int = 720                  # one 12-hour shift
+    frame_every: int = 4              # keep a render snapshot every N ticks
+
+    # --- mine ------------------------------------------------------------
+    width: int = 60                   # cells (1 cell ~ 1 m of narrow drift)
+    height: int = 40
+    n_veins: int = 4
+    background_grade: float = 0.04    # % TREO in host rock
+    vein_grade_min: float = 0.9       # peak % TREO of a vein
+    vein_grade_max: float = 2.4
+    vein_sigma: float = 1.1           # vein half-width (cells, Gaussian sigma)
+    cell_tonnes: float = 0.5          # tonnes of rock per excavated cell
+    cutoff_grade: float = 0.30        # % TREO; loads below this go to waste
+    start_drift_len: int = 7          # cells of pre-existing access drift
+
+    # --- fleet & energy (battery in % of capacity) -----------------------
+    n_robots: int = 8
+    scout_fraction: float = 0.25      # share of robots with the high-kappa "scout" role
+    n_bays: int = 1                   # charging bays at the portal
+    battery_kwh: float = 4.0          # usable pack size, for kWh accounting
+    move_cost: float = 0.40           # % battery per cell moved
+    dig_cost: float = 1.50            # % battery per tick of digging
+    idle_cost: float = 0.03           # % battery per tick idle / waiting
+    charge_rate: float = 2.5          # % battery per tick on a bay
+    charge_target: float = 98.0       # leave the bay at this level
+    battery_margin: float = 8.0       # safety reserve when deciding to go home
+    dig_ticks: int = 3                # ticks to excavate one cell
+    bucket_cells: int = 2             # cells of rock per haul trip
+
+    # --- collisions ------------------------------------------------------
+    replan_after: int = 4             # blocked ticks before choosing a new target
+    swap_after: int = 3               # head-on blocked ticks before squeezing past
+
+    # --- sensing & GP belief --------------------------------------------
+    sensor_range: float = 2.0         # cells
+    sensor_noise: float = 0.18        # % TREO, std of one reading
+    sensor_bias_std: float = 0.04     # % TREO, per-robot calibration bias
+    assay_noise: float = 0.03         # % TREO, std of the assay on dug rock
+    gp_prior_mean: float = 0.15       # % TREO, what we assume before any data
+    gp_signal_std: float = 0.55       # % TREO, how far grades swing from the prior
+    gp_length_scale: float = 1.8      # cells, how far one reading "informs" neighbours
+    gp_refit_every: int = 10          # ticks between GP refits
+    gp_max_points: int = 1600         # cap on observed cells used in a refit
+    confident_std: float = 0.20       # % TREO; a cell is "known" below this std
+
+    # --- decision rule (the ant rules) ----------------------------------
+    kappa_scout: float = 2.0          # UCB weight on uncertainty for scouts
+    kappa_forager: float = 0.3        # ... and for foragers
+    lookahead: int = 4                # cells: faces are valued by the best rock behind them
+    lookahead_discount: float = 0.8
+    travel_weight: float = 0.006      # % TREO-equivalent per cell of travel
+    crowd_radius: float = 4.0         # cells
+    crowd_penalty: float = 0.25       # per other robot targeting a nearby face
+    pheromone_weight: float = 0.15    # % TREO-equivalent per unit of pheromone
+
+    # --- beacons ("digital pheromones") ---------------------------------
+    beacon_spacing: float = 6.0       # drop a beacon if none is this close
+    beacon_range: float = 3.0         # BLE/UWB read/write range (cells)
+    pheromone_tau: float = 90.0       # ticks; evaporation time constant
+    pheromone_trail_len: float = 15.0 # cells; deposit fades with distance from the face
+    gossip_rate: float = 0.05         # share of difference exchanged with neighbour beacons
+
+    # --- leach column & feedback loop ("fungus garden") -----------------
+    feedback: bool = True             # learn recovery from batch results
+    leach_temp_c: float = 35.0
+    leach_ph: float = 1.8
+    leach_hours: float = 24.0         # residence time
+    leach_delay_ticks: int = 60       # batch result arrives this long after feeding
+    leach_noise: float = 0.03         # std of a measured batch recovery
+    recovery_prior: float = 0.70      # assumed recovery before any results
+    recovery_signal_std: float = 0.20
+    recovery_length_scale: float = 5.0
+    slurry_water_ratio: float = 2.0   # t water per t ore
+    ambient_c: float = 15.0
+    heat_recovery: float = 0.0        # fraction of heating energy recovered
+
+    def to_dict(self):
+        return asdict(self)

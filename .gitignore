@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Godot
+.godot/
+*.import
+export_presets.cfg
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+
+# Claude Code private notes
+CLAUDE.local.md
+
+# Generated sim logs
+runs/
+.pytest_cache/
