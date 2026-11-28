@@ -24,6 +24,8 @@ class SimConfig:
     vein_sigma: float = 1.1           # vein half-width (cells, Gaussian sigma)
     cell_tonnes: float = 0.5          # tonnes of rock per excavated cell
     cutoff_grade: float = 0.30        # % TREO; loads below this go to waste
+    carbonate_zones: int = 2          # poorly-leaching zones, each centred on a vein
+    carbonate_strength: float = 0.45  # how much a zone cuts leachability at its centre
     start_drift_len: int = 9          # cells of pre-existing access drift (2 lanes wide)
 
     # --- fleet & energy (battery in % of capacity) -----------------------

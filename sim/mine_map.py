@@ -87,9 +87,9 @@ class MineMap:
         base = (base - base.min()) / (np.ptp(base) + 1e-9)
         leach = 0.60 + 0.32 * base
         rr, cc = np.mgrid[0:self.h, 0:self.w]
-        for v in self.veins[:2]:                       # poor zones sit on rich veins: a real trap
+        for v in self.veins[: self.cfg.carbonate_zones]:   # poor zones sit on rich veins: a real trap
             r0, c0 = v["points"][len(v["points"]) // 2]
-            leach -= 0.45 * np.exp(-((rr - r0) ** 2 + (cc - c0) ** 2) / (2 * 4.0 ** 2))
+            leach -= self.cfg.carbonate_strength * np.exp(-((rr - r0) ** 2 + (cc - c0) ** 2) / (2 * 4.0 ** 2))
         return np.clip(leach, 0.15, 0.95)
 
     # ------------------------------------------------------------------ queries

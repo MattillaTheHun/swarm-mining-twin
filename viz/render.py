@@ -283,7 +283,7 @@ def render_kpis(sim, path, summary):
 
 
 def render_map_preview(sim, path):
-    """Static look at the hidden mine: grade, leachability and the starting tunnels."""
+    """Static look at the hidden mine before any digging: grade, leachability, starting drift."""
     mine = sim.mine
     fig, axs = plt.subplots(1, 2, figsize=(12, 4.4), dpi=110)
     fig.subplots_adjust(left=0.02, right=0.93, top=0.84, bottom=0.04, wspace=0.18)
@@ -301,5 +301,70 @@ def render_map_preview(sim, path):
         ax.imshow(t, cmap=plt.matplotlib.colors.ListedColormap([S.TUNNEL]), interpolation="nearest")
         ax.annotate("portal + charger", (mine.entrance[1], mine.entrance[0]), xytext=(4, mine.mid + 9),
                     fontsize=7.5, color=S.INK_2, arrowprops=dict(arrowstyle="-", color=S.MUTED, lw=0.8))
+    fig.savefig(path)
+    plt.close(fig)
+
+
+# ---------------------------------------------------------------- experiment charts
+def _mean_range(rows, key, sub=None):
+    vals = np.array([(r[key][sub] if sub else r[key]) for r in rows], dtype=float)
+    return vals.mean(), vals.min(), vals.max()
+
+
+def render_what_if(results, path, fleets, bays, seeds):
+    fig, axs = plt.subplots(1, 2, figsize=(13, 4.8), dpi=110)
+    fig.subplots_adjust(left=0.06, right=0.97, top=0.78, bottom=0.13, wspace=0.22)
+    fig.text(0.06, 0.94, "WHAT-IF: FLEET SIZE × CHARGING BAYS", fontsize=14, weight="bold")
+    fig.text(0.06, 0.885, f"48-hour runs · line = mean of {len(seeds)} mines (seeds) · band = range across mines",
+             fontsize=9, color=S.MUTED)
+    series = {1: (S.STATE_COLORS["travel"], "1 charging bay"), 2: (S.STATE_COLORS["dig"], "2 charging bays")}
+    for ax, (key, sub, title) in zip(axs, [("kg_treo_recovered", None, "Rare-earth oxide recovered (kg / 48 h)"),
+                                           ("fleet_time_split_pct", "queue", "Fleet time spent queuing at the charger (%)")]):
+        for b in bays:
+            color, label = series[b]
+            stats = [_mean_range([r for r in results if r["n_bays"] == b and r["n_robots"] == n], key, sub)
+                     for n in fleets]
+            mean = np.array([s[0] for s in stats])
+            lo = np.array([s[1] for s in stats])
+            hi = np.array([s[2] for s in stats])
+            ax.fill_between(fleets, lo, hi, color=color, alpha=0.10, linewidth=0)
+            ax.plot(fleets, mean, color=color, label=label)
+            ax.scatter(fleets, mean, s=36, color=color, edgecolors=S.SURFACE, linewidths=2, zorder=3)
+            ax.annotate(label, (fleets[-1], mean[-1]), xytext=(6, 0), textcoords="offset points",
+                        va="center", fontsize=8, color=S.INK)
+        ax.set_title(title)
+        ax.set_xlabel("robots in the fleet")
+        ax.set_xticks(fleets)
+        ax.set_xlim(fleets[0] - 0.5, fleets[-1] + 3.2)
+        ax.set_ylim(bottom=0)
+        ax.legend(loc="upper left", fontsize=7.5)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def render_ablation(results, path, variants, seeds):
+    metrics = [("kg_treo_recovered", "Rare-earth oxide recovered (kg / 48 h)", "{:.0f}"),
+               ("plant_recovery_pct", "Plant recovery (%)", "{:.0f}%"),
+               ("dilution_pct", "Dilution (% of rock dug that is waste)", "{:.0f}%")]
+    fig, axs = plt.subplots(1, 3, figsize=(14, 4.4), dpi=110)
+    fig.subplots_adjust(left=0.12, right=0.98, top=0.76, bottom=0.1, wspace=0.12)
+    fig.text(0.02, 0.94, "WHAT EACH RULE IS WORTH", fontsize=14, weight="bold")
+    fig.text(0.02, 0.885, f"same {len(seeds)} mines, same 8-robot fleet, 48 h · bar = mean · dots = individual mines",
+             fontsize=9, color=S.MUTED)
+    yy = np.arange(len(variants))[::-1]
+    for j, (ax, (key, title, fmt)) in enumerate(zip(axs, metrics)):
+        means = []
+        for y, v in zip(yy, variants):
+            vals = np.array([r[key] for r in results if r["variant"] == v], dtype=float)
+            means.append(vals.mean())
+            ax.barh(y, vals.mean(), height=0.36, color=S.STATE_COLORS["haul"], zorder=2)
+            ax.scatter(vals, np.full(vals.size, y), s=12, color=S.INK_2, alpha=0.7, linewidths=0, zorder=3)
+        xmax = max(max(r[key] for r in results), 1) * 1.22
+        for y, m in zip(yy, means):
+            ax.text(xmax * 0.995, y, fmt.format(m), va="center", ha="right", fontsize=8.5, color=S.INK)
+        ax.set_xlim(0, xmax)
+        ax.set_yticks(yy, variants if j == 0 else [""] * len(variants), fontsize=8.5)
+        ax.grid(axis="y", visible=False)
+        ax.set_title(title, fontsize=9.5)
     fig.savefig(path)
     plt.close(fig)

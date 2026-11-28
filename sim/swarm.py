@@ -53,9 +53,10 @@ class SwarmManager:
             rec_factor = np.ones_like(mean)
         rock = ~sim.mine.tunnel
         for role, kappa in (("scout", cfg.kappa_scout), ("forager", cfg.kappa_forager)):
-            ucb = (mean + kappa * std) * rec_factor
-            ahead = maximum_filter(np.where(rock, ucb, -1.0), footprint=self.footprint, mode="constant", cval=-1.0)
-            self.value_maps[role] = np.maximum(ucb, cfg.lookahead_discount * ahead)
+            for key, factor in ((role, rec_factor), (role + "_grade", 1.0)):
+                ucb = (mean + kappa * std) * factor
+                ahead = maximum_filter(np.where(rock, ucb, -1.0), footprint=self.footprint, mode="constant", cval=-1.0)
+                self.value_maps[key] = np.maximum(ucb, cfg.lookahead_discount * ahead)
 
     # ---------------------------------------------------------------- choosing
     def assign(self, robot):
@@ -100,10 +101,15 @@ class SwarmManager:
             dd = np.hypot(rr[:, None] - o[None, :, 0], cc[:, None] - o[None, :, 1])
             crowd = (dd <= cfg.crowd_radius).sum(1)
             score[rr, cc] -= cfg.crowd_penalty * crowd
+        if robot.role == "forager":
+            # leave the nest only for faces worth it on grade (+ pheromone) alone;
+            # the learned recovery map then decides WHICH of those faces to dig
+            gate = score - self.value_maps["forager"] + self.value_maps["forager_grade"]
+            cand &= gate >= cfg.forager_min_score
+            if not cand.any():
+                return None      # nothing worth digging yet: wait in the nest to be recruited
         score = np.where(cand, score, -np.inf)
         face = np.unravel_index(int(np.argmax(score)), score.shape)   # ties -> lowest index (deterministic)
-        if robot.role == "forager" and score[face] < cfg.forager_min_score:
-            return None          # nothing worth digging yet: wait in the nest to be recruited
         r, c = face
         best, best_d = None, np.inf
         for nb in mine.neighbors(face):
