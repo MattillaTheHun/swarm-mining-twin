@@ -1,0 +1,86 @@
+"""Invariants the simulation must always satisfy. Run: venv/bin/python -m pytest tests/"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from sim.belief import GPBelief  # noqa: E402
+from sim.config import SimConfig  # noqa: E402
+from sim.pheromones import BeaconNetwork  # noqa: E402
+from sim.processing import kinetic_fraction  # noqa: E402
+from sim.simulation import Simulation  # noqa: E402
+
+SHORT = dict(ticks=400)
+
+
+def test_same_seed_same_result():
+    a = Simulation(SimConfig(seed=11, **SHORT), record_frames=False).run()
+    b = Simulation(SimConfig(seed=11, **SHORT), record_frames=False).run()
+    assert json.dumps(a, sort_keys=True, default=float) == json.dumps(b, sort_keys=True, default=float)
+
+
+def test_different_seed_different_mine():
+    a = Simulation(SimConfig(seed=1, **SHORT), record_frames=False)
+    b = Simulation(SimConfig(seed=2, **SHORT), record_frames=False)
+    assert not np.allclose(a.mine.grade, b.mine.grade)
+
+
+@pytest.mark.parametrize("seed", [3, 42])
+def test_one_robot_per_tunnel_cell_and_battery_bounds(seed):
+    sim = Simulation(SimConfig(seed=seed, **SHORT), record_frames=False)
+    for _ in range(sim.cfg.ticks):
+        sim.step()
+        cells = [r.pos for r in sim.robots if not sim.mine.is_yard(r.pos)]
+        assert len(cells) == len(set(cells)), f"collision at tick {sim.tick}"
+        for r in sim.robots:
+            assert 0.0 <= r.battery <= 100.0
+            assert sim.mine.tunnel[r.pos], "robot inside solid rock"
+    assert all(r.state.value != "stranded" for r in sim.robots)
+
+
+def test_mass_balance_closes():
+    sim = Simulation(SimConfig(seed=5, **SHORT), record_frames=False)
+    sim.run()
+    cfg, leach = sim.cfg, sim.leach
+    in_buckets = sum(len(r.cargo) for r in sim.robots) * cfg.cell_tonnes
+    dug_t = sim.cells_dug * cfg.cell_tonnes
+    assert leach.ore_t + leach.waste_t + in_buckets == pytest.approx(dug_t)
+    assert 0 <= leach.recovered_kg <= leach.metal_fed_kg
+
+
+def test_gp_recovers_a_known_field():
+    rng = np.random.default_rng(0)
+    rr, cc = np.indices((30, 30))
+    truth = 0.5 + 0.4 * np.sin(rr / 5.0) * np.cos(cc / 6.0)
+    gp = GPBelief(truth.shape, prior_mean=0.5, signal_std=0.4, length_scale=3.0)
+    pts = rng.integers(0, 30, size=(250, 2))
+    gp.add(pts[:, 0], pts[:, 1], truth[pts[:, 0], pts[:, 1]] + rng.normal(0, 0.05, 250), 0.05)
+    gp.refit()
+    rmse = np.sqrt(((gp.mean - truth) ** 2).mean())
+    assert rmse < 0.08
+    # uncertainty is lower where we measured than far away from every reading
+    far = GPBelief((30, 30), 0.5, 0.4, 3.0)
+    assert gp.std.mean() < far.std.mean()
+
+
+def test_pheromone_evaporates_and_gossips():
+    cfg = SimConfig()
+    net = BeaconNetwork(cfg, (20, 20))
+    net.maybe_drop((10, 5), 0)
+    net.maybe_drop((10, 5 + int(cfg.beacon_spacing) + 1), 0)
+    net.deposit((10, 5), 1.0, 0)
+    assert net.read((10, 5), 0) == pytest.approx(1.0)
+    later = net.read((10, 5), int(cfg.pheromone_tau))
+    assert later == pytest.approx(np.exp(-1), rel=1e-6)
+    net.gossip(10)
+    assert net.current(10)[1] > 0          # the neighbour picked some up
+
+
+def test_leach_kinetics_behave():
+    assert 0 < kinetic_fraction(35, 1.8, 24) < 1
+    assert kinetic_fraction(50, 1.8, 24) > kinetic_fraction(25, 1.8, 24)   # Arrhenius: hotter is faster
+    assert kinetic_fraction(35, 1.8, 24) > kinetic_fraction(35, 3.5, 24)   # pH away from optimum is slower

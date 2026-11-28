@@ -20,7 +20,8 @@ class MineMap:
         self.tunnel = np.zeros((self.h, self.w), dtype=bool)
         self.tunnel[self.yard] = True
         for c in range(self.drift_start[1], self.drift_start[1] + cfg.start_drift_len):
-            self.tunnel[self.mid, c] = True
+            self.tunnel[self.mid, c] = True          # old exploration drift: two lanes, so robots can pass
+            self.tunnel[self.mid + 1, c] = True
         self.dug_tick = np.full((self.h, self.w), -1, dtype=int)  # when each cell was excavated
 
     # ------------------------------------------------------------------ layout
@@ -122,6 +123,13 @@ class MineMap:
         mask[:, 0] = mask[:, -1] = False
         mask[:, :3] = False                             # keep the surface yard intact
         return mask
+
+    def tunnel_neighbors8(self):
+        """How many of each cell's 8 neighbours are tunnel (1 = a drift tip, more = widening)."""
+        t = np.pad(self.tunnel.astype(int), 1)
+        h, w = self.h, self.w
+        return sum(t[1 + dr:1 + dr + h, 1 + dc:1 + dc + w]
+                   for dr in (-1, 0, 1) for dc in (-1, 0, 1) if (dr, dc) != (0, 0))
 
     def excavate(self, cell, tick):
         self.tunnel[cell] = True

@@ -1,0 +1,183 @@
+"""Simulation: owns the world and runs the shift, one tick (= 1 minute) at a time."""
+import json
+
+import numpy as np
+
+from .belief import GPBelief
+from .kpis import KPIRecorder
+from .mine_map import MineMap
+from .pathfinding import UNREACHABLE, bfs_distances
+from .pheromones import BeaconNetwork
+from .processing import LeachColumn
+from .robot import STATE_CODES, Robot, State
+from .sensors import GradeSensor
+from .swarm import SwarmManager
+
+
+class Simulation:
+    def __init__(self, cfg, record_frames=True):
+        self.cfg = cfg
+        self.rng = np.random.default_rng(cfg.seed)
+        self.mine = MineMap(cfg, self.rng)
+        shape = self.mine.grade.shape
+        self.belief = GPBelief(shape, cfg.gp_prior_mean, cfg.gp_signal_std, cfg.gp_length_scale,
+                               floor_std=cfg.sensor_bias_std / 2, max_points=cfg.gp_max_points)
+        self.recovery = GPBelief(shape, cfg.recovery_prior, cfg.recovery_signal_std, cfg.recovery_length_scale,
+                                 max_points=cfg.gp_max_points)
+        self.sensor = GradeSensor(cfg, self.rng)
+        self.beacons = BeaconNetwork(cfg, shape)
+        self.leach = LeachColumn(cfg, self.rng)
+        self.kpi = KPIRecorder()
+        n_scouts = int(round(cfg.n_robots * cfg.scout_fraction))
+        self.robots = []
+        for i in range(cfg.n_robots):
+            scout = i % max(1, round(cfg.n_robots / max(n_scouts, 1))) == 0 and n_scouts > 0
+            role = "scout" if scout and sum(r.role == "scout" for r in self.robots) < n_scouts else "forager"
+            kappa = cfg.kappa_scout if role == "scout" else cfg.kappa_forager
+            bias = float(self.rng.normal(0, cfg.sensor_bias_std))
+            self.robots.append(Robot(i, role, kappa, bias, self.mine.entrance, cfg))
+        self.swarm = SwarmManager(self)
+        self.tick = 0
+        self.cells_dug = 0
+        self.record_frames = record_frames
+        self.frames = []            # snapshots for the GIF
+        self.belief_snaps = []      # (mean, std, recovery_mean) per refit
+        self.log_ticks = []         # per-tick robot states for Godot replay
+        self._dug_this_tick = []
+        self.beacons.maybe_drop(self.mine.drift_start, 0)
+        self._refresh_paths()
+        self._refit()
+
+    # ------------------------------------------------------------- helpers
+    def _refresh_paths(self):
+        self.dist_home, _ = bfs_distances(self.mine.tunnel, self.mine.entrance)
+        self.dist_home_f = np.where(self.dist_home >= UNREACHABLE, np.inf, self.dist_home.astype(float))
+        self.faces_mask = self.mine.faces()
+        self.widen = np.maximum(self.mine.tunnel_neighbors8() - 1, 0)
+
+    def _refit(self):
+        self.belief.refit()
+        if self.cfg.feedback:
+            self.recovery.refit()
+        self.swarm.update_value_maps()
+        self.kpi.update_map_metrics(self.mine, self.belief, self.cfg)
+        if self.record_frames:
+            self.belief_snaps.append((self.belief.mean.copy(), self.belief.std.copy(), self.recovery.mean.copy()))
+
+    def battery_critical(self, robot):
+        home = self.dist_home_f[robot.pos]
+        return robot.battery < home * self.cfg.move_cost + 0.5 * self.cfg.battery_margin
+
+    # ------------------------------------------------------------- events
+    def excavate(self, robot, face):
+        grade, leach = self.mine.excavate(face, self.tick)
+        robot.cargo.append((face, float(grade), float(leach)))
+        robot.steps_since_face = 0
+        self.cells_dug += 1
+        self._dug_this_tick.append(face)
+        # the dug rock is assayed precisely: a high-confidence reading for the map
+        self.belief.add(face[0], face[1], grade + self.rng.normal(0, self.cfg.assay_noise), self.cfg.assay_noise)
+        self._refresh_paths()
+
+    def unload(self, robot):
+        if robot.cargo:
+            self.leach.receive(robot.cargo, self.tick)
+            robot.cargo = []
+
+    def _lay_trail(self, robot):
+        """Haulers carrying ore mark the way back to it, stronger for richer, better-leaching loads."""
+        cfg = self.cfg
+        grade = np.mean([g for _, g, _ in robot.cargo])
+        if cfg.feedback:
+            r, c = robot.cargo[-1][0]
+            grade *= np.clip(self.recovery.mean[r, c], 0.05, 1.0) / cfg.recovery_prior
+        amount = cfg.pheromone_deposit * grade * np.exp(-robot.steps_since_face / cfg.pheromone_trail_len)
+        self.beacons.deposit(robot.pos, amount, self.tick)
+
+    # ------------------------------------------------------------- main loop
+    def step(self):
+        cfg = self.cfg
+        self.tick += 1
+        self._dug_this_tick = []
+        if self.tick % cfg.gp_refit_every == 0:
+            self._refit()
+        if cfg.feedback:
+            for _, cell, measured in self.leach.results_ready(self.tick):
+                self.recovery.add(cell[0], cell[1], measured, cfg.leach_noise / self.leach.frac)
+
+        for r in self.robots:                       # 1. decide (fixed id order -> deterministic)
+            r.think(self)
+            if r.dug:
+                r.battery -= cfg.dig_cost
+        self.swarm.move_all()                       # 2. move, highest priority first
+
+        for r in self.robots:                       # 3. energy, sensing, pheromones
+            if r.state in (State.CHARGE, State.STRANDED):
+                pass
+            elif r.moved:
+                r.battery -= cfg.move_cost
+            elif not r.dug:
+                r.battery -= cfg.idle_cost
+            if r.battery <= 0 and not self.mine.is_yard(r.pos):
+                r.battery, r.state, r.path = 0.0, State.STRANDED, []
+            r.battery = max(r.battery, 0.0)
+            in_yard = self.mine.is_yard(r.pos)
+            if not in_yard:
+                rows, cols, vals = self.sensor.read(self.mine, r.pos, r.bias)
+                if rows.size:
+                    self.belief.add(rows, cols, vals, cfg.sensor_noise)
+                if r.moved:
+                    self.beacons.maybe_drop(r.pos, self.tick)
+                    if r.cargo:
+                        r.steps_since_face += 1
+                        self._lay_trail(r)
+        self.swarm.serve_queue()
+        if self.tick % 5 == 0:
+            self.beacons.gossip(self.tick)
+        self._account_energy()
+        self.kpi.record(self)
+        self._log()
+
+    def _account_energy(self):
+        cfg = self.cfg
+        for r in self.robots:
+            if r.state == State.CHARGE:
+                r.energy_used += cfg.charge_rate    # energy drawn from the grid
+
+    def _log(self):
+        robots = [[r.id, int(r.pos[0]), int(r.pos[1]), STATE_CODES[r.state.value], round(r.battery, 1)]
+                  for r in self.robots]
+        self.log_ticks.append({"t": self.tick, "robots": robots,
+                               "dug": [[int(a), int(b)] for a, b in self._dug_this_tick]})
+        if self.record_frames and self.tick % self.cfg.frame_every == 0:
+            self.frames.append({
+                "tick": self.tick,
+                "robots": [(r.pos, r.state.value, r.role, r.battery, bool(r.cargo)) for r in self.robots],
+                "tunnel": self.mine.tunnel.copy(),
+                "snap": len(self.belief_snaps) - 1,
+                "beacons": (self.beacons.pos.copy(), self.beacons.current(self.tick)),
+                "row": len(self.kpi.rows) - 1,
+            })
+
+    def run(self, progress=False):
+        while self.tick < self.cfg.ticks:
+            self.step()
+            if progress and self.tick % 120 == 0:
+                print(f"  t={self.tick:4d}  kg TREO={self.leach.recovered_kg:7.1f}  "
+                      f"queue={len(self.swarm.queue)}  dug={self.cells_dug}")
+        return self.kpi.summary(self)
+
+    def write_log(self, path):
+        """Per-tick replay log (for the Godot 3D view)."""
+        m = self.mine
+        data = {
+            "config": self.cfg.to_dict(),
+            "width": m.w, "height": m.h,
+            "state_codes": STATE_CODES,
+            "portal": {"entrance": m.entrance, "dump": m.dump, "bays": m.bays},
+            "grade": np.round(m.grade, 3).tolist(),
+            "initial_tunnel": np.argwhere(m.tunnel & (m.dug_tick < 0)).tolist(),
+            "ticks": self.log_ticks,
+        }
+        with open(path, "w") as f:
+            json.dump(data, f, separators=(",", ":"))

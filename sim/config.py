@@ -2,7 +2,7 @@
 
 Every number here is illustrative: chosen to make the dynamics visible, not
 fitted to a real mine. Units are noted next to each field.
-Time: 1 tick = 1 minute. A 12-hour shift is 720 ticks.
+Time: 1 tick = 1 minute. The default run is 48 hours (four 12-hour shifts).
 """
 from dataclasses import dataclass, asdict
 
@@ -11,8 +11,8 @@ from dataclasses import dataclass, asdict
 class SimConfig:
     # --- run -------------------------------------------------------------
     seed: int = 42
-    ticks: int = 720                  # one 12-hour shift
-    frame_every: int = 4              # keep a render snapshot every N ticks
+    ticks: int = 2880                 # 48 hours = four 12-hour shifts
+    frame_every: int = 12             # keep a render snapshot every N ticks
 
     # --- mine ------------------------------------------------------------
     width: int = 60                   # cells (1 cell ~ 1 m of narrow drift)
@@ -24,7 +24,7 @@ class SimConfig:
     vein_sigma: float = 1.1           # vein half-width (cells, Gaussian sigma)
     cell_tonnes: float = 0.5          # tonnes of rock per excavated cell
     cutoff_grade: float = 0.30        # % TREO; loads below this go to waste
-    start_drift_len: int = 7          # cells of pre-existing access drift
+    start_drift_len: int = 9          # cells of pre-existing access drift (2 lanes wide)
 
     # --- fleet & energy (battery in % of capacity) -----------------------
     n_robots: int = 8
@@ -34,11 +34,11 @@ class SimConfig:
     move_cost: float = 0.40           # % battery per cell moved
     dig_cost: float = 1.50            # % battery per tick of digging
     idle_cost: float = 0.03           # % battery per tick idle / waiting
-    charge_rate: float = 2.5          # % battery per tick on a bay
+    charge_rate: float = 3.5          # % battery per tick on a bay
     charge_target: float = 98.0       # leave the bay at this level
     battery_margin: float = 8.0       # safety reserve when deciding to go home
-    dig_ticks: int = 3                # ticks to excavate one cell
-    bucket_cells: int = 2             # cells of rock per haul trip
+    dig_ticks: int = 2                # ticks to excavate one cell
+    bucket_cells: int = 4             # cells of rock per haul trip
 
     # --- collisions ------------------------------------------------------
     replan_after: int = 4             # blocked ticks before choosing a new target
@@ -64,13 +64,16 @@ class SimConfig:
     travel_weight: float = 0.006      # % TREO-equivalent per cell of travel
     crowd_radius: float = 4.0         # cells
     crowd_penalty: float = 0.25       # per other robot targeting a nearby face
-    pheromone_weight: float = 0.15    # % TREO-equivalent per unit of pheromone
+    pheromone_weight: float = 0.80    # % TREO-equivalent per unit of pheromone (recruitment)
+    widen_penalty: float = 0.15       # per extra neighbouring tunnel cell: keep drifts narrow in waste
+    forager_min_score: float = 0.30   # foragers only leave the nest for faces scoring above this
 
     # --- beacons ("digital pheromones") ---------------------------------
     beacon_spacing: float = 6.0       # drop a beacon if none is this close
     beacon_range: float = 3.0         # BLE/UWB read/write range (cells)
     pheromone_tau: float = 90.0       # ticks; evaporation time constant
     pheromone_trail_len: float = 15.0 # cells; deposit fades with distance from the face
+    pheromone_deposit: float = 0.12   # share of the load grade written per step while hauling
     gossip_rate: float = 0.05         # share of difference exchanged with neighbour beacons
 
     # --- leach column & feedback loop ("fungus garden") -----------------
