@@ -190,3 +190,9 @@ Every run is **seeded and deterministic**: the same seed gives byte-identical re
 - [ ] Unreal Engine photoreal version
 
 More ideas are in [docs/ideas_backlog.md](docs/ideas_backlog.md).
+
+---
+
+*Built for fun by [Matt Janas](https://www.linkedin.com/in/mattjanas), a chemical engineer and Michigan Ross MBA candidate who optimized the natural gas–fired drying operation at a Wyoming bentonite mine.*
+
+**More projects:** [github.com/MattillaTheHun](https://github.com/MattillaTheHun), including [f1-lattice-twin](https://github.com/MattillaTheHun/f1-lattice-twin), which finds the optimal F1 pit window from real race data.
