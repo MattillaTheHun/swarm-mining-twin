@@ -29,6 +29,13 @@ Each section answers "what is it, why is it here, and what would I say at a whit
 
 In mining language, the feedback row is **mine-to-mill** or **geometallurgy**: what the plant can recover steers what the mine digs.
 
+**How the delayed feedback works in the sim:**
+- **Tagging:** each bucket load is tagged with where it was dug.
+- **Measuring and reporting:** the leach column measures what fraction dissolved (with assay noise) and reports it back `leach_delay_ticks` later, one hour by default. That stands in for a quick assay on a sample; a real plant could take a shift or more.
+- **Learning:** results feed a second `GPBelief`, the same class as the grade map, which spreads each result to nearby rock.
+- **Acting:** robots score faces by *grade × predicted recovery*, and haulers lay weaker trails for ore that leached poorly.
+- **Accuracy:** in the seed-42 run, about 50 results give a learned map that correlates 0.89 with the hidden leachability where the map is confident (`media/feedback_loop.png`).
+
 ## 3. Gaussian fusion vs. Kalman filter vs. Gaussian process
 
 All three use the same maths: Bayes' rule with bell curves. They differ in *what* they estimate.

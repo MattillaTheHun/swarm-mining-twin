@@ -9,6 +9,7 @@ from . import style as S
 S.apply()
 
 GRADE_NORM = PowerNorm(gamma=0.55, vmin=0.0, vmax=1.5)
+LEACH_CMAP = plt.matplotlib.colors.LinearSegmentedColormap.from_list("leach", [S.ROCK, "#104281", "#3987e5", "#cde2fb"])
 
 
 # ---------------------------------------------------------------- map layers
@@ -291,8 +292,7 @@ def render_map_preview(sim, path):
     _map_axes(axs[0], "HIDDEN ORE GRADE", f"% TREO · {len(mine.veins)} narrow veins · seed {sim.cfg.seed}")
     cb = fig.colorbar(im, ax=axs[0], fraction=0.03, pad=0.01)
     cb.ax.tick_params(colors=S.MUTED, labelsize=7)
-    leach_cmap = plt.matplotlib.colors.LinearSegmentedColormap.from_list("l", [S.ROCK, "#104281", "#3987e5", "#cde2fb"])
-    im2 = axs[1].imshow(mine.leachability, cmap=leach_cmap, vmin=0, vmax=1, interpolation="nearest")
+    im2 = axs[1].imshow(mine.leachability, cmap=LEACH_CMAP, vmin=0, vmax=1, interpolation="nearest")
     _map_axes(axs[1], "HIDDEN LEACHABILITY", "share of metal that will dissolve · dark = carbonate-rich, leaches poorly")
     cb2 = fig.colorbar(im2, ax=axs[1], fraction=0.03, pad=0.01)
     cb2.ax.tick_params(colors=S.MUTED, labelsize=7)
@@ -301,6 +301,66 @@ def render_map_preview(sim, path):
         ax.imshow(t, cmap=plt.matplotlib.colors.ListedColormap([S.TUNNEL]), interpolation="nearest")
         ax.annotate("portal + charger", (mine.entrance[1], mine.entrance[0]), xytext=(4, mine.mid + 9),
                     fontsize=7.5, color=S.INK_2, arrowprops=dict(arrowstyle="-", color=S.MUTED, lw=0.8))
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def render_feedback(sim, path, confident_std=0.15):
+    """The leafcutter loop: hidden leachability vs. what the plant's delayed batch results taught the swarm."""
+    cfg, mine, rec = sim.cfg, sim.mine, sim.recovery
+    n_results = len(sim.leach.batches) - len(sim.leach.pending)
+    fig = plt.figure(figsize=(14, 4.9), dpi=110)
+    gs = fig.add_gridspec(1, 5, width_ratios=[1, 1, 0.03, 0.13, 0.70], left=0.015, right=0.975, top=0.80,
+                          bottom=0.12, wspace=0.08)
+    axs = [fig.add_subplot(gs[0, i]) for i in (0, 1, 2, 4)]
+    vmin, vmax = 0.2, 1.0
+    fig.text(0.015, 0.94, "THE PLANT TEACHES THE SWARM", fontsize=13, weight="bold", color=S.INK)
+    fig.text(0.015, 0.895, f"seed {cfg.seed} · {n_results} batch results, each reported "
+             f"{cfg.leach_delay_ticks / 60:.0f} h after the ore reached the leach column · "
+             f"the robots' sensors can see grade, never leachability · illustrative parameters",
+             fontsize=8.5, color=S.MUTED)
+
+    tun = np.where(mine.tunnel & ~mine.yard, 1.0, np.nan)
+    tun_cmap = plt.matplotlib.colors.ListedColormap([S.TUNNEL])
+
+    _map_axes(axs[0], "HIDDEN LEACHABILITY", "share of metal that dissolves · dark = leaches poorly")
+    im = axs[0].imshow(mine.leachability, cmap=LEACH_CMAP, vmin=vmin, vmax=vmax, interpolation="nearest")
+
+    _map_axes(axs[1], "WHAT THE PLANT TAUGHT THE SWARM", "second GP, trained only on batch results · fog = no data")
+    known = np.clip(1.0 - rec.std / cfg.recovery_signal_std, 0, 1) ** 0.8
+    learned = LEACH_CMAP(np.clip((rec.mean - vmin) / (vmax - vmin), 0, 1))[..., :3]
+    learned = learned * known[..., None] + S.hex_rgb(S.FOG) * (1 - known[..., None])
+    axs[1].imshow(learned, interpolation="nearest")
+    rr, cc = np.nonzero(rec.sum_w > 0)
+    axs[1].scatter(cc, rr, s=10, c=S.INK, linewidths=0, zorder=4)
+    for ax in axs[:2]:
+        ax.imshow(tun, cmap=tun_cmap, alpha=0.35, interpolation="nearest", zorder=2)
+    axs[1].legend(handles=[Line2D([], [], marker="o", ls="", color=S.INK, markersize=4,
+                                  label="where a batch came from"),
+                           Line2D([], [], marker="s", ls="", color=S.TUNNEL, alpha=0.6, markersize=6,
+                                  label="tunnels dug")],
+                  loc="upper center", bbox_to_anchor=(0.5, -0.02), ncol=2, fontsize=7.5, handletextpad=0.3)
+    cb = fig.colorbar(im, cax=axs[2])
+    cb.ax.tick_params(colors=S.MUTED, labelsize=7)
+
+    ax = axs[3]
+    mask = (rec.std < confident_std) & ~mine.yard
+    x, y = mine.leachability[mask], rec.mean[mask]
+    ax.plot([0, 1], [0, 1], color=S.MUTED, lw=1, ls="--", zorder=1)
+    ax.scatter(x, y, s=9, color=S.STATE_COLORS["travel"], alpha=0.45, linewidths=0, zorder=2)
+    if mask.sum() > 5:
+        r = np.corrcoef(x, y)[0, 1]
+        mae = np.abs(x - y).mean()
+        ax.text(0.04, 0.96, f"correlation r = {r:.2f}\nmean error ±{mae:.2f}\n"
+                f"{mask.sum()} cells where the\nlearned map is confident (σ < {confident_std})\n"
+                f"dashed line = perfect learning",
+                transform=ax.transAxes, va="top", fontsize=8, color=S.INK)
+    ax.set_xlim(0.1, 1.0)
+    ax.set_ylim(0.1, 1.0)
+    ax.set_aspect("equal")
+    ax.set_xlabel("hidden leachability (truth)")
+    ax.set_ylabel("learned from plant results")
+    ax.set_title("Learned vs. hidden leachability", fontsize=10, loc="left")
     fig.savefig(path)
     plt.close(fig)
 

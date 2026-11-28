@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 from sim.config import SimConfig  # noqa: E402
 from sim.simulation import Simulation  # noqa: E402
-from viz.render import render_final_frame, render_gif, render_kpis, render_map_preview  # noqa: E402
+from viz.render import render_feedback, render_final_frame, render_gif, render_kpis, render_map_preview  # noqa: E402
 
 
 def main():
@@ -43,6 +43,8 @@ def main():
     sim.write_log(runs / f"seed{cfg.seed}.json")
     render_kpis(sim, str(out / "kpis.png"), summary)
     render_final_frame(sim, str(out / "final_frame.png"))
+    if cfg.feedback:
+        render_feedback(sim, str(out / "feedback_loop.png"))
     if not a.no_gif:
         t1 = time.time()
         render_gif(sim, str(out / "swarm.gif"))
