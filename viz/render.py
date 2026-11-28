@@ -318,8 +318,15 @@ def render_what_if(results, path, fleets, bays, seeds):
     fig.text(0.06, 0.885, f"48-hour runs · line = mean of {len(seeds)} mines (seeds) · band = range across mines",
              fontsize=9, color=S.MUTED)
     series = {1: (S.STATE_COLORS["travel"], "1 charging bay"), 2: (S.STATE_COLORS["dig"], "2 charging bays")}
-    for ax, (key, sub, title) in zip(axs, [("kg_treo_recovered", None, "Rare-earth oxide recovered (kg / 48 h)"),
+    # index throughput to the same mine's 8-robot / 1-bay run, so mine-to-mine geology doesn't swamp the comparison
+    base = {r["seed"]: r["kg_treo_recovered"] for r in results if r["n_robots"] == 8 and r["n_bays"] == 1}
+    for r in results:
+        r["throughput_index"] = 100.0 * r["kg_treo_recovered"] / base[r["seed"]]
+    for ax, (key, sub, title) in zip(axs, [("throughput_index", None,
+                                            "Oxide recovered, indexed (same mine, 8 robots + 1 bay = 100)"),
                                            ("fleet_time_split_pct", "queue", "Fleet time spent queuing at the charger (%)")]):
+        if key == "throughput_index":
+            ax.axhline(100, color=S.AXIS, linewidth=1)
         for b in bays:
             color, label = series[b]
             stats = [_mean_range([r for r in results if r["n_bays"] == b and r["n_robots"] == n], key, sub)

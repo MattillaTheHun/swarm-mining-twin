@@ -86,7 +86,7 @@ In the current version every robot shares the GP map instantly (an "ideal comms"
 - **Sorting:** loads below the cut-off grade go to the waste pile. The rest goes to the column.
 - **Mass balance:** tonnes dug = ore + waste + what's still in buckets (checked in the tests). Rare-earth oxide recovered ≤ oxide fed.
 - **Energy balance:** robots draw battery energy for driving and digging. The column heats the slurry (ore + 2 t water per t) from 15 °C to 35 °C.
-  - **Result:** heating is about 95% of the energy per kg of oxide.
+  - **Result:** heating is over 90% of the energy per kg of oxide.
   - **ChemE takeaway:** the lever is heat integration, or a lower-temperature (e.g. biological) leach, not more efficient robots.
 
 ## 7. Genetic algorithm = directed evolution in silico (stretch)

@@ -60,7 +60,7 @@ class KPIRecorder:
             "robots": cfg.n_robots,
             "bays": cfg.n_bays,
             "feedback": cfg.feedback,
-            "shift_hours": round(hours, 1),
+            "run_hours": round(hours, 1),
             "kg_treo_recovered": round(leach.recovered_kg, 2),
             "kg_treo_per_hour": round(leach.recovered_kg / hours, 2),
             "plant_recovery_pct": round(100.0 * leach.recovered_kg / leach.metal_fed_kg, 1) if leach.metal_fed_kg else 0.0,

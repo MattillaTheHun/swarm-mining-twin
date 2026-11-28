@@ -12,17 +12,17 @@ class SimConfig:
     # --- run -------------------------------------------------------------
     seed: int = 42
     ticks: int = 2880                 # 48 hours = four 12-hour shifts
-    frame_every: int = 12             # keep a render snapshot every N ticks
+    frame_every: int = 15             # keep a render snapshot every N ticks
 
     # --- mine ------------------------------------------------------------
-    width: int = 60                   # cells (1 cell ~ 1 m of narrow drift)
-    height: int = 40
+    width: int = 60                   # cells; 1 cell ~ 0.5 m square of robot-sized drift (~0.7 m tall)
+    height: int = 40                  # so the model is a 30 m x 20 m slice of a vein system
     n_veins: int = 4
     background_grade: float = 0.04    # % TREO in host rock
     vein_grade_min: float = 0.9       # peak % TREO of a vein
     vein_grade_max: float = 2.4
     vein_sigma: float = 1.1           # vein half-width (cells, Gaussian sigma)
-    cell_tonnes: float = 0.5          # tonnes of rock per excavated cell
+    cell_tonnes: float = 0.5          # tonnes per excavated cell (0.5 x 0.5 x 0.7 m x 2.7 t/m3)
     cutoff_grade: float = 0.30        # % TREO; loads below this go to waste
     carbonate_zones: int = 2          # poorly-leaching zones, each centred on a vein
     carbonate_strength: float = 0.45  # how much a zone cuts leachability at its centre

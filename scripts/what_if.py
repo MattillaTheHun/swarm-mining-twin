@@ -1,6 +1,6 @@
 """What-if sweep: fleet size x charging bays -> throughput and charger queueing.
 
-    venv/bin/python scripts/what_if.py
+    venv/bin/python scripts/what_if.py            (add --replot to redraw from media/what_if.json)
 Averages several seeds so the answer isn't one lucky mine.
 """
 import json
@@ -21,10 +21,14 @@ SEEDS = [42, 7, 3, 11, 19]
 
 def main():
     t0 = time.time()
-    jobs = [dict(seed=s, n_robots=n, n_bays=b) for b in BAYS for n in FLEETS for s in SEEDS]
-    results = run_many(jobs)
-    print(f"{len(jobs)} runs in {time.time() - t0:.0f}s")
-    (ROOT / "media" / "what_if.json").write_text(json.dumps(results, indent=1, default=float) + "\n")
+    out_json = ROOT / "media" / "what_if.json"
+    if "--replot" in sys.argv and out_json.exists():
+        results = json.loads(out_json.read_text())
+    else:
+        jobs = [dict(seed=s, n_robots=n, n_bays=b) for b in BAYS for n in FLEETS for s in SEEDS]
+        results = run_many(jobs)
+        print(f"{len(jobs)} runs in {time.time() - t0:.0f}s")
+        out_json.write_text(json.dumps(results, indent=1, default=float) + "\n")
     render_what_if(results, str(ROOT / "media" / "what_if.png"), FLEETS, BAYS, SEEDS)
     for b in BAYS:
         for n in FLEETS:

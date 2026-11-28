@@ -35,12 +35,12 @@ def main():
 
     t0 = time.time()
     sim = Simulation(cfg)
+    render_map_preview(sim, str(out / "map_preview.png"))      # the mine before any digging
     summary = sim.run(progress=True)
     print(f"simulated {cfg.ticks} ticks in {time.time() - t0:.1f}s")
 
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     sim.write_log(runs / f"seed{cfg.seed}.json")
-    render_map_preview(sim, str(out / "map_preview.png"))
     render_kpis(sim, str(out / "kpis.png"), summary)
     render_final_frame(sim, str(out / "final_frame.png"))
     if not a.no_gif:
