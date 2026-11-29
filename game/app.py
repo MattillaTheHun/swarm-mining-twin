@@ -92,6 +92,7 @@ class App:
         self.mode_since = time.time()
         self.banner_msg, self.banner_until = "", 0.0
         self.pending_restart = None
+        self.quit_armed_until = 0.0
         self.result = None
         self.initials, self.cursor, self.rank, self.saved_entry = list("___"), 0, None, None
         self.session = self.runner = None
@@ -179,8 +180,12 @@ class App:
         return self.act(act) if act else True
 
     def act(self, a):
-        if a == "quit":
-            return False
+        if a == "quit" or (a == "back" and self.mode in ("free", "free_end")):
+            if time.time() < self.quit_armed_until:     # second press within 2.5 s: quit
+                return False
+            self.quit_armed_until = time.time() + 2.5   # first press only warns (booth-safe)
+            self.say("press Esc again to quit", 2.5)
+            return True
         if a == "select":                   # pad Back: never quits; new mine in free play
             a = "newmine" if self.mode in ("free", "free_end") else "back"
         if a == "fullscreen":

@@ -109,5 +109,12 @@ def test_controller_buttons(tmp_path):
         assert press(pygame.CONTROLLER_BUTTON_START) and app.mode == "setup"
         assert press(pygame.CONTROLLER_BUTTON_A) and app.mode == "challenge"
         assert press(pygame.CONTROLLER_BUTTON_BACK) and app.mode == "setup"
+        assert press(pygame.CONTROLLER_BUTTON_BACK) and app.mode == "free"
+
+        def esc():
+            return app.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, unicode="", mod=0, scancode=0))
+
+        assert esc() is True                                          # first Esc only warns
+        assert esc() is False                                         # second Esc quits
     finally:
         app.close()
