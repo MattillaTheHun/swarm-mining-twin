@@ -168,6 +168,8 @@ venv/bin/python -m pytest tests/                 # invariants
 
 Every run is **seeded and deterministic**: the same seed gives byte-identical results. Try `--robots 12 --bays 2`, or `--no-feedback`.
 
+**Playable demo (prototype):** `venv/bin/pip install -r requirements-game.txt`, then `venv/bin/python -m game`. You change the fleet live and watch the charger bottleneck appear. See [game/README.md](game/README.md).
+
 ## Honest limits
 
 - **Illustrative, not calibrated.** Grades, kinetics, battery and speeds are chosen to make the dynamics visible. They aren't fitted to a real mine.
@@ -177,10 +179,32 @@ Every run is **seeded and deterministic**: the same seed gives byte-identical re
 - **Fast feedback.** Batch results come back after one hour. Real assay turnaround is usually longer.
 - **Ideal comms (for now).** Every robot shares the map instantly. A degraded-comms mode, where maps sync only when robots meet or return to the portal and the beacons carry coordination, is next.
 - **Simplified physics.** It's a 2D grid with one robot per tunnel cell. Robots stuck head-on in a single-lane drift eventually squeeze past each other, counted as congestion. There's no rock mechanics, ventilation or water.
+- **Scale and energy aren't physically consistent yet.**
+  - The robots work in 0.5 m × 0.7 m drifts, yet each one carries about 1.9 t per trip. Real loaders carry about 1 t and are at least 1.1 m wide.
+  - Breaking rock costs about 0.7 kWh per m³. Our own estimate for robot-scale hard-rock breaking is tens of kWh per m³.
+  - Robots travel only 0.5 m per minute.
+  - So the absolute kg and kWh figures aren't physically meaningful. What the model supports is comparisons between variants on the same mines.
+- **Sensing and beacons pass through rock.**
+  - Robots read grade up to 1 m into solid rock. Real XRF reads only the exposed surface; natural gamma reaches roughly the outer 15 cm.
+  - Beacons link through rock. Real short-range radio follows the tunnel and fades at corners.
+- **No grade-control error or ground support.**
+  - Loads are sorted on their true grade, so ore is never misclassified.
+  - There are no span limits, pillars or backfill.
+  - The "keep tunnels narrow" rule also leaves some known ore in the tunnel walls.
+- **A realism pass is in progress.** It works from a sourced scale sheet and adds:
+  - drift-and-fill with span limits and backfill;
+  - a hidden rock-strength field;
+  - tethered diggers with battery haulers and scouts;
+  - surface-only sensing;
+  - beacons that link along tunnels.
+
+  The current model will stay available as a "classic" setting, so these results can still be reproduced.
 
 ## Roadmap
 
 - [x] Python 2D twin: GP mapping, ant-rule swarm, beacons, plant feedback, KPIs, what-if, ablation
+- [x] Playable game demo (pygame prototype): live fleet controls, scoreboard, challenge mode
+- [ ] **Realism pass** (in progress): realistic robot scale and rock-breaking energy, tethered vs. battery power, drift-and-fill with span limits and backfill, surface-only sensing, grade-control error, beacons limited to line of sight
 - [ ] **Godot 4 3D view**: replay the run log as a minimalist "digital factory" scene
 - [ ] Degraded-comms experiment (ideal vs. degraded vs. degraded + pheromones)
 - [ ] Economic objective (price oxide, acid and energy), so the feedback loop is judged on margin
