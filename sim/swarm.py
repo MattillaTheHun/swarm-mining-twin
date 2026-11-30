@@ -94,7 +94,9 @@ class SwarmManager:
         travel = _neighbor_min(d)
         home_from_face = _neighbor_min(sim.dist_home_f)
         if cfg.payload_t:       # realism: dig one cell, then haul it out (incl. the surface leg)
-            need = ((travel + home_from_face) * cfg.move_cost + cfg.dig_ticks * cfg.dig_cost
+            dig_need = (100.0 * cfg.tool_kw / 60.0 / cfg.battery_kwh if cfg.rock_field   # >= 1 min of breaking
+                        else cfg.dig_ticks * cfg.dig_cost)
+            need = ((travel + home_from_face) * cfg.move_cost + dig_need
                     + cfg.portal_leg_cost + cfg.battery_margin)
         else:
             cells_left = cfg.bucket_cells - len(robot.cargo)
@@ -108,6 +110,8 @@ class SwarmManager:
         score = self.value_maps[robot.role] - cfg.travel_weight * np.where(np.isfinite(travel), travel, 0)
         score = score + cfg.pheromone_weight * sim.beacons.field(sim.tick)
         score = score - cfg.widen_penalty * sim.widen
+        if cfg.rock_field:      # prefer rock the swarm believes is quicker to break (minus work already done)
+            score = score - cfg.dig_time_weight * np.maximum(sim.expected_dig_ticks - mine.dig_work, 1.0)
         if others:
             o = np.array(others, dtype=float)
             rr, cc = np.nonzero(cand)

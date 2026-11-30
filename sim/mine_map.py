@@ -24,6 +24,11 @@ class MineMap:
             self.tunnel[self.mid + 1, c] = True
         self.dug_tick = np.full((self.h, self.w), -1, dtype=int)  # when each cell was excavated
         self.muck = {}      # realism: broken rock waiting to be hauled, cell -> [tonnes, grade, leachability]
+        if cfg.rock_field:
+            self.ucs = self._make_rock()                          # MPa, hidden from robots
+            self.dig_need, self.dig_kwh = self._dig_curves(self.ucs)
+            self.dig_work = np.zeros((self.h, self.w))            # minutes of breaking already done
+            self.known_uncuttable = np.zeros((self.h, self.w), dtype=bool)
 
     # ------------------------------------------------------------------ layout
     def _build_portal(self):
@@ -92,6 +97,47 @@ class MineMap:
             r0, c0 = v["points"][len(v["points"]) // 2]
             leach -= self.cfg.carbonate_strength * np.exp(-((rr - r0) ** 2 + (cc - c0) ** 2) / (2 * 4.0 ** 2))
         return np.clip(leach, 0.15, 0.95)
+
+    def _make_rock(self):
+        """Rock strength tied to the veins: weak altered margin, jointed vein, massive host.
+
+        Uses its own random stream, so the grade and leachability fields (and hence the
+        mine) are identical to the classic preset for the same seed.
+        """
+        cfg = self.cfg
+        rng = np.random.default_rng([cfg.seed, 2])
+        rr, cc = np.mgrid[0:self.h, 0:self.w]
+        cells = np.stack([rr.ravel(), cc.ravel()], axis=1).astype(float)
+        pts = np.concatenate([v["points"] for v in self.veins])
+        d = np.sqrt(((cells[:, None, :] - pts[None, :, :]) ** 2).sum(-1).min(axis=1)).reshape(self.h, self.w)
+        sig = lambda x: 1.0 / (1.0 + np.exp(-x / 0.5))   # noqa: E731  (soft class boundaries)
+        w_vein = sig(cfg.vein_core_cells - d)
+        w_margin = sig(cfg.vein_margin_cells - d) - w_vein
+        w_host = 1.0 - w_vein - w_margin
+        log_ucs = (w_vein * np.log(cfg.ucs_vein_mpa) + w_margin * np.log(cfg.ucs_margin_mpa)
+                   + w_host * np.log(cfg.ucs_host_mpa))
+        noise = gaussian_filter(rng.normal(0, 1, (self.h, self.w)), sigma=cfg.ucs_corr_cells)
+        noise /= noise.std() + 1e-9
+        return np.exp(log_ucs + cfg.ucs_logsd * noise)
+
+    def _dig_curves(self, ucs):
+        """Minutes and kWh to break one cell, log-linear between the scale-sheet anchors."""
+        cfg = self.cfg
+        x = np.array(cfg.dig_curve_ucs)
+
+        def loglin(y):
+            ly = np.log(np.array(y))
+            slope_lo = (ly[1] - ly[0]) / (x[1] - x[0])
+            slope_hi = (ly[-1] - ly[-2]) / (x[-1] - x[-2])
+            out = np.interp(ucs, x, ly)
+            out = np.where(ucs < x[0], ly[0] + slope_lo * (ucs - x[0]), out)
+            out = np.where(ucs > x[-1], ly[-1] + slope_hi * (ucs - x[-1]), out)
+            return np.exp(out)
+
+        ticks = np.maximum(np.round(loglin(cfg.dig_curve_ticks)), 1.0)
+        kwh = loglin(cfg.dig_curve_kwh)
+        ticks = np.where(ucs > cfg.ucs_max_cuttable, np.inf, ticks)
+        return ticks, kwh
 
     # ------------------------------------------------------------------ queries
     def in_bounds(self, cell, margin=0):

@@ -24,6 +24,10 @@ class Simulation:
                                floor_std=cfg.sensor_bias_std / 2, max_points=cfg.gp_max_points)
         self.recovery = GPBelief(shape, cfg.recovery_prior, cfg.recovery_signal_std, cfg.recovery_length_scale,
                                  max_points=cfg.gp_max_points)
+        if cfg.rock_field:      # what the swarm has learned about rock strength (log-minutes per cell)
+            self.hardness = GPBelief(shape, np.log(cfg.hardness_prior_ticks), cfg.hardness_signal_std,
+                                     cfg.hardness_length_scale, max_points=cfg.gp_max_points)
+            self.expected_dig_ticks = np.full(shape, cfg.hardness_prior_ticks)
         self.sensor = GradeSensor(cfg, self.rng)
         self.beacons = BeaconNetwork(cfg, shape)
         self.leach = LeachColumn(cfg, self.rng)
@@ -39,6 +43,8 @@ class Simulation:
         self.swarm = SwarmManager(self)
         self.tick = 0
         self.cells_dug = 0
+        self.dig_kwh_total = 0.0
+        self.uncuttable_found = 0
         self.record_frames = record_frames
         self.frames = []            # snapshots for the GIF
         self.belief_snaps = []      # (mean, std, recovery_mean) per refit
@@ -53,12 +59,17 @@ class Simulation:
         self.dist_home, _ = bfs_distances(self.mine.tunnel, self.mine.entrance)
         self.dist_home_f = np.where(self.dist_home >= UNREACHABLE, np.inf, self.dist_home.astype(float))
         self.faces_mask = self.mine.faces()
+        if self.cfg.rock_field:
+            self.faces_mask &= ~self.mine.known_uncuttable
         self.widen = np.maximum(self.mine.tunnel_neighbors8() - 1, 0)
 
     def _refit(self):
         self.belief.refit()
         if self.cfg.feedback:
             self.recovery.refit()
+        if self.cfg.rock_field:
+            self.hardness.refit()
+            self.expected_dig_ticks = np.exp(self.hardness.mean)
         self.swarm.update_value_maps()
         self.kpi.update_map_metrics(self.mine, self.belief, self.cfg)
         if self.record_frames:
@@ -79,10 +90,26 @@ class Simulation:
         else:
             robot.cargo.append((face, float(grade), float(leach)))
         robot.steps_since_face = 0
+        if self.cfg.rock_field:     # measure-while-digging: how long the cut took tells us how hard it was
+            need = self.mine.dig_need[face]
+            self.hardness.add(face[0], face[1], np.log(need) + self.rng.normal(0, self.cfg.hardness_noise),
+                              self.cfg.hardness_noise)
+            self.dig_kwh_total += self.mine.dig_kwh[face]
         self.cells_dug += 1
         self._dug_this_tick.append(face)
         # the dug rock is assayed precisely: a high-confidence reading for the map
         self.belief.add(face[0], face[1], grade + self.rng.normal(0, self.cfg.assay_noise), self.cfg.assay_noise)
+        self._refresh_paths()
+
+    def dig_drain_pct(self, face):
+        """% of battery drawn by one minute of breaking this cell."""
+        kwh_per_min = self.mine.dig_kwh[face] / self.mine.dig_need[face]
+        return 100.0 * kwh_per_min / self.cfg.battery_kwh
+
+    def learn_uncuttable(self, face):
+        self.mine.known_uncuttable[face] = True
+        self.hardness.add(face[0], face[1], np.log(self.cfg.uncuttable_ticks_cap), self.cfg.hardness_noise)
+        self.uncuttable_found += 1
         self._refresh_paths()
 
     def _load(self, robot, cell):
@@ -134,7 +161,7 @@ class Simulation:
         for r in self.robots:                       # 1. decide (fixed id order -> deterministic)
             r.think(self)
             if r.dug:
-                r.battery -= cfg.dig_cost
+                r.battery -= r.dig_drain if cfg.rock_field else cfg.dig_cost
         fast = cfg.cells_per_tick > 1
         if fast:                                    # 2. move, highest priority first
             self._move_fast()

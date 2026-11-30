@@ -128,3 +128,17 @@ def test_realistic_invariants_and_mass_balance(seed):
     assert leach.ore_t + leach.waste_t + piles + buckets == pytest.approx(sim.cells_dug * cfg.cell_tonnes)
     assert all(r.state.value != "stranded" for r in sim.robots)
     assert sim.leach.ore_t + sim.leach.waste_t > 0          # haul trips (incl. the surface leg) complete
+
+
+def test_rock_field_is_tied_to_the_veins_and_keeps_the_same_mine():
+    real = Simulation(SimConfig.realistic(seed=42, ticks=1), record_frames=False).mine
+    classic = Simulation(SimConfig(seed=42, ticks=1), record_frames=False).mine
+    assert np.array_equal(real.grade, classic.grade)              # same geology in both presets
+    ore = real.grade >= 0.30
+    assert np.median(real.ucs[ore]) < np.median(real.ucs[~ore])  # veins + altered margins are softer
+    fin = np.isfinite(real.dig_need)
+    assert (~fin).any() and fin.mean() > 0.6                      # some rock too strong to cut, most cuttable
+    assert np.all(real.dig_need[~fin] == np.inf) and np.all(real.ucs[~fin] > 200)
+    # the dig curve passes through the scale-sheet anchors
+    ticks, kwh = real._dig_curves(np.array([35.0, 100.0, 175.0]))
+    assert ticks.tolist() == [3.0, 20.0, 120.0] and np.allclose(kwh, [0.75, 5.0, 8.75])

@@ -105,6 +105,26 @@ class SimConfig:
     payload_t: float = 0.0            # tonnes per haul trip; 0 = classic whole-cell buckets
     portal_haul_ticks: int = 0        # round trip from the slice to the surface dump (off-map leg)
     portal_leg_cost: float = 0.0      # % battery for that off-map leg
+    # rock strength: a third hidden field (UCS, MPa) that sets dig time and energy per cell
+    rock_field: bool = False
+    ucs_host_mpa: float = 165.0       # massive host rock (150-200+ MPa)
+    ucs_vein_mpa: float = 100.0       # jointed vein (50-150 MPa)
+    ucs_margin_mpa: float = 35.0      # weak altered vein margin (<50 MPa)
+    vein_core_cells: float = 1.5      # distance from a vein's centre line counted as vein rock
+    vein_margin_cells: float = 3.5    # ... and as the weak altered margin beyond it
+    ucs_logsd: float = 0.20           # smooth natural variation (log-normal)
+    ucs_corr_cells: float = 3.0       # how patchy that variation is
+    ucs_max_cuttable: float = 200.0   # stronger rock can't be cut by a small robot
+    dig_curve_ucs: tuple = (35.0, 100.0, 175.0)    # MPa anchors (class mid-points)
+    dig_curve_ticks: tuple = (3.0, 20.0, 120.0)    # minutes to break one cell at each anchor
+    dig_curve_kwh: tuple = (0.75, 5.0, 8.75)       # kWh to break one cell at each anchor
+    tool_kw: float = 15.0             # peak draw of the breaking tool
+    dig_time_weight: float = 0.003    # % TREO-equivalent per expected minute of breaking (face choice)
+    hardness_prior_ticks: float = 120.0   # until measured, assume rock is as hard as the host
+    hardness_signal_std: float = 1.0      # log-minutes
+    hardness_length_scale: float = 2.0    # cells
+    hardness_noise: float = 0.10          # log-minutes, measure-while-digging error
+    uncuttable_ticks_cap: float = 600.0   # how an uncuttable cell enters the hardness map
 
     def to_dict(self):
         return asdict(self)
@@ -114,8 +134,8 @@ class SimConfig:
         """Physically consistent scale for a ~0.5 m micro-miner (a research concept;
         no commercial machine this small exists). Values and their sources: docs/scale_sheet.md.
 
-        Step 1 of the realism pass: robot scale, travel, payload, charging, haul leg.
-        Rock breaking, power modes, ground control, sensing and radio follow in later steps.
+        Step 1: robot scale, travel, payload, charging, haul leg. Step 2: rock-strength field.
+        Power modes, ground control, sensing and radio follow in later steps.
         """
         cell_m = 0.5
         speed_m_s = 0.75                  # loaded tramming speed; small loaders/robots 0.5-1.5 m/s (estimate)
@@ -133,6 +153,7 @@ class SimConfig:
             portal_leg_cost=2 * haul_leg_m * wh_per_m * pct_per_wh,
             charge_rate=0.75 * 100 / 60,  # 0.75C charging, % per minute (mining practice 0.5-0.9C)
             charge_target=90.0,           # stop at 90%: the slow top-up is skipped (vendor practice)
+            rock_field=True,              # step 2: hidden rock strength sets dig time and energy
         )
         values.update(overrides)
         return cls(**values)

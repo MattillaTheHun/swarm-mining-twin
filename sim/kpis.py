@@ -55,7 +55,7 @@ class KPIRecorder:
         total_kwh = last["robot_kwh"] + last["heat_kwh"]
         waits = sim.swarm.queue_waits
         hours = len(self.rows) / 60.0
-        return {
+        out = {
             "seed": cfg.seed,
             "robots": cfg.n_robots,
             "bays": cfg.n_bays,
@@ -86,3 +86,10 @@ class KPIRecorder:
             "map_rmse_pct_treo": round(last["map_rmse"], 3),
             "stranded_robots": last["stranded"],
         }
+        if cfg.rock_field:          # realism-only keys (classic summary.json stays identical)
+            out.update({
+                "rock_breaking_kwh": round(sim.dig_kwh_total, 1),
+                "avg_break_min_per_cell": round(float(mine.dig_need[dug & ~mine.yard].mean()), 1) if dug.any() else 0.0,
+                "uncuttable_cells_found": sim.uncuttable_found,
+            })
+        return out

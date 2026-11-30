@@ -32,11 +32,43 @@ The realism pass is being built in steps. This sheet grows with each step.
 - **Muck piles.** A dug cell becomes a pile of broken rock. A robot carries 0.1 t per trip, so it makes about five trips to clear one cell.
 - **Travel and charging.** Travel inside the 30 m slice is now almost free. Hauling (including the surface leg) and charging dominate the fleet's time.
 
-Rock breaking is still the classic placeholder: 2 minutes and 0.12 kWh per cell. It becomes realistic in step 2.
+Rock breaking is still the classic placeholder in step 1: 2 minutes and 0.12 kWh per cell. Step 2 makes it realistic.
+
+## Step 2: rock strength, a third hidden field
+
+A small robot can't push hard against the rock, so breaking it is slow and energy-hungry. Industry uses the rate rule **rate = power × duty ÷ specific energy** ([Rostami form](https://dergipark.org.tr/en/download/article-file/408849)).
+
+**Anchors for that rule:**
+- Large hard-rock TBMs average ~13–18 kWh/m³ ([Aydin et al. 2025](https://cris.unibo.it/bitstream/11585/1030892/1/2025_Aydin_Tinti_Boldini.pdf); search-snippet figure).
+- Percussive tools average ~111 kWh/m³ ([Zhang & Ouchterlony](https://link.springer.com/article/10.1007/s00603-021-02687-6)).
+- The 30 kW ROBOMINERS research robot broke ~0.2 m³/h of 30 MPa concrete (~150 kWh/m³). It couldn't cut rock above ~40 MPa ([BHM 2024](https://link.springer.com/article/10.1007/s00501-024-01445-9)).
+- Hydraulic hammers only work well below ~100 MPa ([Ozyurt 2025](https://www.mdpi.com/2076-3417/15/20/11257)).
+
+**Rock classes.** The one REE deposit with published geomechanics, the Fen carbonatite, is competent overall. Its weak zones come from brecciation and alteration ([WMC proceedings](https://iimp.org.pe/WMC/actas/Track-6-Mining-Engineering-and-Mine-Planning/44/)).
+
+| Rock class | Strength (UCS) | Minutes per cell (range) | kWh per cell (range) | Flag |
+|---|---|---|---|---|
+| Weak altered vein margin | <50 MPa (default 35) | 3 (1–5) | 0.75 (0.25–1.3) | Estimate |
+| Jointed vein | 50–150 MPa (default 100) | 20 (10–50) | 5 (2.6–13) | Estimate |
+| Massive host | 150–200+ MPa (default 165) | 120 (60–210) | 8.75 (5–17.5) | Estimate |
+| Above ~200 MPa | — | can't be cut | — | Estimate |
+
+**How it works in the model:**
+- **The field.**
+  - Strength is set by distance from each vein's centre line. Within 1.5 cells is vein rock, 1.5–3.5 cells is the weak altered margin, and beyond that is host rock.
+  - Smooth log-normal variation is added (σ = 0.2, patches of about 3 cells).
+  - With these defaults, about 16% of the seed-42 map is too strong to cut.
+- **Separate random stream:** the field uses its own random stream, so a given seed gives the same veins and grades in both presets.
+- **Dig time and energy:** these follow a log-linear curve through the anchors above.
+- **Partial cuts:** if a robot has to leave mid-cut (to charge), the work done stays in the rock.
+- **Learning hardness:**
+  - Robots can't see strength ahead of time. They learn it from how long each cut took, as measurement-while-drilling does.
+  - Each measurement feeds a third Gaussian-process map. Until measured, rock is assumed to be as hard as the host.
+  - A cell that turns out to be uncuttable is marked and avoided.
+- **Face choice:** each expected minute of breaking costs 0.003 (in % TREO units). Robots therefore follow the soft vein margins and avoid host rock unless the grade justifies it.
 
 ## Steps still to come
 
-- **Step 2:** rock-strength field; breaking energy and rate by rock class.
 - **Step 3:** power modes (tethered diggers, battery haulers and scouts; battery-only, 2030 battery and tether-only as switches).
 - **Step 4:** drift-and-fill ground control (open-span limit, backfill modes, extraction vs. benchmarks).
 - **Step 5:** surface-only XRF, gamma for scouts, sorting on measured grade, misclassification measures.

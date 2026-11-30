@@ -9,6 +9,8 @@ Rules, in priority order, every tick:
 """
 from enum import Enum
 
+import numpy as np
+
 
 class State(str, Enum):
     IDLE = "idle"
@@ -55,6 +57,7 @@ class Robot:
         self.dwell = 0              # ticks left on the off-map leg to the surface dump
         self.after_dwell = None     # what to do after that leg: "idle" or "charge"
         self.cells_moved = 0        # cells travelled this tick
+        self.dig_drain = 0.0        # % battery drawn by breaking rock this tick
 
     @property
     def load_t(self):
@@ -98,6 +101,10 @@ class Robot:
                     self.state = State.IDLE
                     self.target_face = None
                     continue
+                if cfg.rock_field:
+                    if self._break_rock(sim, face):
+                        continue
+                    return
                 self.activity = "dig"
                 self.dug = True
                 self.dig_progress += 1
@@ -138,6 +145,27 @@ class Robot:
                     return
                 continue
         return
+
+    def _break_rock(self, sim, face):
+        """Realism: one minute of breaking. Progress stays in the rock if the robot has to leave.
+        Returns True if the state changed and think() should continue."""
+        cfg, mine = self.cfg, sim.mine
+        self.activity = "dig"
+        if not np.isfinite(mine.dig_need[face]):       # tool makes no progress: too strong to cut
+            sim.learn_uncuttable(face)
+            self.target_face, self.state = None, State.IDLE
+            return False
+        drain = sim.dig_drain_pct(face)
+        reserve = sim.dist_home_f[self.pos] * cfg.move_cost + 0.5 * cfg.battery_margin
+        if self.battery - drain < reserve:             # leave the cut part-done and go charge
+            sim.swarm.send_home(self, charge=True)
+            return True
+        self.dug, self.dig_drain = True, drain
+        mine.dig_work[face] += 1
+        if mine.dig_work[face] >= mine.dig_need[face]:
+            sim.excavate(self, face)
+            self.target_face, self.state = None, State.IDLE
+        return False
 
     def _arrive(self, sim):
         if self.state == State.TRAVEL:
