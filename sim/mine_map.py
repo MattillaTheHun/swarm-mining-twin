@@ -23,6 +23,7 @@ class MineMap:
             self.tunnel[self.mid, c] = True          # old exploration drift: two lanes, so robots can pass
             self.tunnel[self.mid + 1, c] = True
         self.dug_tick = np.full((self.h, self.w), -1, dtype=int)  # when each cell was excavated
+        self.muck = {}      # realism: broken rock waiting to be hauled, cell -> [tonnes, grade, leachability]
 
     # ------------------------------------------------------------------ layout
     def _build_portal(self):

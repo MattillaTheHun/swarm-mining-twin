@@ -84,3 +84,47 @@ def test_leach_kinetics_behave():
     assert 0 < kinetic_fraction(35, 1.8, 24) < 1
     assert kinetic_fraction(50, 1.8, 24) > kinetic_fraction(25, 1.8, 24)   # Arrhenius: hotter is faster
     assert kinetic_fraction(35, 1.8, 24) > kinetic_fraction(35, 3.5, 24)   # pH away from optimum is slower
+
+
+# ------------------------------------------------------------------ classic stays reproducible
+CLASSIC_SEED42_400_SHA256 = "2a563d112dfcd49619769effdfab6da4a47bb8156dfc79f5ea5b5cebdf6e0530"
+
+
+def test_classic_preset_is_unchanged():
+    """The realism pass must never move the classic model: same seed, same summary as the published runs."""
+    import hashlib
+    cfg = SimConfig(seed=42, ticks=400)
+    assert cfg.preset == "classic" and cfg.payload_t == 0.0 and cfg.cells_per_tick == 1
+    s = Simulation(cfg, record_frames=False).run()
+    digest = hashlib.sha256(json.dumps(s, sort_keys=True, default=float).encode()).hexdigest()
+    assert digest == CLASSIC_SEED42_400_SHA256
+
+
+# ------------------------------------------------------------------ realistic preset
+REAL_SHORT = dict(ticks=300)
+
+
+def test_realistic_preset_is_deterministic():
+    a = Simulation(SimConfig.realistic(seed=11, **REAL_SHORT), record_frames=False).run()
+    b = Simulation(SimConfig.realistic(seed=11, **REAL_SHORT), record_frames=False).run()
+    assert json.dumps(a, sort_keys=True, default=float) == json.dumps(b, sort_keys=True, default=float)
+
+
+@pytest.mark.parametrize("seed", [3, 42])
+def test_realistic_invariants_and_mass_balance(seed):
+    sim = Simulation(SimConfig.realistic(seed=seed, **REAL_SHORT), record_frames=False)
+    cfg = sim.cfg
+    for _ in range(cfg.ticks):
+        sim.step()
+        cells = [r.pos for r in sim.robots if not sim.mine.is_yard(r.pos)]
+        assert len(cells) == len(set(cells)), f"collision at tick {sim.tick}"
+        for r in sim.robots:
+            assert 0.0 <= r.battery <= 100.0
+            assert sim.mine.tunnel[r.pos]
+            assert r.load_t <= cfg.payload_t + 1e-9
+    leach = sim.leach
+    piles = sum(p[0] for p in sim.mine.muck.values())
+    buckets = sum(r.load_t for r in sim.robots)
+    assert leach.ore_t + leach.waste_t + piles + buckets == pytest.approx(sim.cells_dug * cfg.cell_tonnes)
+    assert all(r.state.value != "stranded" for r in sim.robots)
+    assert sim.leach.ore_t + sim.leach.waste_t > 0          # haul trips (incl. the surface leg) complete

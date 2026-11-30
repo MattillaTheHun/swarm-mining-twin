@@ -71,13 +71,39 @@ class Simulation:
     # ------------------------------------------------------------- events
     def excavate(self, robot, face):
         grade, leach = self.mine.excavate(face, self.tick)
-        robot.cargo.append((face, float(grade), float(leach)))
+        if self.cfg.payload_t:
+            # realism: the cell becomes a muck pile; the robot loads what fits and comes back for the rest
+            self.mine.muck[face] = [self.cfg.cell_tonnes, float(grade), float(leach)]
+            robot.pile = face
+            self._load(robot, face)
+        else:
+            robot.cargo.append((face, float(grade), float(leach)))
         robot.steps_since_face = 0
         self.cells_dug += 1
         self._dug_this_tick.append(face)
         # the dug rock is assayed precisely: a high-confidence reading for the map
         self.belief.add(face[0], face[1], grade + self.rng.normal(0, self.cfg.assay_noise), self.cfg.assay_noise)
         self._refresh_paths()
+
+    def _load(self, robot, cell):
+        pile = self.mine.muck[cell]
+        take = min(self.cfg.payload_t - robot.load_t, pile[0])
+        if take > 0:
+            robot.cargo.append((cell, pile[1], pile[2], take))
+            pile[0] -= take
+        if pile[0] <= 1e-9:
+            del self.mine.muck[cell]
+            if robot.pile == cell:
+                robot.pile = None
+
+    def load_from_pile(self, robot):
+        cell, robot.fetch = robot.fetch, None
+        if cell in self.mine.muck:
+            self._load(robot, cell)
+        else:
+            robot.pile = None
+        robot.steps_since_face = 0
+        robot.state = State.IDLE        # next tick: haul home if full, else keep loading or dig
 
     def unload(self, robot):
         if robot.cargo:
@@ -87,7 +113,7 @@ class Simulation:
     def _lay_trail(self, robot):
         """Haulers carrying ore mark the way back to it, stronger for richer, better-leaching loads."""
         cfg = self.cfg
-        grade = np.mean([g for _, g, _ in robot.cargo])
+        grade = np.mean([c[1] for c in robot.cargo])
         if cfg.feedback:
             r, c = robot.cargo[-1][0]
             grade *= np.clip(self.recovery.mean[r, c], 0.05, 1.0) / cfg.recovery_prior
@@ -109,13 +135,17 @@ class Simulation:
             r.think(self)
             if r.dug:
                 r.battery -= cfg.dig_cost
-        self.swarm.move_all()                       # 2. move, highest priority first
+        fast = cfg.cells_per_tick > 1
+        if fast:                                    # 2. move, highest priority first
+            self._move_fast()
+        else:
+            self.swarm.move_all()
 
         for r in self.robots:                       # 3. energy, sensing, pheromones
             if r.state in (State.CHARGE, State.STRANDED):
                 pass
             elif r.moved:
-                r.battery -= cfg.move_cost
+                r.battery -= cfg.move_cost * r.cells_moved if fast else cfg.move_cost
             elif not r.dug:
                 r.battery -= cfg.idle_cost
             if r.battery <= 0 and not self.mine.is_yard(r.pos):
@@ -126,7 +156,7 @@ class Simulation:
                 rows, cols, vals = self.sensor.read(self.mine, r.pos, r.bias)
                 if rows.size:
                     self.belief.add(rows, cols, vals, cfg.sensor_noise)
-                if r.moved:
+                if r.moved and not fast:            # (fast travel handles these cell by cell)
                     self.beacons.maybe_drop(r.pos, self.tick)
                     if r.cargo:
                         r.steps_since_face += 1
@@ -137,6 +167,31 @@ class Simulation:
         self._account_energy()
         self.kpi.record(self)
         self._log()
+
+    def _move_fast(self):
+        """Realism: robots travel at a real speed, several cells per 1-minute tick.
+        Each sub-step is one cell for every mover, with the same collision rules."""
+        for r in self.robots:
+            r.cells_moved = 0
+        for _ in range(self.cfg.cells_per_tick):
+            for r in self.robots:
+                r.moved = False
+            self.swarm.move_all()
+            moving = False
+            for r in self.robots:
+                if not r.moved:
+                    continue
+                moving = True
+                r.cells_moved += 1
+                if not self.mine.is_yard(r.pos):
+                    self.beacons.maybe_drop(r.pos, self.tick)
+                    if r.cargo:
+                        r.steps_since_face += 1
+                        self._lay_trail(r)
+            if not moving:
+                break
+        for r in self.robots:
+            r.moved = r.cells_moved > 0
 
     def _account_energy(self):
         cfg = self.cfg

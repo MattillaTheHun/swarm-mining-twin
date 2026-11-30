@@ -1,8 +1,15 @@
 """All simulation parameters in one place.
 
-Every number here is illustrative: chosen to make the dynamics visible, not
-fitted to a real mine. Units are noted next to each field.
-Time: 1 tick = 1 minute. The default run is 48 hours (four 12-hour shifts).
+Two presets:
+- SimConfig()            "classic": the original illustrative model. It reproduces
+                         every published result exactly (the defaults below).
+- SimConfig.realistic()  the realism pass: physical scale, energy, timing and
+                         sensing taken from the sourced scale sheet
+                         (docs/scale_sheet.md). Still illustrative, but each
+                         number traces to a source or a flagged estimate.
+
+Units are noted next to each field. Time: 1 tick = 1 minute. The default run is
+48 hours (four 12-hour shifts).
 """
 from dataclasses import dataclass, asdict
 
@@ -92,5 +99,40 @@ class SimConfig:
     ambient_c: float = 15.0
     heat_recovery: float = 0.0        # fraction of heating energy recovered
 
+    # --- realism pass (defaults = classic behaviour) ----------------------
+    preset: str = "classic"
+    cells_per_tick: int = 1           # travel speed: cells moved per 1-min tick (classic 0.5 m/min)
+    payload_t: float = 0.0            # tonnes per haul trip; 0 = classic whole-cell buckets
+    portal_haul_ticks: int = 0        # round trip from the slice to the surface dump (off-map leg)
+    portal_leg_cost: float = 0.0      # % battery for that off-map leg
+
     def to_dict(self):
         return asdict(self)
+
+    @classmethod
+    def realistic(cls, **overrides):
+        """Physically consistent scale for a ~0.5 m micro-miner (a research concept;
+        no commercial machine this small exists). Values and their sources: docs/scale_sheet.md.
+
+        Step 1 of the realism pass: robot scale, travel, payload, charging, haul leg.
+        Rock breaking, power modes, ground control, sensing and radio follow in later steps.
+        """
+        cell_m = 0.5
+        speed_m_s = 0.75                  # loaded tramming speed; small loaders/robots 0.5-1.5 m/s (estimate)
+        wh_per_m = 0.2                    # travel energy for a ~0.3 t robot; 0.1-0.3 Wh/m (estimate)
+        haul_leg_m = 100.0                # slice -> surface dump, one way (estimate, 50-300 m)
+        battery_kwh = overrides.get("battery_kwh", cls.battery_kwh)
+        pct_per_wh = 100.0 / (battery_kwh * 1000.0)
+        values = dict(
+            preset="realistic",
+            cell_tonnes=0.47,             # 0.5 x 0.5 x 0.7 m at 2.7 t/m3 (density assumed)
+            cells_per_tick=int(round(speed_m_s * 60 / cell_m)),          # 90 cells per minute
+            move_cost=wh_per_m * cell_m * pct_per_wh,                    # % battery per cell
+            payload_t=0.10,               # ~0.1 t per trip for a ~0.5 m robot (estimate; 0.05-0.15)
+            portal_haul_ticks=int(round(2 * haul_leg_m / speed_m_s / 60)),  # ~4 min round trip
+            portal_leg_cost=2 * haul_leg_m * wh_per_m * pct_per_wh,
+            charge_rate=0.75 * 100 / 60,  # 0.75C charging, % per minute (mining practice 0.5-0.9C)
+            charge_target=90.0,           # stop at 90%: the slow top-up is skipped (vendor practice)
+        )
+        values.update(overrides)
+        return cls(**values)

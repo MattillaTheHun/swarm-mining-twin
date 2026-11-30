@@ -49,9 +49,23 @@ class Robot:
         self.activity = "idle"
         self.queue_since = None
         self.energy_used = 0.0      # % of battery, summed over the run
+        # realism pass (unused by the classic preset)
+        self.pile = None            # the muck pile this robot is clearing
+        self.fetch = None           # pile it is travelling to
+        self.dwell = 0              # ticks left on the off-map leg to the surface dump
+        self.after_dwell = None     # what to do after that leg: "idle" or "charge"
+        self.cells_moved = 0        # cells travelled this tick
+
+    @property
+    def load_t(self):
+        if self.cfg.payload_t:
+            return sum(c[3] for c in self.cargo)
+        return len(self.cargo) * self.cfg.cell_tonnes
 
     @property
     def full(self):
+        if self.cfg.payload_t:
+            return self.load_t >= self.cfg.payload_t - 1e-9
         return len(self.cargo) >= self.cfg.bucket_cells
 
     def go(self, state, path):
@@ -93,6 +107,16 @@ class Robot:
                     self.state = State.IDLE      # decide again next tick
                 return
             if s in (State.TRAVEL, State.HAUL, State.TO_CHARGE):
+                if self.dwell > 0:                 # realism: on the off-map leg to the surface dump
+                    self.activity = "haul"
+                    self.dwell -= 1
+                    if self.dwell == 0:
+                        sim.unload(self)
+                        if self.after_dwell == "charge":
+                            sim.swarm.request_bay(self)
+                        else:
+                            self.state = State.IDLE
+                    return
                 if s == State.TRAVEL and sim.battery_critical(self):
                     sim.swarm.send_home(self, charge=True)
                     continue
@@ -117,6 +141,9 @@ class Robot:
 
     def _arrive(self, sim):
         if self.state == State.TRAVEL:
+            if self.fetch is not None:            # realism: back at our muck pile
+                sim.load_from_pile(self)
+                return
             if self.target_face is not None and not sim.mine.tunnel[self.target_face]:
                 self.state = State.DIG
                 self.dig_progress = 0
@@ -124,8 +151,21 @@ class Robot:
                 self.state = State.IDLE
                 self.target_face = None
         elif self.state == State.HAUL:
+            if self.cfg.portal_haul_ticks and self.cargo:
+                self._start_surface_leg("idle")
+                return
             sim.unload(self)
             self.state = State.IDLE
         elif self.state == State.TO_CHARGE:
+            if self.cfg.portal_haul_ticks and self.cargo:
+                self._start_surface_leg("charge")
+                return
             sim.unload(self)
             sim.swarm.request_bay(self)
+
+    def _start_surface_leg(self, after):
+        """Realism: the dump is at the surface, an off-map haul leg away from the slice."""
+        self.dwell = self.cfg.portal_haul_ticks
+        self.after_dwell = after
+        self.battery = max(0.0, self.battery - self.cfg.portal_leg_cost)
+        self.activity = "haul"

@@ -52,11 +52,19 @@ class LeachColumn:
         if not cargo:
             return
         cfg = self.cfg
-        t_each = cfg.cell_tonnes
-        grades = np.array([g for _, g, _ in cargo])
-        leach = np.array([lv for _, _, lv in cargo])
-        tonnes = t_each * len(cargo)
-        if grades.mean() < cfg.cutoff_grade:
+        if len(cargo[0]) == 4:      # realism: partial loads carry their own tonnage
+            t_each = np.array([c[3] for c in cargo])
+            grades = np.array([c[1] for c in cargo])
+            leach = np.array([c[2] for c in cargo])
+            tonnes = float(t_each.sum())
+            load_grade = float((t_each * grades).sum() / tonnes)
+        else:
+            t_each = cfg.cell_tonnes
+            grades = np.array([g for _, g, _ in cargo])
+            leach = np.array([lv for _, _, lv in cargo])
+            tonnes = t_each * len(cargo)
+            load_grade = grades.mean()
+        if load_grade < cfg.cutoff_grade:
             self.waste_t += tonnes
             return
         metal = (t_each * grades * 10.0)            # kg TREO per cell (grade % -> kg/t = 10x)
@@ -68,7 +76,7 @@ class LeachColumn:
         true_rec = recovered.sum() / metal.sum()
         measured = true_rec + self.rng.normal(0, cfg.leach_noise)
         self.batches.append((tick, true_rec, measured))
-        cells = np.array([c for c, _, _ in cargo], dtype=float)
+        cells = np.array([c[0] for c in cargo], dtype=float)
         centroid = tuple(np.round(cells.mean(0)).astype(int))
         self.pending.append((tick + cfg.leach_delay_ticks, centroid, measured / self.frac))
 

@@ -68,6 +68,15 @@ class SwarmManager:
         if sim.battery_critical(robot) or (in_yard and robot.battery < 40.0):
             self.send_home(robot, charge=True)
             return
+        if cfg.payload_t and robot.pile is not None:      # realism: finish hauling our muck pile first
+            if robot.pile in sim.mine.muck:
+                _, parent = bfs_distances(sim.mine.tunnel, robot.pos)
+                path = path_from_parents(parent, robot.pos, robot.pile)
+                if path is not None:
+                    robot.fetch, robot.target_face = robot.pile, None
+                    robot.go(State.TRAVEL, path)
+                    return
+            robot.pile = None
         choice = self.choose_face(robot)
         if choice is None:
             if robot.cargo or not in_yard:
@@ -84,8 +93,12 @@ class SwarmManager:
         d = np.where(dist >= UNREACHABLE, np.inf, dist.astype(float))
         travel = _neighbor_min(d)
         home_from_face = _neighbor_min(sim.dist_home_f)
-        cells_left = cfg.bucket_cells - len(robot.cargo)
-        need = (travel + home_from_face) * cfg.move_cost + cells_left * cfg.dig_ticks * cfg.dig_cost + cfg.battery_margin
+        if cfg.payload_t:       # realism: dig one cell, then haul it out (incl. the surface leg)
+            need = ((travel + home_from_face) * cfg.move_cost + cfg.dig_ticks * cfg.dig_cost
+                    + cfg.portal_leg_cost + cfg.battery_margin)
+        else:
+            cells_left = cfg.bucket_cells - len(robot.cargo)
+            need = (travel + home_from_face) * cfg.move_cost + cells_left * cfg.dig_ticks * cfg.dig_cost + cfg.battery_margin
         cand = faces & np.isfinite(travel) & (robot.battery >= need)
         others = [r.target_face for r in sim.robots if r is not robot and r.target_face is not None]
         for f in others:
