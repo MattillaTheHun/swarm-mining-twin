@@ -31,6 +31,12 @@ class GPBelief:
         self._all_xy = np.stack([rr.ravel(), cc.ravel()], axis=1).astype(float)
 
     # --- step 1: fuse readings per cell -------------------------------------
+    def reset(self):
+        """Forget all readings (realistic sensing re-enters them whenever calibration improves)."""
+        self.sum_w[:] = 0.0
+        self.sum_wx[:] = 0.0
+        self.n_readings = 0
+
     def add(self, rows, cols, values, noise_std):
         rows = np.atleast_1d(rows)
         cols = np.atleast_1d(cols)

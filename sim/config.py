@@ -149,6 +149,30 @@ class SimConfig:
     binder_frac: float = 0.05         # cement share of paste fill (3-7% typical)
     fill_cure_ticks: int = 4320       # cemented fill cures this long before mining beside it (3 days)
     fill_dilution: float = 0.05       # share of a cell's tonnes that sloughs in from cemented fill beside it
+    # sensing and grade control (step 5): surface-only XRF, gamma, probe holes, delayed lab assays
+    sensing: str = "classic"          # "classic" (reads 2 cells through rock) | "realistic"
+    xrf_logsd: float = 0.22           # relative error of one face reading (mineral patchiness dominates)
+    xrf_surface_bias: float = -0.07   # moisture and dust read low (log)
+    xrf_robot_bias_sd: float = 0.08   # each analyser's own calibration offset (log)
+    xrf_lod: float = 0.05             # % TREO; below this, "below detection"
+    bucket_xrf_logsd: float = 0.20    # hauler's bucket analyser on broken rock
+    gamma_radius_cells: float = 2.5   # natural gamma sees the first layer of wall within ~1.25 m
+    gamma_ratio_logsd: float = 0.5    # hidden Th/REE ratio varies in patches (monazite vs bastnaesite)
+    gamma_ratio_corr_cells: float = 15.0
+    gamma_background: float = 0.03    # % TREO-equivalent counts from background
+    gamma_count_rel: float = 0.05     # counting noise of a 1-minute count
+    gamma_spread_rel: float = 0.30    # one cell vs the footprint average it shares
+    probe_len_cells: int = 8          # 4 m probe hole
+    probe_ticks_per_cell: int = 4     # ~30 min per hole
+    probe_kwh_per_cell: float = 0.12  # ~1 kWh per hole
+    probe_smear: tuple = (0.2, 0.6, 0.2)   # cuttings mix with the intervals either side
+    probe_logsd: float = 0.10
+    probe_rel_sd: float = 0.15        # what the map assumes: noise + smear
+    probe_hardness_noise: float = 0.30    # log-minutes: drilling rate as a rock-strength reading
+    lab_rel_sd: float = 0.07          # lab assay precision
+    lab_delay_ticks: int = 2160       # results come back 36 h after the cell is dug
+    lab_fusion: str = "full"          # "full": labs feed the map and calibrate the XRF | "map" | "off"
+    scout_probes: bool = True         # scouts drill probe holes (False: they break rock as light diggers)
 
     def to_dict(self):
         return asdict(self)
@@ -161,7 +185,8 @@ class SimConfig:
         Step 1: robot scale, travel, payload, charging, haul leg. Step 2: rock-strength field.
         Step 3: roles (diggers, haulers, scouts) and power modes (hybrid, battery, battery_2030).
         Step 4: ground control (span limit + backfill: "none", "waste" or "cemented_waste").
-        Sensing and radio follow in later steps.
+        Step 5: realistic sensing and grade control (sensing="realistic"; "classic" for comparison).
+        Radio follows in step 6.
         """
         cell_m = cls.cell_m
         speed_m_s = 0.75                  # loaded tramming speed; small loaders/robots 0.5-1.5 m/s (estimate)
@@ -191,6 +216,7 @@ class SimConfig:
             widen_penalty=0.0,
             backfill="cemented_waste",    # cemented paste in primary drifts, waste rock in secondary ones
             resolve_cycles=True,          # traffic: break circular waits in the two-lane access drift
+            sensing="realistic",          # step 5: surface XRF, gamma, probes, bucket XRF, 36 h lab assays
         )
         values.update(overrides)
         return cls(**values)

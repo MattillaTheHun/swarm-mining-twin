@@ -10,6 +10,7 @@ from .pathfinding import UNREACHABLE, bfs_distances, descend, path_from_parents
 from .pheromones import BeaconNetwork
 from .processing import LeachColumn
 from .robot import STATE_CODES, Robot, State
+from .sensing import Sensing
 from .sensors import GradeSensor
 from .swarm import SwarmManager
 
@@ -45,6 +46,7 @@ class Simulation:
             for k, r in enumerate(others):
                 r.role = "digger" if k < cfg.n_diggers else "hauler"
                 r.tethered = r.role == "digger" and cfg.power_mode == "hybrid"
+        self.sensing = Sensing(self) if cfg.sensing == "realistic" else None   # step 5
         self.swarm = SwarmManager(self)
         self.tick = 0
         self.cells_dug = 0
@@ -87,6 +89,8 @@ class Simulation:
         self.widen = np.maximum(self.mine.tunnel_neighbors8() - 1, 0)
 
     def _refit(self):
+        if self.sensing:            # re-enter every reading with the latest calibration
+            self.sensing.rebuild(self.belief)
         self.belief.refit()
         if self.cfg.feedback:
             self.recovery.refit()
@@ -131,11 +135,19 @@ class Simulation:
             self.dig_kwh_total += self.mine.dig_kwh[face]
         self.cells_dug += 1
         self._dug_this_tick.append(face)
-        # the dug rock is assayed precisely: a high-confidence reading for the map
-        assay = grade + self.rng.normal(0, self.cfg.assay_noise)
-        if lot is not None:
-            lot[4] = float(assay)
-        self.belief.add(face[0], face[1], assay, self.cfg.assay_noise)
+        if self.sensing:
+            # realistic: what the map believed about this rock goes with the muck; a sample goes to
+            # the lab, and the precise result comes back 36 h later
+            if lot is not None:
+                lot[4] = float(self.belief.mean[face])
+                lot.append(float(self.belief.std[face]))
+            self.sensing.send_to_lab(face, grade, self.tick)
+        else:
+            # the dug rock is assayed precisely: a high-confidence reading for the map
+            assay = grade + self.rng.normal(0, self.cfg.assay_noise)
+            if lot is not None:
+                lot[4] = float(assay)
+            self.belief.add(face[0], face[1], assay, self.cfg.assay_noise)
         if self.ground:
             self.mine.last_use[face] = self.tick
         self._refresh_paths()
@@ -147,7 +159,7 @@ class Simulation:
             if m.fill_state[n] == FILL_CEMENT:
                 t = cfg.fill_dilution * cfg.cell_tonnes
                 g = cfg.background_grade
-                m.muck[pile].append([n, g, float(m.leachability[n]), t, g])
+                m.muck[pile].append([n, g, float(m.leachability[n]), t, g, 0.05])   # (+ measured, its doubt)
                 self.fill_dilution_t += t
                 return
 
@@ -173,6 +185,7 @@ class Simulation:
             take = min(self.cfg.payload_t - robot.load_t, lot[3], limit)
             limit -= take
             robot.cargo.append((lot[0], lot[1], lot[2], take) + tuple(lot[4:]))
+            robot.load_est = None           # a new load: the bucket needs measuring again
             lot[3] -= take
             if lot[3] <= 1e-9:
                 lots.pop(0)
@@ -339,8 +352,15 @@ class Simulation:
 
     def unload(self, robot):
         if robot.cargo:
-            self.leach.receive(robot.cargo, self.tick)
+            # realistic: the load goes to the plant or the waste dump on its *measured* grade
+            measured = self.sensing.classify_load(robot) if self.sensing else None
+            self.leach.receive(robot.cargo, self.tick, measured)
             robot.cargo = []
+        robot.load_est = None
+
+    def probe_drain_pct(self):
+        """% of battery drawn by one minute of probe drilling."""
+        return 100.0 * self.cfg.probe_kwh_per_cell / self.cfg.probe_ticks_per_cell / self.cfg.battery_kwh
 
     def _lay_trail(self, robot):
         """Haulers carrying ore mark the way back to it, stronger for richer, better-leaching loads."""
@@ -362,6 +382,8 @@ class Simulation:
         if cfg.feedback:
             for _, cell, measured in self.leach.results_ready(self.tick):
                 self.recovery.add(cell[0], cell[1], measured, cfg.leach_noise / self.leach.frac)
+        if self.sensing:
+            self.sensing.labs_ready(self.tick)
 
         for r in self.robots:                       # 1. decide (fixed id order -> deterministic)
             r.think(self)
@@ -376,6 +398,7 @@ class Simulation:
         else:
             self.swarm.move_all()
 
+        exposed = Sensing.exposed_rock(self.mine) if self.sensing else None
         for r in self.robots:                       # 3. energy, sensing, pheromones
             if r.state in (State.CHARGE, State.STRANDED):
                 pass
@@ -390,9 +413,12 @@ class Simulation:
             r.battery = max(r.battery, 0.0)
             in_yard = self.mine.is_yard(r.pos)
             if not in_yard:
-                rows, cols, vals = self.sensor.read(self.mine, r.pos, r.bias)
-                if rows.size:
-                    self.belief.add(rows, cols, vals, cfg.sensor_noise)
+                if self.sensing:                    # realistic: only what's exposed beside the robot
+                    self.sensing.sense(r, exposed)
+                else:
+                    rows, cols, vals = self.sensor.read(self.mine, r.pos, r.bias)
+                    if rows.size:
+                        self.belief.add(rows, cols, vals, cfg.sensor_noise)
                 if r.moved and not fast:            # (fast travel handles these cell by cell)
                     self.beacons.maybe_drop(r.pos, self.tick)
                     if r.cargo:

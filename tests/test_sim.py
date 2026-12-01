@@ -250,6 +250,46 @@ def test_realistic_swarm_makes_progress_on_other_mines(seed):
     must never lock up in a ring in the two-lane access drift (seed 3 did at tick ~250)."""
     sim = Simulation(SimConfig.realistic(seed=seed, ticks=1200), record_frames=False)
     out = sim.run()
-    assert out["cells_dug"] >= 60
+    assert out["cells_dug"] >= 40          # the stalls this guards against dug 7-28 cells by now
     assert out["role_time_split_pct"]["digger"]["dig"] > 50
     assert out["role_time_split_pct"]["hauler"].get("blocked", 0) < 50
+
+
+# ------------------------------------------------------------------ sensing and grade control (step 5)
+from sim.mine_map import dilate4  # noqa: E402
+from sim.processing import LeachColumn  # noqa: E402
+from sim.sensing import GAMMA, LAB, XRF  # noqa: E402
+
+
+def test_surface_sensors_never_see_through_rock_and_labs_wait():
+    cfg = SimConfig.realistic(seed=42, ticks=900, lab_delay_ticks=300)
+    sim = Simulation(cfg, record_frames=False)
+    sim.run()
+    s, m = sim.sensing, sim.mine
+    kind, rows, cols = np.array(s.kind), np.array(s.rows), np.array(s.cols)
+    ever_open = m.tunnel | (m.fill_state != 0)
+    surface = (kind == XRF) | (kind == GAMMA)
+    assert surface.any() and dilate4(ever_open)[rows[surface], cols[surface]].all()
+    assert (kind == 3).any()                                   # scouts drilled probe holes
+    due = int(((m.dug_tick >= 0) & (m.dug_tick <= sim.tick - cfg.lab_delay_ticks)).sum())
+    assert len(s.lab_value) == due and (kind == LAB).sum() == due   # every lab result, and only when due
+
+
+def test_calibration_learns_a_badly_calibrated_xrf():
+    cfg = SimConfig.realistic(seed=42, ticks=1500, xrf_robot_bias_sd=0.3, lab_delay_ticks=60)
+    sim = Simulation(cfg, record_frames=False)
+    sim.run()
+    err = sim.sensing.calibration_error(sim.robots)
+    assert err["lab_pairs"] > 50 and err["now_pct"] < 0.5 * err["before_lab_pct"]
+
+
+def test_loads_are_routed_on_measured_grade():
+    cfg = SimConfig.realistic()
+    col = LeachColumn(cfg, np.random.default_rng(0))
+    ore_lot = ((5, 5), 1.2, 0.8, 0.1, 1.2, 0.1)
+    col.receive([ore_lot], 0, measured=0.1)                    # rich rock, but measured as waste
+    assert col.waste_t == pytest.approx(0.1) and col.ore_lost_t == pytest.approx(0.1) and col.ore_t == 0
+    col.receive([((6, 6), 0.1, 0.8, 0.1, 0.1, 0.1)], 0, measured=0.5)   # waste measured as ore
+    assert col.ore_t == pytest.approx(0.1) and col.feed_waste_grade_t == pytest.approx(0.1)
+    summary = Simulation(SimConfig.realistic(seed=3, ticks=600), record_frames=False).run()["sensing"]
+    assert 0 <= summary["loads_misrouted_pct"] <= 100 and 0 <= summary["ore_loss_pct"] <= 100

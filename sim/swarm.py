@@ -74,6 +74,17 @@ class SwarmManager:
         if sim.battery_critical(robot) or (in_yard and robot.battery < 40.0):
             self.send_home(robot, charge=True)
             return
+        if sim.sensing and cfg.scout_probes and robot.role == "scout":   # realistic: scouts drill probes
+            choice = self.choose_probe(robot)
+            robot.probe = None
+            if choice is None:
+                if not in_yard:
+                    self.send_home(robot, charge=False)
+                return
+            face, path, cells = choice
+            robot.target_face, robot.probe, robot.probe_progress = face, cells, 0
+            robot.go(State.TRAVEL, path)
+            return
         if cfg.payload_t and not cfg.n_diggers and robot.pile is not None:   # generalists: finish our pile first
             if robot.pile in sim.mine.muck:
                 _, parent = bfs_distances(sim.mine.tunnel, robot.pos)
@@ -154,7 +165,10 @@ class SwarmManager:
         if cfg.backfill == "none" or not robot.cargo:
             return False
         tonnes = sum(c[3] for c in robot.cargo)
-        measured = sum(c[3] * c[4] for c in robot.cargo) / tonnes
+        if sim.sensing:     # realistic: bucket XRF fused with what the map said about the rock
+            measured = sim.sensing.classify_load(robot)
+        else:
+            measured = sum(c[3] * c[4] for c in robot.cargo) / tonnes
         if measured >= cfg.cutoff_grade:
             return False                                 # ore goes to the plant
         waiting = (mine.fill_state == FILL_PENDING) & (mine.fill_kind == FILL_WASTE)
@@ -274,10 +288,59 @@ class SwarmManager:
         cap = self.cfg.muck_wip_cap_t
         return bool(cap) and sum(lot[3] for lots in self.sim.mine.muck.values() for lot in lots) >= cap
 
+    def choose_probe(self, robot):
+        """Where should this scout drill its next probe hole?
+
+        A hole runs straight into the rock from an exposed face, away from the drift the scout stands in.
+        It is worth most where rock could plausibly be ore (optimistic estimate above cut-off) but the
+        swarm is still unsure (high uncertainty): drilling into rock already known to be ore or waste
+        teaches little. Minus the cost of getting there; and the scout must have the battery to drill
+        it and get home."""
+        sim, cfg, mine = self.sim, self.cfg, self.sim.mine
+        dist, parent = bfs_distances(mine.tunnel, robot.pos)
+        d = np.where(dist >= UNREACHABLE, np.inf, dist.astype(float))
+        faces = mine.faces() & ~sim.sensing.probed
+        mean, std = sim.belief.mean, sim.belief.std
+        worth = np.where(mean + cfg.kappa_scout * std >= cfg.cutoff_grade, std, 0.0)
+        worth[sim.sensing.probed] = 0.0
+        drill_pct = cfg.probe_len_cells * cfg.probe_kwh_per_cell * 100.0 / cfg.battery_kwh
+        others = {r.target_face for r in sim.robots if r is not robot and r.target_face is not None}
+        solid = mine.solid & ~mine.yard
+        best = None
+        for fr, fc in zip(*np.nonzero(faces)):
+            face = (int(fr), int(fc))
+            if face in others:
+                continue
+            acc = None
+            for n in mine.neighbors(face):
+                if mine.tunnel[n] and np.isfinite(d[n]) and (acc is None or d[n] < d[acc]):
+                    acc = n
+            if acc is None:
+                continue
+            if not robot.tethered:
+                need = (d[acc] + sim.dist_home_f[acc]) * cfg.move_cost + drill_pct + cfg.battery_margin
+                if robot.battery < need:
+                    continue
+            dr, dc = face[0] - acc[0], face[1] - acc[1]
+            cells, r, c = [], face[0], face[1]
+            while len(cells) < cfg.probe_len_cells and 0 < r < mine.h - 1 and 0 < c < mine.w - 1 and solid[r, c]:
+                cells.append((r, c))
+                r, c = r + dr, c + dc
+            if len(cells) < 2:
+                continue
+            score = sum(worth[x] for x in cells) / cfg.probe_len_cells - cfg.travel_weight * d[acc]
+            if best is None or score > best[0]:
+                best = (score, face, acc, cells)
+        if best is None or best[0] <= 0:
+            return None
+        _, face, acc, cells = best
+        path = path_from_parents(parent, robot.pos, acc)
+        return (face, path, cells) if path is not None else None
+
     def send_home(self, robot, charge):
         path = descend(self.sim.dist_home, robot.pos) or []
         robot.target_face = None
-        robot.fetch = robot.fill_to = None
+        robot.fetch = robot.fill_to = robot.probe = None
         self.release_claim(robot)
         robot.go(State.TO_CHARGE if charge else State.HAUL, path)
 

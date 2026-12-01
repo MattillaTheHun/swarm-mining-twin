@@ -28,7 +28,7 @@ class KPIRecorder:
         cfg, leach = sim.cfg, sim.leach
         acts = {a: 0 for a in ACTIVITIES}
         for r in sim.robots:
-            acts[r.activity] += 1
+            acts["dig" if r.activity == "probe" else r.activity] += 1     # probe drilling books as digging
         robot_kwh = sum(r.energy_used for r in sim.robots) / 100.0 * cfg.battery_kwh / 0.9
         row = {
             "tick": sim.tick,
@@ -101,6 +101,8 @@ class KPIRecorder:
             })
         if sim.ground:
             out["ground_control"] = ground_control_summary(sim)
+        if sim.sensing:
+            out["sensing"] = sensing_summary(sim)
         if cfg.n_diggers:
             out["power_mode"] = cfg.power_mode
             out["tether_kwh"] = round(sim.tether_kwh, 1)
@@ -157,4 +159,30 @@ def ground_control_summary(sim):
         "cells_filled": {"waste": int((fill == FILL_WASTE).sum()), "cemented": int((fill == FILL_CEMENT).sum()),
                          "waiting": int((fill == FILL_PENDING).sum())},
         "open_void_cells": int((dug & mine.tunnel).sum()),
+    }
+
+
+def sensing_summary(sim):
+    """Step 5: what the swarm measured, how well it sorted ore from waste, and how well it calibrated.
+
+    - loads_misrouted_pct: loads sent the wrong way (ore to waste/fill, or waste to the plant), judged
+      on each load's true grade. Real grade control misroutes ~5-15%.
+    - ore_loss_pct: truly ore-grade tonnes that went to waste or fill / all truly ore-grade tonnes routed.
+    - misclassification_dilution_pct: truly sub-cut-off tonnes in plant feed / plant feed.
+    """
+    s, leach = sim.sensing, sim.leach
+    ore_to_plant = leach.ore_t - leach.feed_waste_grade_t
+    lost = leach.ore_lost_t + sim.ore_to_fill_t
+    from .sensing import KIND_NAMES
+    return {
+        "readings": {k: n for k, n in zip(KIND_NAMES, s.counts)},
+        "probe_m_drilled": round(s.probe_cells * sim.cfg.cell_m, 1),
+        "probe_kwh": round(s.probe_kwh, 1),
+        "lab_results_back": len(s.lab_value),
+        "lab_results_waiting": len(s.lab_queue),
+        "loads_routed": s.loads_classified,
+        "loads_misrouted_pct": round(100.0 * s.loads_misrouted / s.loads_classified, 1) if s.loads_classified else 0.0,
+        "ore_loss_pct": round(100.0 * lost / (ore_to_plant + lost), 1) if ore_to_plant + lost > 0 else 0.0,
+        "misclassification_dilution_pct": round(100.0 * leach.feed_waste_grade_t / leach.ore_t, 1) if leach.ore_t else 0.0,
+        "calibration_error": s.calibration_error(sim.robots),
     }

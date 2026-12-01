@@ -49,8 +49,11 @@ class LeachColumn:
         kj_per_t = 1000.0 * (CP_ORE + cfg.slurry_water_ratio * CP_WATER) * dt
         return kj_per_t / 3600.0 * (1.0 - cfg.heat_recovery)
 
-    def receive(self, cargo, tick):
-        """Sort a load: above cut-off -> leach column, below -> waste pile."""
+    def receive(self, cargo, tick, measured=None):
+        """Sort a load: above cut-off -> leach column, below -> waste pile.
+
+        Classic sorts on the load's true grade. Realistic sensing passes the grade the swarm measured,
+        so some ore goes to waste and some waste to the plant, as in any real mine."""
         if not cargo:
             return
         cfg = self.cfg
@@ -67,7 +70,7 @@ class LeachColumn:
             tonnes = t_each * len(cargo)
             load_grade = grades.mean()
         below = grades < cfg.cutoff_grade
-        if load_grade < cfg.cutoff_grade:
+        if (load_grade if measured is None else measured) < cfg.cutoff_grade:
             self.waste_t += tonnes
             self.ore_lost_t += float((t_each * ~below).sum()) if np.ndim(t_each) else t_each * float((~below).sum())
             return

@@ -53,6 +53,8 @@ class MineMap:
             self.known_uncuttable = np.zeros((self.h, self.w), dtype=bool)
         if cfg.span_rule:
             self.span_cells = self._span_limits(self.ucs)         # widest safe roof, in cells
+        if cfg.sensing == "realistic":
+            self.th_ratio = self._make_th_ratio()                 # gamma per unit REE, hidden
         if cfg.span_rule or cfg.backfill != "none":
             self.last_use = np.full((self.h, self.w), -1, dtype=int)   # last tick a robot dug or stood here
             self.fill_kind = np.zeros((self.h, self.w), dtype=np.int8)  # what a pending void is waiting for
@@ -149,6 +151,15 @@ class MineMap:
         noise = gaussian_filter(rng.normal(0, 1, (self.h, self.w)), sigma=cfg.ucs_corr_cells)
         noise /= noise.std() + 1e-9
         return np.exp(log_ucs + cfg.ucs_logsd * noise)
+
+    def _make_th_ratio(self):
+        """Thorium per unit of rare earths, relative to the average: drifts in patches along the veins
+        (monazite carries ~10x the thorium of bastnaesite). Own random stream, so the mine is unchanged."""
+        cfg = self.cfg
+        rng = np.random.default_rng([cfg.seed, 3])
+        noise = gaussian_filter(rng.normal(0, 1, (self.h, self.w)), sigma=cfg.gamma_ratio_corr_cells / 2)
+        noise /= noise.std() + 1e-9
+        return np.exp(cfg.gamma_ratio_logsd * noise)
 
     def _dig_curves(self, ucs):
         """Minutes and kWh to break one cell, log-linear between the scale-sheet anchors."""

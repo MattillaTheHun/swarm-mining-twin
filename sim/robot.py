@@ -64,6 +64,9 @@ class Robot:
         self.claim = None           # (pile cell, tonnes) a hauler has reserved
         self.fill_to = None         # void a hauler is taking waste rock to (backfill)
         self.fill_claim = None      # (void cell, tonnes) reserved there
+        self.load_est = None        # measured grade of the load in the bucket (realistic sensing)
+        self.probe = None           # scouts: the probe hole being drilled (cells along it)
+        self.probe_progress = 0
 
     @property
     def load_t(self):
@@ -106,7 +109,12 @@ class Robot:
                 if face is None or sim.mine.tunnel[face]:      # someone else dug it
                     self.state = State.IDLE
                     self.target_face = None
+                    self.probe = None
                     continue
+                if self.probe is not None:                     # scouts drill a probe hole instead
+                    if self._drill_probe(sim):
+                        continue
+                    return
                 if sim.ground and not sim.faces_mask[face]:
                     # ground control: since we chose it, other digs widened the roof or fill went in beside it
                     self.state = State.IDLE
@@ -160,6 +168,28 @@ class Robot:
                     return
                 continue
         return
+
+    def _drill_probe(self, sim):
+        """Realism: one minute of probe drilling; each interval's cuttings are read as it's finished.
+        Returns True if the state changed and think() should continue."""
+        cfg = self.cfg
+        self.activity = "probe"
+        drain = sim.probe_drain_pct()
+        if not self.tethered:
+            reserve = sim.dist_home_f[self.pos] * cfg.move_cost + 0.5 * cfg.battery_margin
+            if self.battery - drain < reserve:             # what's drilled so far is already read
+                sim.swarm.send_home(self, charge=True)
+                return True
+        self.dug, self.dig_drain = True, drain
+        self.dig_kwh_now = cfg.probe_kwh_per_cell / cfg.probe_ticks_per_cell
+        sim.sensing.probe_kwh += self.dig_kwh_now
+        self.probe_progress += 1
+        if self.probe_progress % cfg.probe_ticks_per_cell == 0:
+            i = self.probe_progress // cfg.probe_ticks_per_cell - 1
+            sim.sensing.probe_reading(self.probe, i)
+            if i + 1 >= len(self.probe):
+                self.probe, self.target_face, self.state = None, None, State.IDLE
+        return False
 
     def _break_rock(self, sim, face):
         """Realism: one minute of breaking. Progress stays in the rock if the robot has to leave.

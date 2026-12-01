@@ -164,10 +164,67 @@ A small robot can't push hard against the rock, so breaking it is slow and energ
 - **Whole-slice extraction (20–99%) is set by exploration, not ground control.** On 5 of 9 mines some veins are never reached in 7 days. They sit behind metres of hard host rock, and the swarm's sensing reaches only about 1 m. Step 5 (probe drilling, gamma) addresses this.
 - **Dilution of plant feed is 1–3%,** below the 5–15% benchmark, because assays are still perfect. Step 5 adds real grade-control error.
 
+## Step 5: sensing and grade control
+
+No real sensor reads grade through a metre of rock. The classic model let every robot read 1 m (2 cells) into the rock and assayed each dug cell perfectly and instantly. The realistic preset replaces that with what small robots could actually carry. All of it is fused into the same Gaussian-process map, with each reading weighted by its own uncertainty.
+
+| Instrument | Who carries it | What it sees | Error | Basis | Flag |
+|---|---|---|---|---|---|
+| XRF | diggers, scouts | only the exposed rock face beside the robot (micrometres deep); each robot reads a face once | **22%** relative; robot offset SD 0.08 (log); reads 7% low (moisture, dust); below 0.05% TREO = "not detected" | Surface-only ([RSC AMC](https://www.rsc.org/images/portable-x-ray-fluorescence-analysis-technical-brief-41_tcm18-214830.pdf)). Mineral patchiness dominates on unprepared rock ([Ross et al. 2014](https://inrs.ca/wp-content/uploads/2020/09/ross-et-al-GEEA-pXRF1-2014-web.pdf)). Factory calibration can be more than 50% off ([Gallhofer & Lottermoser 2018](https://doaj.org/article/33b205e6db554ad08086119267d0d190)) | Measured anchors; Estimate (values) |
+| Natural gamma (thorium) | scouts | the first layer of wall within **1.25 m**, averaged | counting 5%; a hidden thorium-to-REE ratio field (log-SD 0.5, patches ~7 m) makes it a biased proxy | Th 2.61 MeV line as a monazite proxy ([USGS](https://www.usgs.gov/publications/rare-earth-mineral-potential-southeastern-us-coastal-plain-integrated-geophysical)). ~15 cm of rock gives 95% of the signal ([arXiv 1809.03413](https://arxiv.org/pdf/1809.03413)). Monazite carries ~10× the thorium of bastnäsite ([USGS MYB](https://pubs.usgs.gov/myb/vol1/2019/myb1-2019-thorium.pdf)) | Measured anchors; Estimate (model) |
+| Probe hole | scouts (instead of breaking rock) | **4 m** straight into the rock from a face; each 0.5 m interval's cuttings are read, smeared 20/60/20 with its neighbours | 10% (log); drilling rate also reads rock strength | Cuttings smear ([US Patent 9201029](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/9201029)). ~30 min and ~1 kWh per hole, sized like a small rotary-percussive drill | Estimate |
+| Bucket XRF | haulers | the broken rock in the bucket | 20% relative, own offset per hauler | Bucket XRF at Cadia reached R² 0.84 against belt samples ([Minerals 2023](https://www.mdpi.com/2075-163X/13/5/672)) | Estimate |
+| Lab assay | every dug cell | the true grade | **7%** relative; result back **36 h** after digging | KGHM face results take 36 h+ ([International Mining](https://im-mining.com/?p=64692)). Grade-control labs aim for ≤ 24 h ([Minerals 2019, sampling in underground grade control](https://www.mdpi.com/2075-163X/9/4/238)) | Measured (turnaround); Estimate (precision) |
+
+**Fusing fast-and-rough with slow-and-precise:**
+- Every reading enters the map with its own uncertainty, so one lab result outweighs about ten XRF shots.
+- **Calibration:**
+  - When a lab result comes back, the swarm compares it with every XRF reading of the same cell and learns each analyser's offset. The hauler's bucket XRF is calibrated the same way, against the lab results for its loads.
+  - The learned offsets are Bayesian: a few pairs move them a little, many pairs pin them down.
+  - Every past reading is then re-corrected, so the whole map shifts when the swarm learns a robot reads 20% high.
+- For rock that doesn't change, this is exactly what a Kalman filter would do one reading at a time. The GP does it in one go, and spreads it to nearby cells.
+
+**Grade control (sorting on measured grade):**
+- A hauler's load goes to the plant or to waste/fill on its *measured* grade, never its true grade.
+- That measured grade combines what the map believed about the rock when it was dug with the bucket-XRF reading of the load itself.
+- Misrouting is then scored against the hidden truth:
+  - loads misrouted
+  - ore lost to waste (tonnes)
+  - waste in plant feed (tonnes)
+- Benchmarks:
+  - Block kriging misclassifies ~8.5% of blocks ([Queen's](https://geomet.engineering.queensu.ca/wp-content/uploads/2022-05-Ntiri-Grade-Control.pdf)).
+  - Bucket XRF at nine copper mines rerouted 5.9% of trucks from ore to waste and 7.2% from waste to ore ([CIM Magazine](https://www.cim.org/industry-partners/spotlights-2024/minesense/), vendor-reported).
+- **Caveat:** a 0.5 m cell is far more selective than any real truck or block, so the swarm's numbers flatter it.
+
+**Scouts change job.** On battery, scouts spent most of their time charging and couldn't break hard rock. They now drill probe holes where rock could be ore but the swarm is unsure, which is the only way to see past the face. Comparison switches:
+- `scout_probes=False`
+- `lab_fusion="map"` (labs feed the map but don't calibrate) or `"off"`
+- `xrf_robot_bias_sd=0.3` for out-of-the-box analysers
+
+**What it showed** (9 mines × 7 days, from `venv/bin/python scripts/sensing.py`, medians):
+
+| | Classic sensing | Realistic: probes + labs + calibration | Realistic, no probes |
+|---|---|---|---|
+| Share of the slice's ore mined | 76% | **97%** | 69% |
+| Oxide recovered | 478 kg | **556 kg** | 329 kg |
+
+- **Probe holes are the big win.**
+  - A 4 m hole sees further than classic sensing's 1 m, so realistic sensing finds more of the veins than the idealised version did.
+  - They fix most of step 4's exploration problem: on 5 mines where classic left a vein unmined, probes found it.
+  - They also take the battery scouts out of the charger queue: classic scouts spent 47% of their time queued and 36% charging.
+  - Seed 3 is still hard (37%), because its main vein sits behind a band of uncuttable rock.
+- **Calibration by lab results** (the fusion idea):
+  - With out-of-the-box analysers (offset SD 0.3), the median error is 25%.
+  - It falls to 7% within half a day of the first lab results (day 1.5), and to 2% by day 7. Without calibration it stays at 25%.
+  - Ore lost to waste falls from 10% to 7%, and the map near the workings is about a third more accurate.
+- **Lab results are too late to route the rock they came from.** They arrive 36 h after it was hauled.
+  - Their value is keeping the fast sensors honest (calibration) and improving the map for the rock next door.
+  - With well-calibrated analysers, routing with or without labs differs only within noise.
+  - That is why real mines route on fast sensors and use the lab to calibrate and reconcile.
+- **Grade control:**
+  - 2–3% of loads misrouted; ~7% of ore-grade tonnes lost to waste; ~4–5% of plant feed is waste.
+  - Misrouting is below the real 5–15% because a 0.5 m cell is far more selective than a truck. Ore loss and dilution are closer to real-world levels.
+
 ## Steps still to come
 
-- **Step 5: sensing and grade control.**
-  - Surface-only XRF and gamma for scouts.
-  - Slow, accurate lab assays (results arrive about a day and a half later) fused with fast, noisy XRF and gamma in one GP, each weighted by its own noise. Lab-vs-XRF pairs teach the swarm each robot's sensor bias.
-  - Sorting on measured grade, with misclassification measures.
 - **Step 6:** beacons that link along tunnels, fade at corners and don't pass through rock.
