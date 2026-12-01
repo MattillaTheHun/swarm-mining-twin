@@ -125,6 +125,14 @@ class SimConfig:
     hardness_length_scale: float = 2.0    # cells
     hardness_noise: float = 0.10          # log-minutes, measure-while-digging error
     uncuttable_ticks_cap: float = 600.0   # how an uncuttable cell enters the hardness map
+    # power and roles (step 3): diggers break rock, haulers move muck, scouts explore
+    power_mode: str = "battery"       # "battery" | "battery_2030" | "hybrid" (tethered diggers)
+    n_diggers: int = 0                # 0 = classic generalists that dig and haul their own rock
+    face_muck_cap_t: float = 1.0      # broken rock a digger can leave behind before it must wait (~2 cells)
+    tether_len_m: float = 150.0       # cable on the reel; tethered work stays within this path length
+    tether_exclusion_cells: float = 6.0   # tethered machines keep apart so cables don't tangle
+    tether_relocate_cells: int = 10   # a move longer than this means re-routing the cable ...
+    tether_relocate_ticks: int = 10   # ... which takes this long
 
     def to_dict(self):
         return asdict(self)
@@ -135,13 +143,17 @@ class SimConfig:
         no commercial machine this small exists). Values and their sources: docs/scale_sheet.md.
 
         Step 1: robot scale, travel, payload, charging, haul leg. Step 2: rock-strength field.
-        Power modes, ground control, sensing and radio follow in later steps.
+        Step 3: roles (diggers, haulers, scouts) and power modes (hybrid, battery, battery_2030).
+        Ground control, sensing and radio follow in later steps.
         """
         cell_m = 0.5
         speed_m_s = 0.75                  # loaded tramming speed; small loaders/robots 0.5-1.5 m/s (estimate)
         wh_per_m = 0.2                    # travel energy for a ~0.3 t robot; 0.1-0.3 Wh/m (estimate)
         haul_leg_m = 100.0                # slice -> surface dump, one way (estimate, 50-300 m)
-        battery_kwh = overrides.get("battery_kwh", cls.battery_kwh)
+        mode = overrides.get("power_mode", "hybrid")
+        # "battery 2030": +25% energy at the same pack mass and 1C charging (flagged projection)
+        battery_kwh = overrides.get("battery_kwh", cls.battery_kwh * (1.25 if mode == "battery_2030" else 1.0))
+        charge_c = 1.0 if mode == "battery_2030" else 0.75
         pct_per_wh = 100.0 / (battery_kwh * 1000.0)
         values = dict(
             preset="realistic",
@@ -151,9 +163,12 @@ class SimConfig:
             payload_t=0.10,               # ~0.1 t per trip for a ~0.5 m robot (estimate; 0.05-0.15)
             portal_haul_ticks=int(round(2 * haul_leg_m / speed_m_s / 60)),  # ~4 min round trip
             portal_leg_cost=2 * haul_leg_m * wh_per_m * pct_per_wh,
-            charge_rate=0.75 * 100 / 60,  # 0.75C charging, % per minute (mining practice 0.5-0.9C)
+            battery_kwh=battery_kwh,
+            charge_rate=charge_c * 100 / 60,  # 0.75C charging, % per minute (mining practice 0.5-0.9C)
             charge_target=90.0,           # stop at 90%: the slow top-up is skipped (vendor practice)
             rock_field=True,              # step 2: hidden rock strength sets dig time and energy
+            power_mode=mode,              # step 3: tethered diggers + battery haulers and scouts
+            n_diggers=2,                  # 8 robots = 2 scouts, 2 diggers, 4 haulers
         )
         values.update(overrides)
         return cls(**values)

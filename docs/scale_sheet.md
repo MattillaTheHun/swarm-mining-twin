@@ -67,9 +67,33 @@ A small robot can't push hard against the rock, so breaking it is slow and energ
   - A cell that turns out to be uncuttable is marked and avoided.
 - **Face choice:** each expected minute of breaking costs 0.003 (in % TREO units). Robots therefore follow the soft vein margins and avoid host rock unless the grade justifies it.
 
+## Step 3: roles and power (tethered diggers vs battery)
+
+**Why the hybrid is the default:**
+- A 4 kWh pack can't break even one cell of vein rock (~5 kWh), so battery-only digging spends most of its time charging.
+- Industry splits the work the same way:
+  - The Resemin Troidon jumbo trams on battery and plugs into mine power to drill ([International Mining 2023](https://aramine.com/wp-content/uploads/2023/07/NARROW-VEIN-LOW-PROFILE-MINING2.pdf)).
+  - Sandvik's LH514BE pairs a cable reel with a battery for relocation ([International Mining](https://im-mining.com/?p=80653)).
+
+| Parameter | Realistic | Basis | Flag |
+|---|---|---|---|
+| Fleet (8 robots) | 2 scouts, 2 diggers, 4 haulers | ~1.5 haulers per digger in vein rock (scale-sheet estimate), plus scouts' muck | Estimate |
+| Power mode | **hybrid**: tethered diggers; battery haulers and scouts | industry precedents above | Measured (practice) |
+| Tether reach | 150 m of path from the portal | 280–330 m reels on large loaders ([Sandvik LH514iE](https://www.mining.sandvik/siteassets/product-documents/loaders/electric-loaders/lh514ie-specification-sheet-pdf.pdf)); 100–300 m for a small robot | Vendor / Estimate |
+| Tethered machines per area | keep ≥ 3 m (6 cells) apart | In practice only one tethered machine works in an area, to avoid tangled or run-over cables ([Paraszczak et al. 2014](https://repqj.com/index.php/repqj/article/view/2302)) | Measured (practice) |
+| Cable re-routing | 10 min for a move longer than 5 m | — | Estimate |
+| Muck left at the face | ≤ 1 t (~2 cells); beyond that, the digger waits for haulage | — | Estimate |
+| "Battery 2030" | +25% energy at the same mass, 1C charging | Best LFP cells: 230 → ~245 Wh/kg by 2030 ([BatteryDesign.net](https://www.batterydesign.net/cell-energy-density-roadmap-2035/)). Solid-state stays low-volume into the early 2030s ([IEA](https://www.iea.org/reports/global-ev-outlook-2025/electric-vehicle-batteries)) | Estimate (projection) |
+
+**How the roles behave:**
+- **Diggers** break rock and push the muck back behind them. They choose faces like foragers (low-κ UCB), avoiding rock the swarm believes is hard.
+- **Haulers** take muck from any pile, with priority for piles that are holding a digger up. They reserve what they're coming for, so two haulers don't chase the same load. Each trip includes the 100 m surface leg.
+- **Scouts** are battery-powered light diggers. They explore (high-κ UCB) and leave their muck for the haulers.
+
+**No all-tethered mode.** In practice only one tethered machine works per area, and coordinated multi-tether robots have only been shown with 3 machines in hardware ([Cao et al. 2023](https://arxiv.org/abs/2305.00271)). So an all-tethered swarm isn't credible. The switch compares hybrid, all-battery and all-battery-2030.
+
 ## Steps still to come
 
-- **Step 3:** power modes (tethered diggers, battery haulers and scouts; battery-only, 2030 battery and tether-only as switches).
 - **Step 4:** drift-and-fill ground control (open-span limit, backfill modes, extraction vs. benchmarks).
 - **Step 5:** surface-only XRF, gamma for scouts, sorting on measured grade, misclassification measures.
 - **Step 6:** beacons that link along tunnels, fade at corners and don't pass through rock.

@@ -58,6 +58,10 @@ class Robot:
         self.after_dwell = None     # what to do after that leg: "idle" or "charge"
         self.cells_moved = 0        # cells travelled this tick
         self.dig_drain = 0.0        # % battery drawn by breaking rock this tick
+        self.dig_kwh_now = 0.0      # kWh drawn by breaking rock this tick
+        self.tethered = False       # powered by cable: never charges, can't roam freely
+        self.relocate = 0           # ticks left re-routing a tether before a long move
+        self.claim = None           # (pile cell, tonnes) a hauler has reserved
 
     @property
     def load_t(self):
@@ -114,6 +118,10 @@ class Robot:
                     self.state = State.IDLE      # decide again next tick
                 return
             if s in (State.TRAVEL, State.HAUL, State.TO_CHARGE):
+                if self.relocate > 0:              # realism: re-routing the tether before a long move
+                    self.relocate -= 1
+                    self.activity = "travel"
+                    return
                 if self.dwell > 0:                 # realism: on the off-map leg to the surface dump
                     self.activity = "haul"
                     self.dwell -= 1
@@ -155,12 +163,17 @@ class Robot:
             sim.learn_uncuttable(face)
             self.target_face, self.state = None, State.IDLE
             return False
+        if cfg.n_diggers and sim.muck_at(self.pos) >= cfg.face_muck_cap_t - 1e-9:
+            self.activity = "blocked"                  # no room for more broken rock: waiting for haulage
+            return False
         drain = sim.dig_drain_pct(face)
-        reserve = sim.dist_home_f[self.pos] * cfg.move_cost + 0.5 * cfg.battery_margin
-        if self.battery - drain < reserve:             # leave the cut part-done and go charge
-            sim.swarm.send_home(self, charge=True)
-            return True
+        if not self.tethered:
+            reserve = sim.dist_home_f[self.pos] * cfg.move_cost + 0.5 * cfg.battery_margin
+            if self.battery - drain < reserve:         # leave the cut part-done and go charge
+                sim.swarm.send_home(self, charge=True)
+                return True
         self.dug, self.dig_drain = True, drain
+        self.dig_kwh_now = mine.dig_kwh[face] / mine.dig_need[face]
         mine.dig_work[face] += 1
         if mine.dig_work[face] >= mine.dig_need[face]:
             sim.excavate(self, face)

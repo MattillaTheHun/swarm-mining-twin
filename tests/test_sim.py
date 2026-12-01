@@ -123,7 +123,7 @@ def test_realistic_invariants_and_mass_balance(seed):
             assert sim.mine.tunnel[r.pos]
             assert r.load_t <= cfg.payload_t + 1e-9
     leach = sim.leach
-    piles = sum(p[0] for p in sim.mine.muck.values())
+    piles = sum(sim.muck_at(c) for c in sim.mine.muck)
     buckets = sum(r.load_t for r in sim.robots)
     assert leach.ore_t + leach.waste_t + piles + buckets == pytest.approx(sim.cells_dug * cfg.cell_tonnes)
     assert all(r.state.value != "stranded" for r in sim.robots)
@@ -142,3 +142,25 @@ def test_rock_field_is_tied_to_the_veins_and_keeps_the_same_mine():
     # the dig curve passes through the scale-sheet anchors
     ticks, kwh = real._dig_curves(np.array([35.0, 100.0, 175.0]))
     assert ticks.tolist() == [3.0, 20.0, 120.0] and np.allclose(kwh, [0.75, 5.0, 8.75])
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "battery", "battery_2030"])
+def test_roles_and_power_modes(mode):
+    cfg = SimConfig.realistic(seed=7, power_mode=mode, ticks=600)
+    sim = Simulation(cfg, record_frames=False)
+    roles = [r.role for r in sim.robots]
+    assert roles.count("digger") == cfg.n_diggers and roles.count("scout") == 2 and roles.count("hauler") == 4
+    for _ in range(cfg.ticks):
+        sim.step()
+        for r in sim.robots:
+            if r.tethered:      # cable power: never charges, battery untouched
+                assert r.state.value not in ("charge", "queue", "to_charge") and r.battery == 100.0
+            if r.role == "hauler":
+                assert r.state.value != "dig"
+            else:
+                assert not r.cargo                 # diggers and scouts leave their muck for haulers
+        for cell, claimed in sim.swarm.claims.items():
+            assert claimed <= sim.muck_at(cell) + 1e-9
+    assert all(r.tethered == (mode == "hybrid" and r.role == "digger") for r in sim.robots)
+    if mode == "battery_2030":
+        assert cfg.battery_kwh == pytest.approx(5.0)

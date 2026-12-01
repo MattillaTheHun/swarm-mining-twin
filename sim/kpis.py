@@ -53,6 +53,8 @@ class KPIRecorder:
         dug = mine.dug_tick >= 0
         ore = mine.ore_mask()
         total_kwh = last["robot_kwh"] + last["heat_kwh"]
+        if cfg.n_diggers:
+            total_kwh += sim.tether_kwh
         waits = sim.swarm.queue_waits
         hours = len(self.rows) / 60.0
         out = {
@@ -92,4 +94,10 @@ class KPIRecorder:
                 "avg_break_min_per_cell": round(float(mine.dig_need[dug & ~mine.yard].mean()), 1) if dug.any() else 0.0,
                 "uncuttable_cells_found": sim.uncuttable_found,
             })
+        if cfg.n_diggers:
+            out["power_mode"] = cfg.power_mode
+            out["tether_kwh"] = round(sim.tether_kwh, 1)
+            out["role_time_split_pct"] = {
+                role: {a: round(100.0 * n / sum(acts.values()), 1) for a, n in sorted(acts.items())}
+                for role, acts in sim.role_ticks.items()}
         return out

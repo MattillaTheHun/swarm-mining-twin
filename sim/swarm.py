@@ -35,6 +35,7 @@ class SwarmManager:
         self.queue_waits = []
         self.charges = 0
         self.value_maps = {}
+        self.claims = {}            # realism: pile cell -> tonnes haulers are already coming for
         mine = sim.mine
         self.queue_slots = [(r, c) for c in (1, 2) for r in range(mine.mid - 3, mine.mid + 4)
                             if (r, c) not in (mine.entrance, mine.dump)]
@@ -61,6 +62,9 @@ class SwarmManager:
     # ---------------------------------------------------------------- choosing
     def assign(self, robot):
         sim, cfg = self.sim, self.cfg
+        if cfg.n_diggers and robot.role == "hauler":
+            self._assign_hauler(robot)
+            return
         in_yard = sim.mine.is_yard(robot.pos)
         if robot.full:
             self.send_home(robot, charge=False)
@@ -68,7 +72,7 @@ class SwarmManager:
         if sim.battery_critical(robot) or (in_yard and robot.battery < 40.0):
             self.send_home(robot, charge=True)
             return
-        if cfg.payload_t and robot.pile is not None:      # realism: finish hauling our muck pile first
+        if cfg.payload_t and not cfg.n_diggers and robot.pile is not None:   # generalists: finish our pile first
             if robot.pile in sim.mine.muck:
                 _, parent = bfs_distances(sim.mine.tunnel, robot.pos)
                 path = path_from_parents(parent, robot.pos, robot.pile)
@@ -85,6 +89,68 @@ class SwarmManager:
         face, path = choice
         robot.target_face = face
         robot.go(State.TRAVEL, path)
+        if robot.tethered and len(path) > cfg.tether_relocate_cells:
+            robot.relocate = cfg.tether_relocate_ticks       # re-route the cable first
+
+    # ------------------------------------------------------------- hauling (realism roles)
+    def _assign_hauler(self, robot):
+        sim, cfg = self.sim, self.cfg
+        in_yard = sim.mine.is_yard(robot.pos)
+        if robot.full:
+            self.send_home(robot, charge=False)
+            return
+        if sim.battery_critical(robot) or (in_yard and robot.battery < 40.0):
+            self.send_home(robot, charge=True)
+            return
+        target = self._choose_pile(robot)
+        if target is None:
+            if robot.cargo or not in_yard:
+                self.send_home(robot, charge=False)          # haul a part load / wait at the nest
+            return
+        cell, path = target
+        amount = min(sum(lot[3] for lot in sim.mine.muck[cell]) - self.claims.get(cell, 0.0),
+                     cfg.payload_t - robot.load_t)
+        self.claims[cell] = self.claims.get(cell, 0.0) + amount
+        robot.claim = (cell, amount)
+        robot.fetch, robot.target_face = cell, None
+        robot.go(State.TRAVEL, path)
+
+    def _choose_pile(self, robot):
+        """Nearest worthwhile pile, with priority for piles that are holding a digger up."""
+        sim, cfg, mine = self.sim, self.cfg, self.sim.mine
+        if not mine.muck:
+            return None
+        dist, parent = bfs_distances(mine.tunnel, robot.pos)
+        working = {r.pos for r in sim.robots if r is not robot and r.state == State.DIG}
+        best = None
+        for cell, lots in mine.muck.items():             # insertion order: deterministic
+            left = sum(lot[3] for lot in lots) - self.claims.get(cell, 0.0)
+            if left <= 1e-6:
+                continue
+            spots = [cell] + [n for n in mine.neighbors(cell) if mine.tunnel[n]]
+            spots = [s for s in spots if s not in working and dist[s] < UNREACHABLE]
+            if not spots:
+                continue
+            spot = min(spots, key=lambda s: (dist[s], s))
+            blocking = cell in working and left >= cfg.face_muck_cap_t - 1e-9
+            score = min(left, cfg.payload_t) / (dist[spot] + 20.0) * (2.0 if blocking else 1.0)
+            if best is None or score > best[0]:
+                best = (score, cell, spot)
+        if best is None:
+            return None
+        _, cell, spot = best
+        path = path_from_parents(parent, robot.pos, spot)
+        return (cell, path) if path is not None else None
+
+    def release_claim(self, robot):
+        if robot.claim:
+            cell, amount = robot.claim
+            left = self.claims.get(cell, 0.0) - amount
+            if left > 1e-9:
+                self.claims[cell] = left
+            else:
+                self.claims.pop(cell, None)
+            robot.claim = None
 
     def choose_face(self, robot):
         sim, cfg, mine = self.sim, self.cfg, self.sim.mine
@@ -93,21 +159,35 @@ class SwarmManager:
         d = np.where(dist >= UNREACHABLE, np.inf, dist.astype(float))
         travel = _neighbor_min(d)
         home_from_face = _neighbor_min(sim.dist_home_f)
-        if cfg.payload_t:       # realism: dig one cell, then haul it out (incl. the surface leg)
-            dig_need = (100.0 * cfg.tool_kw / 60.0 / cfg.battery_kwh if cfg.rock_field   # >= 1 min of breaking
+        if robot.tethered:      # cable power: no battery limit, but limited cable and no tangles
+            need = None
+        elif cfg.payload_t:     # realism: dig at least a minute (+ haul it out, for generalists)
+            dig_need = (100.0 * cfg.tool_kw / 60.0 / cfg.battery_kwh if cfg.rock_field
                         else cfg.dig_ticks * cfg.dig_cost)
-            need = ((travel + home_from_face) * cfg.move_cost + dig_need
-                    + cfg.portal_leg_cost + cfg.battery_margin)
+            haul = 0.0 if cfg.n_diggers else cfg.portal_leg_cost
+            need = (travel + home_from_face) * cfg.move_cost + dig_need + haul + cfg.battery_margin
         else:
             cells_left = cfg.bucket_cells - len(robot.cargo)
             need = (travel + home_from_face) * cfg.move_cost + cells_left * cfg.dig_ticks * cfg.dig_cost + cfg.battery_margin
-        cand = faces & np.isfinite(travel) & (robot.battery >= need)
+        if need is None:
+            cand = faces & np.isfinite(travel) & (home_from_face <= cfg.tether_len_m / 0.5)
+            for o in sim.robots:
+                if o is robot or not o.tethered:
+                    continue
+                for spot in (o.pos, o.target_face):
+                    if spot is None or sim.mine.is_yard(spot):
+                        continue
+                    rr, cc = np.ogrid[:mine.h, :mine.w]
+                    cand &= np.hypot(rr - spot[0], cc - spot[1]) > cfg.tether_exclusion_cells
+        else:
+            cand = faces & np.isfinite(travel) & (robot.battery >= need)
         others = [r.target_face for r in sim.robots if r is not robot and r.target_face is not None]
         for f in others:
             cand[f] = False
         if not cand.any():
             return None
-        score = self.value_maps[robot.role] - cfg.travel_weight * np.where(np.isfinite(travel), travel, 0)
+        key = "scout" if robot.role == "scout" else "forager"     # diggers choose faces like foragers
+        score = self.value_maps[key] - cfg.travel_weight * np.where(np.isfinite(travel), travel, 0)
         score = score + cfg.pheromone_weight * sim.beacons.field(sim.tick)
         score = score - cfg.widen_penalty * sim.widen
         if cfg.rock_field:      # prefer rock the swarm believes is quicker to break (minus work already done)
@@ -118,7 +198,7 @@ class SwarmManager:
             dd = np.hypot(rr[:, None] - o[None, :, 0], cc[:, None] - o[None, :, 1])
             crowd = (dd <= cfg.crowd_radius).sum(1)
             score[rr, cc] -= cfg.crowd_penalty * crowd
-        if robot.role == "forager":
+        if key == "forager":
             # leave the nest only for faces worth it on grade (+ pheromone) alone;
             # the learned recovery map then decides WHICH of those faces to dig
             gate = score - self.value_maps["forager"] + self.value_maps["forager_grade"]
@@ -140,6 +220,8 @@ class SwarmManager:
     def send_home(self, robot, charge):
         path = descend(self.sim.dist_home, robot.pos) or []
         robot.target_face = None
+        robot.fetch = None
+        self.release_claim(robot)
         robot.go(State.TO_CHARGE if charge else State.HAUL, path)
 
     # ---------------------------------------------------------------- movement
@@ -192,8 +274,10 @@ class SwarmManager:
         path = path_from_parents(parent, r.pos, goal)
         if path:
             r.path = path
-        elif r.state == State.TRAVEL:     # give up on this face; pick another next tick
+        elif r.state == State.TRAVEL:     # give up on this face (or pile); pick another next tick
             r.state, r.path, r.target_face = State.IDLE, [], None
+            r.fetch = None
+            self.release_claim(r)
         r.blocked = 0
 
     # ---------------------------------------------------------------- charging

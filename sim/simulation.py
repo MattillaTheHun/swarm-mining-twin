@@ -40,11 +40,18 @@ class Simulation:
             kappa = cfg.kappa_scout if role == "scout" else cfg.kappa_forager
             bias = float(self.rng.normal(0, cfg.sensor_bias_std))
             self.robots.append(Robot(i, role, kappa, bias, self.mine.entrance, cfg))
+        if cfg.n_diggers:           # realism: specialised roles (scouts stay scouts)
+            others = [r for r in self.robots if r.role != "scout"]
+            for k, r in enumerate(others):
+                r.role = "digger" if k < cfg.n_diggers else "hauler"
+                r.tethered = r.role == "digger" and cfg.power_mode == "hybrid"
         self.swarm = SwarmManager(self)
         self.tick = 0
         self.cells_dug = 0
         self.dig_kwh_total = 0.0
         self.uncuttable_found = 0
+        self.tether_kwh = 0.0
+        self.role_ticks = {}
         self.record_frames = record_frames
         self.frames = []            # snapshots for the GIF
         self.belief_snaps = []      # (mean, std, recovery_mean) per refit
@@ -76,6 +83,8 @@ class Simulation:
             self.belief_snaps.append((self.belief.mean.copy(), self.belief.std.copy(), self.recovery.mean.copy()))
 
     def battery_critical(self, robot):
+        if robot.tethered:
+            return False
         home = self.dist_home_f[robot.pos]
         return robot.battery < home * self.cfg.move_cost + 0.5 * self.cfg.battery_margin
 
@@ -83,10 +92,15 @@ class Simulation:
     def excavate(self, robot, face):
         grade, leach = self.mine.excavate(face, self.tick)
         if self.cfg.payload_t:
-            # realism: the cell becomes a muck pile; the robot loads what fits and comes back for the rest
-            self.mine.muck[face] = [self.cfg.cell_tonnes, float(grade), float(leach)]
-            robot.pile = face
-            self._load(robot, face)
+            lot = [face, float(grade), float(leach), self.cfg.cell_tonnes]   # where it came from, and how much
+            if self.cfg.n_diggers:
+                # roles: broken rock is pushed back to where the breaker stands; haulers take it from there
+                self.mine.muck.setdefault(robot.pos, []).append(lot)
+            else:
+                # generalist (step 1): the cell becomes a pile the robot hauls itself, a load at a time
+                self.mine.muck[face] = [lot]
+                robot.pile = face
+                self._load(robot, face)
         else:
             robot.cargo.append((face, float(grade), float(leach)))
         robot.steps_since_face = 0
@@ -112,20 +126,28 @@ class Simulation:
         self.uncuttable_found += 1
         self._refresh_paths()
 
+    def muck_at(self, cell):
+        return sum(lot[3] for lot in self.mine.muck.get(cell, ()))
+
     def _load(self, robot, cell):
-        pile = self.mine.muck[cell]
-        take = min(self.cfg.payload_t - robot.load_t, pile[0])
-        if take > 0:
-            robot.cargo.append((cell, pile[1], pile[2], take))
-            pile[0] -= take
-        if pile[0] <= 1e-9:
+        lots = self.mine.muck[cell]
+        while lots and robot.load_t < self.cfg.payload_t - 1e-9:
+            lot = lots[0]
+            take = min(self.cfg.payload_t - robot.load_t, lot[3])
+            robot.cargo.append((lot[0], lot[1], lot[2], take))
+            lot[3] -= take
+            if lot[3] <= 1e-9:
+                lots.pop(0)
+        if not lots:
             del self.mine.muck[cell]
             if robot.pile == cell:
                 robot.pile = None
 
     def load_from_pile(self, robot):
         cell, robot.fetch = robot.fetch, None
-        if cell in self.mine.muck:
+        self.swarm.release_claim(robot)
+        near = abs(robot.pos[0] - cell[0]) + abs(robot.pos[1] - cell[1]) <= 1
+        if cell in self.mine.muck and near:
             self._load(robot, cell)
         else:
             robot.pile = None
@@ -161,7 +183,10 @@ class Simulation:
         for r in self.robots:                       # 1. decide (fixed id order -> deterministic)
             r.think(self)
             if r.dug:
-                r.battery -= r.dig_drain if cfg.rock_field else cfg.dig_cost
+                if r.tethered:
+                    self.tether_kwh += r.dig_kwh_now
+                else:
+                    r.battery -= r.dig_drain if cfg.rock_field else cfg.dig_cost
         fast = cfg.cells_per_tick > 1
         if fast:                                    # 2. move, highest priority first
             self._move_fast()
@@ -171,6 +196,8 @@ class Simulation:
         for r in self.robots:                       # 3. energy, sensing, pheromones
             if r.state in (State.CHARGE, State.STRANDED):
                 pass
+            elif r.tethered:                        # cable power: nothing comes out of the battery
+                self.tether_kwh += cfg.move_cost * r.cells_moved * cfg.battery_kwh / 100.0
             elif r.moved:
                 r.battery -= cfg.move_cost * r.cells_moved if fast else cfg.move_cost
             elif not r.dug:
@@ -193,6 +220,10 @@ class Simulation:
             self.beacons.gossip(self.tick)
         self._account_energy()
         self.kpi.record(self)
+        if cfg.n_diggers:
+            for r in self.robots:
+                d = self.role_ticks.setdefault(r.role, {})
+                d[r.activity] = d.get(r.activity, 0) + 1
         self._log()
 
     def _move_fast(self):
