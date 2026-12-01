@@ -39,6 +39,8 @@ class LeachColumn:
         self.metal_fed_kg = 0.0     # TREO contained in ore fed to the column
         self.recovered_kg = 0.0
         self.heat_kwh = 0.0
+        self.feed_waste_grade_t = 0.0   # truly sub-cut-off tonnes that ended up in plant feed (dilution)
+        self.ore_lost_t = 0.0           # truly ore-grade tonnes sent to the waste pile (ore loss)
         self.batches = []           # (tick, true recovery, measured recovery)
 
     def heating_kwh_per_t(self):
@@ -52,7 +54,7 @@ class LeachColumn:
         if not cargo:
             return
         cfg = self.cfg
-        if len(cargo[0]) == 4:      # realism: partial loads carry their own tonnage
+        if len(cargo[0]) >= 4:      # realism: partial loads carry their own tonnage (+ measured grade)
             t_each = np.array([c[3] for c in cargo])
             grades = np.array([c[1] for c in cargo])
             leach = np.array([c[2] for c in cargo])
@@ -64,9 +66,12 @@ class LeachColumn:
             leach = np.array([lv for _, _, lv in cargo])
             tonnes = t_each * len(cargo)
             load_grade = grades.mean()
+        below = grades < cfg.cutoff_grade
         if load_grade < cfg.cutoff_grade:
             self.waste_t += tonnes
+            self.ore_lost_t += float((t_each * ~below).sum()) if np.ndim(t_each) else t_each * float((~below).sum())
             return
+        self.feed_waste_grade_t += float((t_each * below).sum()) if np.ndim(t_each) else t_each * float(below.sum())
         metal = (t_each * grades * 10.0)            # kg TREO per cell (grade % -> kg/t = 10x)
         recovered = metal * leach * self.frac
         self.ore_t += tonnes

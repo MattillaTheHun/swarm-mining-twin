@@ -14,6 +14,7 @@ from collections import deque
 import numpy as np
 from scipy.ndimage import maximum_filter
 
+from .mine_map import FILL_PENDING, FILL_WASTE
 from .pathfinding import UNREACHABLE, bfs_distances, descend, path_from_parents
 from .robot import State
 
@@ -36,6 +37,7 @@ class SwarmManager:
         self.charges = 0
         self.value_maps = {}
         self.claims = {}            # realism: pile cell -> tonnes haulers are already coming for
+        self.fill_claims = {}       # realism: void cell -> tonnes of waste already on the way
         mine = sim.mine
         self.queue_slots = [(r, c) for c in (1, 2) for r in range(mine.mid - 3, mine.mid + 4)
                             if (r, c) not in (mine.entrance, mine.dump)]
@@ -52,7 +54,7 @@ class SwarmManager:
             rec_factor = np.clip(sim.recovery.mean, 0.05, 1.0) / cfg.recovery_prior
         else:
             rec_factor = np.ones_like(mean)
-        rock = ~sim.mine.tunnel
+        rock = sim.mine.solid           # unmined rock (backfill is never re-mined)
         for role, kappa in (("scout", cfg.kappa_scout), ("forager", cfg.kappa_forager)):
             for key, factor in ((role, rec_factor), (role + "_grade", 1.0)):
                 ucb = (mean + kappa * std) * factor
@@ -97,13 +99,16 @@ class SwarmManager:
         sim, cfg = self.sim, self.cfg
         in_yard = sim.mine.is_yard(robot.pos)
         if robot.full:
-            self.send_home(robot, charge=False)
+            if not self._take_to_fill(robot):
+                self.send_home(robot, charge=False)
             return
         if sim.battery_critical(robot) or (in_yard and robot.battery < 40.0):
             self.send_home(robot, charge=True)
             return
         target = self._choose_pile(robot)
         if target is None:
+            if robot.cargo and self._take_to_fill(robot):
+                return
             if robot.cargo or not in_yard:
                 self.send_home(robot, charge=False)          # haul a part load / wait at the nest
             return
@@ -142,15 +147,56 @@ class SwarmManager:
         path = path_from_parents(parent, robot.pos, spot)
         return (cell, path) if path is not None else None
 
+    def _take_to_fill(self, robot):
+        """Backfill: a load the assay says is waste goes into the nearest void awaiting waste rock,
+        not up the 100 m haul to the surface. Returns True if the hauler is now on its way."""
+        sim, cfg, mine = self.sim, self.cfg, self.sim.mine
+        if cfg.backfill == "none" or not robot.cargo:
+            return False
+        tonnes = sum(c[3] for c in robot.cargo)
+        measured = sum(c[3] * c[4] for c in robot.cargo) / tonnes
+        if measured >= cfg.cutoff_grade:
+            return False                                 # ore goes to the plant
+        waiting = (mine.fill_state == FILL_PENDING) & (mine.fill_kind == FILL_WASTE)
+        if not waiting.any():
+            return False
+        dist, parent = bfs_distances(mine.tunnel, robot.pos)
+        best = None
+        for r, c in zip(*np.nonzero(waiting)):
+            cell = (int(r), int(c))
+            room = sim.fill_cap_t - mine.fill_t[cell] - self.fill_claims.get(cell, 0.0)
+            if room <= 1e-6:
+                continue
+            for spot in mine.neighbors(cell):
+                if mine.tunnel[spot] and dist[spot] < UNREACHABLE:
+                    key = (dist[spot], cell, spot)
+                    if best is None or key < best[0]:
+                        best = (key, cell, spot, room)
+        if best is None:
+            return False
+        _, cell, spot, room = best
+        path = path_from_parents(parent, robot.pos, spot)
+        if path is None:
+            return False
+        amount = min(tonnes, room)
+        self.fill_claims[cell] = self.fill_claims.get(cell, 0.0) + amount
+        robot.fill_claim = (cell, amount)
+        robot.fill_to, robot.target_face = cell, None
+        robot.go(State.TRAVEL, path)
+        return True
+
     def release_claim(self, robot):
-        if robot.claim:
-            cell, amount = robot.claim
-            left = self.claims.get(cell, 0.0) - amount
+        for attr, book in (("claim", self.claims), ("fill_claim", self.fill_claims)):
+            held = getattr(robot, attr)
+            if not held:
+                continue
+            cell, amount = held
+            left = book.get(cell, 0.0) - amount
             if left > 1e-9:
-                self.claims[cell] = left
+                book[cell] = left
             else:
-                self.claims.pop(cell, None)
-            robot.claim = None
+                book.pop(cell, None)
+            setattr(robot, attr, None)
 
     def choose_face(self, robot):
         sim, cfg, mine = self.sim, self.cfg, self.sim.mine
@@ -202,8 +248,14 @@ class SwarmManager:
             # leave the nest only for faces worth it on grade (+ pheromone) alone;
             # the learned recovery map then decides WHICH of those faces to dig
             gate = score - self.value_maps["forager"] + self.value_maps["forager_grade"]
-            cand &= gate >= cfg.forager_min_score
-            if not cand.any():
+            worth = cand & (gate >= cfg.forager_min_score)
+            if worth.any():
+                cand = worth
+            elif robot.role == "digger" and not self._haulage_backlogged():
+                # development: a digger with no ore to mine doesn't wait to be recruited. It drives a
+                # drift toward the best prospect (the explorers' score), as a mine develops toward a target
+                score = score - self.value_maps["forager"] + self.value_maps["scout"]
+            else:
                 return None      # nothing worth digging yet: wait in the nest to be recruited
         score = np.where(cand, score, -np.inf)
         face = np.unravel_index(int(np.argmax(score)), score.shape)   # ties -> lowest index (deterministic)
@@ -217,10 +269,15 @@ class SwarmManager:
             return None
         return (int(r), int(c)), path
 
+    def _haulage_backlogged(self):
+        """Pull system: development (waste) digging pauses while too much broken rock awaits haulage."""
+        cap = self.cfg.muck_wip_cap_t
+        return bool(cap) and sum(lot[3] for lots in self.sim.mine.muck.values() for lot in lots) >= cap
+
     def send_home(self, robot, charge):
         path = descend(self.sim.dist_home, robot.pos) or []
         robot.target_face = None
-        robot.fetch = None
+        robot.fetch = robot.fill_to = None
         self.release_claim(robot)
         robot.go(State.TO_CHARGE if charge else State.HAUL, path)
 
@@ -256,6 +313,36 @@ class SwarmManager:
                 sim.kpi.swaps += 1
             elif r.blocked >= cfg.replan_after:
                 self._replan(r, occupied)
+        if cfg.resolve_cycles:
+            self._rotate_cycles(movers, occupied)
+
+    def _rotate_cycles(self, movers, occupied):
+        """A ring of 3+ robots, each waiting for the cell the next one holds, can never clear by
+        waiting or squeezing past. Physically they can all step at once, so they do."""
+        mine = self.sim.mine
+        waiting = {r.pos: r for r in movers if not r.moved and r.path and not mine.is_yard(r.pos)}
+        for start in movers:
+            if start.moved or start.pos not in waiting:
+                continue
+            chain, cur = [start], start
+            while True:
+                nxt = waiting.get(cur.path[0])
+                if nxt is None or nxt.moved or nxt in chain[1:]:
+                    break
+                if nxt is start:
+                    if len(chain) >= 3:
+                        moves = [(r, r.path[0]) for r in chain]
+                        for r, cell in moves:
+                            r.pos = cell
+                            r.path.pop(0)
+                            occupied[cell] = r
+                            r.moved, r.blocked = True, 0
+                            r.activity = {"travel": "travel", "haul": "haul",
+                                          "to_charge": "charging"}.get(r.state.value, "travel")
+                        self.sim.kpi.swaps += 1
+                    break
+                chain.append(nxt)
+                cur = nxt
 
     def _step(self, r, nxt, occupied):
         mine = self.sim.mine
@@ -276,7 +363,7 @@ class SwarmManager:
             r.path = path
         elif r.state == State.TRAVEL:     # give up on this face (or pile); pick another next tick
             r.state, r.path, r.target_face = State.IDLE, [], None
-            r.fetch = None
+            r.fetch = r.fill_to = None
             self.release_claim(r)
         r.blocked = 0
 

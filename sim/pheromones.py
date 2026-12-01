@@ -33,6 +33,16 @@ class BeaconNetwork:
         self.t_written = np.append(self.t_written, tick)
         return True
 
+    def bury(self, cell):
+        """A beacon in a void that gets backfilled is lost with it."""
+        if not len(self):
+            return
+        keep = ~np.all(self.pos == np.asarray(cell, dtype=float), axis=1)
+        if keep.all():
+            return
+        self.pos, self.strength, self.t_written = self.pos[keep], self.strength[keep], self.t_written[keep]
+        self._map_cache = (None, None)
+
     # --- read / write ----------------------------------------------------------
     def current(self, tick):
         """Every beacon's strength after evaporation up to `tick`."""

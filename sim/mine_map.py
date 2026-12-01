@@ -4,9 +4,30 @@ Grid convention: arrays are indexed [row, col] = [y, x]; a cell is a (row, col)
 tuple. The portal yard sits on the left edge; the hidden veins sit to the right.
 """
 import numpy as np
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import gaussian_filter, minimum_filter
 
 NEIGHBORS4 = ((-1, 0), (1, 0), (0, -1), (0, 1))
+RING8 = ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))   # clockwise from north
+
+# backfill states of an excavated cell (realism step 4)
+FILL_NONE, FILL_PENDING, FILL_WASTE, FILL_CEMENT = 0, 1, 2, 3
+
+
+def dilate4(mask):
+    """Cells that are in `mask` or share an edge with a cell in it."""
+    out = mask.copy()
+    out[1:, :] |= mask[:-1, :]
+    out[:-1, :] |= mask[1:, :]
+    out[:, 1:] |= mask[:, :-1]
+    out[:, :-1] |= mask[:, 1:]
+    return out
+
+
+def _box_sums(a, k):
+    """Sum of `a` over every k x k window, indexed by the window's top-left cell."""
+    s = np.zeros((a.shape[0] + 1, a.shape[1] + 1), dtype=np.int64)
+    s[1:, 1:] = a.cumsum(0).cumsum(1)
+    return s[k:, k:] - s[:-k, k:] - s[k:, :-k] + s[:-k, :-k]
 
 
 class MineMap:
@@ -24,11 +45,20 @@ class MineMap:
             self.tunnel[self.mid + 1, c] = True
         self.dug_tick = np.full((self.h, self.w), -1, dtype=int)  # when each cell was excavated
         self.muck = {}      # realism: broken rock waiting to be hauled, cell -> [tonnes, grade, leachability]
+        self.fill_state = np.zeros((self.h, self.w), dtype=np.int8)   # FILL_* (all zero in classic)
         if cfg.rock_field:
             self.ucs = self._make_rock()                          # MPa, hidden from robots
             self.dig_need, self.dig_kwh = self._dig_curves(self.ucs)
             self.dig_work = np.zeros((self.h, self.w))            # minutes of breaking already done
             self.known_uncuttable = np.zeros((self.h, self.w), dtype=bool)
+        if cfg.span_rule:
+            self.span_cells = self._span_limits(self.ucs)         # widest safe roof, in cells
+        if cfg.span_rule or cfg.backfill != "none":
+            self.last_use = np.full((self.h, self.w), -1, dtype=int)   # last tick a robot dug or stood here
+            self.fill_kind = np.zeros((self.h, self.w), dtype=np.int8)  # what a pending void is waiting for
+            self.fill_t = np.zeros((self.h, self.w))                    # tonnes placed so far
+            self.cure_until = np.zeros((self.h, self.w), dtype=int)     # cemented fill: tick it may be exposed
+            self.filled_tick = np.full((self.h, self.w), -1, dtype=int) # tick the fill was completed
 
     # ------------------------------------------------------------------ layout
     def _build_portal(self):
@@ -165,7 +195,7 @@ class MineMap:
         adj[:-1, :] |= t[1:, :]
         adj[:, 1:] |= t[:, :-1]
         adj[:, :-1] |= t[:, 1:]
-        mask = adj & ~t
+        mask = adj & ~t & (self.fill_state == FILL_NONE)     # (fill is never re-mined)
         mask[0, :] = mask[-1, :] = False
         mask[:, 0] = mask[:, -1] = False
         mask[:, :3] = False                             # keep the surface yard intact
@@ -185,3 +215,81 @@ class MineMap:
 
     def ore_mask(self):
         return self.grade >= self.cfg.cutoff_grade
+
+    # ------------------------------------------------------------- ground control (realism step 4)
+    @property
+    def solid(self):
+        """Unmined rock (not tunnel, not fill)."""
+        return ~self.tunnel & (self.fill_state == FILL_NONE)
+
+    def open_roof(self):
+        """Underground openings whose roof is unsupported: drifts, plus voids barricaded but not yet filled."""
+        return (self.tunnel | (self.fill_state == FILL_PENDING)) & ~self.yard
+
+    def _span_limits(self, ucs):
+        """Maximum unsupported span per cell, in whole cells, log-linear in rock strength between the
+        scale-sheet anchors (weak 1.75 m, vein 3 m, host 5 m) and held flat beyond them."""
+        cfg = self.cfg
+        span_m = np.exp(np.interp(np.log(ucs), np.log(cfg.span_curve_ucs), np.log(cfg.span_curve_m)))
+        return np.maximum(np.floor(span_m / cfg.cell_m + 1e-9), 1).astype(int)
+
+    def span_blocked(self, faces):
+        """Faces whose excavation would open a roof wider than the rock can hold.
+
+        UBC/NIOSH measure span as the largest circle that fits in the exposed roof. On a grid we use the
+        largest open square: exact for straight drifts and rooms, a little generous for diagonal ones.
+        Digging face c is refused if, with c open, some all-open k x k square containing c would be
+        wider than the weakest rock in it allows (k > its limit). Fill counts as wall.
+        """
+        closed = (~self.open_roof()).astype(np.int64)
+        rr, cc = np.indices(closed.shape)
+        blocked = np.zeros(closed.shape, dtype=bool)
+        lim = self.span_cells
+        for k in range(2, int(lim.max()) + 2):
+            if k > min(self.h, self.w):
+                break
+            n_closed = _box_sums(closed, k)
+            one = n_closed == 1                       # exactly one closed cell: digging it opens the square
+            if not one.any():
+                continue
+            wmin = minimum_filter(lim, size=k, mode="nearest")[k // 2:k // 2 + one.shape[0], k // 2:k // 2 + one.shape[1]]
+            hit = one & (k > wmin)
+            if not hit.any():
+                continue
+            r = _box_sums(closed * rr, k)[hit]
+            c = _box_sums(closed * cc, k)[hit]
+            ok = faces[r, c]
+            blocked[r[ok], c[ok]] = True
+        return blocked
+
+    def max_open_square(self):
+        """Side (cells) of the largest open square of roof anywhere underground."""
+        o = self.open_roof()
+        best = np.zeros((self.h + 1, self.w + 1), dtype=int)
+        for r in range(self.h):
+            for c in range(self.w):
+                if o[r, c]:
+                    best[r + 1, c + 1] = 1 + min(best[r, c + 1], best[r + 1, c], best[r, c])
+        return int(best.max())
+
+    def closing_keeps_connected(self, cell):
+        """True if sealing this open cell can't cut the tunnel network in two: all of its open
+        edge-neighbours stay linked around it (a 'simple point' test on its 8-cell ring)."""
+        r0, c0 = cell
+        ring = []
+        for dr, dc in RING8:
+            r, c = r0 + dr, c0 + dc
+            ring.append(0 <= r < self.h and 0 <= c < self.w and bool(self.tunnel[r, c]))
+        if not any(ring[0::2]):
+            return True
+        arcs = 0
+        for i in range(8):            # count runs of open ring cells that contain an edge-neighbour
+            if ring[i] and not ring[i - 1]:
+                j, has_edge = i, False
+                while ring[j % 8] and j < i + 8:
+                    has_edge |= (j % 8) % 2 == 0
+                    j += 1
+                arcs += has_edge
+        if all(ring):
+            return True
+        return arcs <= 1

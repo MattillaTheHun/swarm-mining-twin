@@ -52,6 +52,7 @@ class SimConfig:
     # --- collisions ------------------------------------------------------
     replan_after: int = 4             # blocked ticks before choosing a new target
     swap_after: int = 3               # head-on blocked ticks before squeezing past
+    resolve_cycles: bool = False      # realism: a ring of 3+ robots each waiting on the next all step at once
 
     # --- sensing & GP belief --------------------------------------------
     sensor_range: float = 2.0         # cells
@@ -129,10 +130,25 @@ class SimConfig:
     power_mode: str = "battery"       # "battery" | "battery_2030" | "hybrid" (tethered diggers)
     n_diggers: int = 0                # 0 = classic generalists that dig and haul their own rock
     face_muck_cap_t: float = 1.0      # broken rock a digger can leave behind before it must wait (~2 cells)
+    muck_wip_cap_t: float = 0.0       # pull system: no development digging while this much rock awaits haulage (0 = off)
     tether_len_m: float = 150.0       # cable on the reel; tethered work stays within this path length
     tether_exclusion_cells: float = 6.0   # tethered machines keep apart so cables don't tangle
     tether_relocate_cells: int = 10   # a move longer than this means re-routing the cable ...
     tether_relocate_ticks: int = 10   # ... which takes this long
+    # ground control (step 4): a maximum open span tied to rock strength, and backfill
+    cell_m: float = 0.5               # plan size of one cell
+    span_rule: bool = False           # refuse digs that open a roof wider than the rock can hold
+    span_curve_ucs: tuple = (35.0, 100.0, 165.0)   # MPa anchors (weak margin, vein, host)
+    span_curve_m: tuple = (1.75, 3.0, 5.0)         # max unsupported span at each anchor (UBC/NIOSH cases)
+    backfill: str = "none"            # "none" (haul all waste out) | "waste" | "cemented_waste"
+    fill_density_ratio: float = 0.70  # placed fill is looser than rock: t of fill per t of void
+    fill_idle_ticks: int = 120        # a drift unused this long, with nothing left to dig beside it, is filled
+    fill_max_pending_waste: int = 4   # voids barricaded and waiting for waste rock at once
+    fill_max_pending_cemented: int = 2    # ... and waiting for the paste line
+    paste_pour_ticks: int = 30        # barricade + pour + flush, per cell, on the one paste line
+    binder_frac: float = 0.05         # cement share of paste fill (3-7% typical)
+    fill_cure_ticks: int = 4320       # cemented fill cures this long before mining beside it (3 days)
+    fill_dilution: float = 0.05       # share of a cell's tonnes that sloughs in from cemented fill beside it
 
     def to_dict(self):
         return asdict(self)
@@ -144,9 +160,10 @@ class SimConfig:
 
         Step 1: robot scale, travel, payload, charging, haul leg. Step 2: rock-strength field.
         Step 3: roles (diggers, haulers, scouts) and power modes (hybrid, battery, battery_2030).
-        Ground control, sensing and radio follow in later steps.
+        Step 4: ground control (span limit + backfill: "none", "waste" or "cemented_waste").
+        Sensing and radio follow in later steps.
         """
-        cell_m = 0.5
+        cell_m = cls.cell_m
         speed_m_s = 0.75                  # loaded tramming speed; small loaders/robots 0.5-1.5 m/s (estimate)
         wh_per_m = 0.2                    # travel energy for a ~0.3 t robot; 0.1-0.3 Wh/m (estimate)
         haul_leg_m = 100.0                # slice -> surface dump, one way (estimate, 50-300 m)
@@ -169,6 +186,11 @@ class SimConfig:
             rock_field=True,              # step 2: hidden rock strength sets dig time and energy
             power_mode=mode,              # step 3: tethered diggers + battery haulers and scouts
             n_diggers=2,                  # 8 robots = 2 scouts, 2 diggers, 4 haulers
+            muck_wip_cap_t=3.0,           # diggers can out-break 4 haulers ~6x in weak rock: cap the backlog
+            span_rule=True,               # step 4: the span limit replaces the soft "keep it narrow" nudge
+            widen_penalty=0.0,
+            backfill="cemented_waste",    # cemented paste in primary drifts, waste rock in secondary ones
+            resolve_cycles=True,          # traffic: break circular waits in the two-lane access drift
         )
         values.update(overrides)
         return cls(**values)

@@ -62,6 +62,8 @@ class Robot:
         self.tethered = False       # powered by cable: never charges, can't roam freely
         self.relocate = 0           # ticks left re-routing a tether before a long move
         self.claim = None           # (pile cell, tonnes) a hauler has reserved
+        self.fill_to = None         # void a hauler is taking waste rock to (backfill)
+        self.fill_claim = None      # (void cell, tonnes) reserved there
 
     @property
     def load_t(self):
@@ -102,6 +104,11 @@ class Robot:
             if s == State.DIG:
                 face = self.target_face
                 if face is None or sim.mine.tunnel[face]:      # someone else dug it
+                    self.state = State.IDLE
+                    self.target_face = None
+                    continue
+                if sim.ground and not sim.faces_mask[face]:
+                    # ground control: since we chose it, other digs widened the roof or fill went in beside it
                     self.state = State.IDLE
                     self.target_face = None
                     continue
@@ -184,6 +191,9 @@ class Robot:
         if self.state == State.TRAVEL:
             if self.fetch is not None:            # realism: back at our muck pile
                 sim.load_from_pile(self)
+                return
+            if self.fill_to is not None:          # realism: tip waste rock into a void being backfilled
+                sim.place_fill(self)
                 return
             if self.target_face is not None and not sim.mine.tunnel[self.target_face]:
                 self.state = State.DIG

@@ -22,7 +22,7 @@ class GradeSensor:
         cols = cell[1] + self.offsets[:, 1]
         ok = (rows >= 0) & (rows < mine.h) & (cols >= 0) & (cols < mine.w)
         rows, cols = rows[ok], cols[ok]
-        rock = ~mine.tunnel[rows, cols]
+        rock = ~mine.tunnel[rows, cols] & (mine.fill_state[rows, cols] == 0)   # not drifts, not backfill
         rows, cols = rows[rock], cols[rock]
         values = mine.grade[rows, cols] + bias + self.rng.normal(0, self.cfg.sensor_noise, rows.size)
         return rows, cols, values

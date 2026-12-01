@@ -125,7 +125,8 @@ def test_realistic_invariants_and_mass_balance(seed):
     leach = sim.leach
     piles = sum(sim.muck_at(c) for c in sim.mine.muck)
     buckets = sum(r.load_t for r in sim.robots)
-    assert leach.ore_t + leach.waste_t + piles + buckets == pytest.approx(sim.cells_dug * cfg.cell_tonnes)
+    out = leach.ore_t + leach.waste_t + piles + buckets + sim.waste_fill_t
+    assert out == pytest.approx(sim.cells_dug * cfg.cell_tonnes + sim.fill_dilution_t)
     assert all(r.state.value != "stranded" for r in sim.robots)
     assert sim.leach.ore_t + sim.leach.waste_t > 0          # haul trips (incl. the surface leg) complete
 
@@ -164,3 +165,91 @@ def test_roles_and_power_modes(mode):
     assert all(r.tethered == (mode == "hybrid" and r.role == "digger") for r in sim.robots)
     if mode == "battery_2030":
         assert cfg.battery_kwh == pytest.approx(5.0)
+
+
+# ------------------------------------------------------------------ ground control (step 4)
+from sim.mine_map import FILL_CEMENT, FILL_NONE, FILL_PENDING, FILL_WASTE, _box_sums  # noqa: E402
+from sim.pathfinding import UNREACHABLE, bfs_distances  # noqa: E402
+from scipy.ndimage import minimum_filter  # noqa: E402
+
+
+def _span_violations(mine):
+    """All-open k x k squares of roof wider than the weakest rock in them allows."""
+    closed = (~mine.open_roof()).astype(np.int64)
+    bad = []
+    for k in range(2, int(mine.span_cells.max()) + 3):
+        open_sq = _box_sums(closed, k) == 0
+        wmin = minimum_filter(mine.span_cells, size=k, mode="nearest")[k // 2:k // 2 + open_sq.shape[0],
+                                                                      k // 2:k // 2 + open_sq.shape[1]]
+        bad += [(k, r, c) for r, c in zip(*np.nonzero(open_sq & (k > wmin)))]
+    return bad
+
+
+def test_span_check_on_a_toy_drift():
+    sim = Simulation(SimConfig.realistic(seed=42, ticks=1), record_frames=False)
+    m = sim.mine
+    m.tunnel[:] = False
+    m.tunnel[m.yard] = True
+    m.tunnel[10:13, 20:30] = True                      # a drift 3 cells (1.5 m) wide ...
+    m.tunnel[13, 22:25] = True                         # ... with a 3-cell notch cut into one wall
+    faces = m.faces()
+    m.span_cells[:] = 3
+    blocked = m.span_blocked(faces)
+    assert blocked[13, 25] and blocked[13, 21]         # either would open a 4 x 4 (2 m) roof
+    assert not blocked[11, 30] and not blocked[9, 25]  # advancing, or a single notch, is fine
+    m.span_cells[:] = 4
+    assert not m.span_blocked(faces)[13, 25]
+    m.span_cells[10, 25] = 3                           # weak rock anywhere under that roof: the weakest rules
+    assert m.span_blocked(faces)[13, 25]
+    # sealing the dead-end tip keeps the network whole; sealing a 1-wide corridor would cut it
+    m.tunnel[:] = False
+    m.tunnel[11, 20:30] = True
+    assert m.closing_keeps_connected((11, 29)) and not m.closing_keeps_connected((11, 25))
+
+
+@pytest.mark.parametrize("mode", ["none", "waste", "cemented_waste"])
+def test_ground_control_invariants(mode):
+    sim = Simulation(SimConfig.realistic(seed=42, backfill=mode, ticks=1500), record_frames=False)
+    cfg, m = sim.cfg, sim.mine
+    for _ in range(cfg.ticks):
+        sim.step()
+        for r in sim.robots:
+            assert m.tunnel[r.pos] and m.fill_state[r.pos] == FILL_NONE, "robot inside fill"
+        for cell, claimed in sim.swarm.fill_claims.items():
+            assert m.fill_state[cell] == FILL_PENDING and m.fill_t[cell] + claimed <= sim.fill_cap_t + 1e-9
+        if sim.tick % 100 == 0:
+            assert not _span_violations(m), f"roof wider than the rock allows at tick {sim.tick}"
+            dist, _ = bfs_distances(m.tunnel, m.entrance)
+            assert (dist[m.tunnel] < UNREACHABLE).all(), "backfill cut off part of the workings"
+    filled = m.fill_state
+    if mode == "none":
+        assert (filled == FILL_NONE).all()
+    else:
+        assert ((filled == FILL_WASTE) | (filled == FILL_PENDING)).any()
+    if mode != "cemented_waste":
+        assert not (filled == FILL_CEMENT).any() and not sim.paste_queue
+    # waste fill is never exposed; cemented fill only after it cures
+    for r, c in zip(*np.nonzero(m.dug_tick >= 0)):
+        for n in m.neighbors((r, c)):
+            dug, placed = m.dug_tick[r, c], m.filled_tick[n]
+            if filled[n] == FILL_CEMENT:
+                assert dug < placed or dug >= m.cure_until[n]
+            if filled[n] == FILL_WASTE:
+                assert dug < placed
+    s = sim.kpi.summary(sim)["ground_control"]
+    assert s["max_open_span_m"] <= cfg.span_curve_m[-1]
+    piles = sum(sim.muck_at(c) for c in m.muck)
+    buckets = sum(r.load_t for r in sim.robots)
+    out = sim.leach.ore_t + sim.leach.waste_t + piles + buckets + sim.waste_fill_t
+    assert out == pytest.approx(sim.cells_dug * cfg.cell_tonnes + sim.fill_dilution_t)
+
+
+@pytest.mark.parametrize("seed", [2, 3])
+def test_realistic_swarm_makes_progress_on_other_mines(seed):
+    """Regression: diggers must develop toward ore that isn't next to the portal (seed 2), and robots
+    must never lock up in a ring in the two-lane access drift (seed 3 did at tick ~250)."""
+    sim = Simulation(SimConfig.realistic(seed=seed, ticks=1200), record_frames=False)
+    out = sim.run()
+    assert out["cells_dug"] >= 60
+    assert out["role_time_split_pct"]["digger"]["dig"] > 50
+    assert out["role_time_split_pct"]["hauler"].get("blocked", 0) < 50

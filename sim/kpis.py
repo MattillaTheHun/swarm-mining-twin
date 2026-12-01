@@ -1,7 +1,12 @@
 """KPIRecorder: one row per tick, written the way an operations review would read it."""
 import numpy as np
+from scipy.ndimage import maximum_filter
 
+from .mine_map import FILL_CEMENT, FILL_NONE, FILL_PENDING, FILL_WASTE, dilate4
 from .robot import ACTIVITIES
+
+# Published extraction bands (docs/scale_sheet.md, step 4)
+EXTRACTION_BENCHMARKS = {"cut_and_fill": (90, 95), "shrinkage": (85, 85), "room_and_pillar": (60, 75)}
 
 
 class KPIRecorder:
@@ -94,6 +99,8 @@ class KPIRecorder:
                 "avg_break_min_per_cell": round(float(mine.dig_need[dug & ~mine.yard].mean()), 1) if dug.any() else 0.0,
                 "uncuttable_cells_found": sim.uncuttable_found,
             })
+        if sim.ground:
+            out["ground_control"] = ground_control_summary(sim)
         if cfg.n_diggers:
             out["power_mode"] = cfg.power_mode
             out["tether_kwh"] = round(sim.tether_kwh, 1)
@@ -101,3 +108,53 @@ class KPIRecorder:
                 role: {a: round(100.0 * n / sum(acts.values()), 1) for a, n in sorted(acts.items())}
                 for role, acts in sim.role_ticks.items()}
         return out
+
+
+def ground_control_summary(sim):
+    """Step 4: how much of the ore the workings got, what was left in the walls, and where the waste went.
+
+    - extraction_pct: ore-grade cells mined / ore-grade cells in place (whole slice; limited by run length).
+    - extraction_worked_area_pct: the same, counting only ore within 1 m of the workings. This is the
+      number to set against the published bands (cut-and-fill 90-95%, room-and-pillar 60-75%).
+    - ore_in_walls: ore still in the rock beside the workings, split by why it hasn't been mined.
+    """
+    cfg, mine, leach = sim.cfg, sim.mine, sim.leach
+    area = ~mine.yard
+    dug = (mine.dug_tick >= 0) & area
+    ore = mine.ore_mask() & area
+    worked = maximum_filter(dug, size=5)                    # within 2 cells (1 m) of anything mined
+    ore_worked = ore & worked
+    fill = mine.fill_state
+    solid = mine.solid & area
+    opening = mine.open_roof()
+    beside_open = solid & dilate4(opening)
+    beside_fill_only = solid & dilate4((fill == FILL_WASTE) | (fill == FILL_CEMENT)) & ~beside_open
+    walls = ore & (beside_open | beside_fill_only)
+    blocked = mine.span_blocked(beside_open & mine.faces()) if cfg.span_rule else np.zeros_like(dug)
+    curing = dilate4((fill == FILL_CEMENT) & (mine.cure_until > sim.tick)) & ~blocked
+    loose = dilate4(fill == FILL_WASTE) & ~blocked & ~curing
+    plant = leach.ore_t
+    return {
+        "span_rule": cfg.span_rule,
+        "backfill": cfg.backfill,
+        "extraction_pct": round(100.0 * float((dug & ore).sum() / max(ore.sum(), 1)), 1),
+        "extraction_worked_area_pct": round(100.0 * float((dug & ore).sum() / max(ore_worked.sum(), 1)), 1),
+        "ore_in_walls_cells": {
+            "span_limited": int((walls & blocked).sum()),            # wider roof than the rock holds
+            "beside_curing_fill": int((walls & curing).sum()),       # wait for the paste to cure
+            "beside_waste_fill": int((walls & loose).sum()),         # loose fill can't be exposed: lost
+            "sealed_behind_fill": int((walls & beside_fill_only & ~curing & ~loose).sum()),
+            "open_to_mine": int((walls & beside_open & ~blocked & ~curing & ~loose).sum()),
+        },
+        "max_open_span_m": round(mine.max_open_square() * cfg.cell_m, 2),
+        "plant_feed_dilution_pct": round(100.0 * leach.feed_waste_grade_t / plant, 1) if plant else 0.0,
+        "ore_lost_to_waste_t": round(leach.ore_lost_t + float(sim.ore_to_fill_t), 2),   # surface dump + fill
+        "waste_to_surface_t": round(leach.waste_t, 2),
+        "waste_backfilled_t": round(float(sim.waste_fill_t), 2),
+        "paste_fill_t": round(float(sim.paste_fill_t), 2),
+        "binder_t": round(float(sim.paste_fill_t) * cfg.binder_frac, 3),
+        "fill_dilution_t": round(float(sim.fill_dilution_t), 2),
+        "cells_filled": {"waste": int((fill == FILL_WASTE).sum()), "cemented": int((fill == FILL_CEMENT).sum()),
+                         "waiting": int((fill == FILL_PENDING).sum())},
+        "open_void_cells": int((dug & mine.tunnel).sum()),
+    }

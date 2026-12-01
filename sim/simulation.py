@@ -5,8 +5,8 @@ import numpy as np
 
 from .belief import GPBelief
 from .kpis import KPIRecorder
-from .mine_map import MineMap
-from .pathfinding import UNREACHABLE, bfs_distances
+from .mine_map import FILL_CEMENT, FILL_NONE, FILL_PENDING, FILL_WASTE, MineMap, dilate4
+from .pathfinding import UNREACHABLE, bfs_distances, descend, path_from_parents
 from .pheromones import BeaconNetwork
 from .processing import LeachColumn
 from .robot import STATE_CODES, Robot, State
@@ -52,6 +52,15 @@ class Simulation:
         self.uncuttable_found = 0
         self.tether_kwh = 0.0
         self.role_ticks = {}
+        # ground control (step 4)
+        self.ground = cfg.span_rule or cfg.backfill != "none"
+        self.waste_fill_t = 0.0     # waste rock dumped back underground as fill
+        self.paste_fill_t = 0.0     # cemented paste poured
+        self.fill_dilution_t = 0.0  # cemented fill that sloughed into the muck when mined beside
+        self.ore_to_fill_t = 0.0    # truly ore-grade rock tipped into fill (ore loss)
+        self.paste_queue = []       # voids waiting for the paste line, first come first served
+        self._cures = []            # (tick cured, cell) in time order
+        self._fill_events = []
         self.record_frames = record_frames
         self.frames = []            # snapshots for the GIF
         self.belief_snaps = []      # (mean, std, recovery_mean) per refit
@@ -68,6 +77,13 @@ class Simulation:
         self.faces_mask = self.mine.faces()
         if self.cfg.rock_field:
             self.faces_mask &= ~self.mine.known_uncuttable
+        if self.cfg.span_rule:      # ground control: no dig may open a roof wider than the rock holds
+            self.faces_mask &= ~self.mine.span_blocked(self.faces_mask)
+        if self.cfg.backfill != "none":
+            # loose waste fill can never be a free wall, and cemented fill only once it has cured
+            m = self.mine
+            self.faces_mask &= ~dilate4((m.fill_state == FILL_WASTE)
+                                        | ((m.fill_state == FILL_CEMENT) & (m.cure_until > self.tick)))
         self.widen = np.maximum(self.mine.tunnel_neighbors8() - 1, 0)
 
     def _refit(self):
@@ -91,11 +107,15 @@ class Simulation:
     # ------------------------------------------------------------- events
     def excavate(self, robot, face):
         grade, leach = self.mine.excavate(face, self.tick)
+        lot = None
         if self.cfg.payload_t:
-            lot = [face, float(grade), float(leach), self.cfg.cell_tonnes]   # where it came from, and how much
+            # where it came from, true grade, leachability, tonnes, measured grade (set below)
+            lot = [face, float(grade), float(leach), self.cfg.cell_tonnes, float(grade)]
             if self.cfg.n_diggers:
                 # roles: broken rock is pushed back to where the breaker stands; haulers take it from there
                 self.mine.muck.setdefault(robot.pos, []).append(lot)
+                if self.ground:
+                    self._fill_slough(robot.pos, face)
             else:
                 # generalist (step 1): the cell becomes a pile the robot hauls itself, a load at a time
                 self.mine.muck[face] = [lot]
@@ -112,8 +132,24 @@ class Simulation:
         self.cells_dug += 1
         self._dug_this_tick.append(face)
         # the dug rock is assayed precisely: a high-confidence reading for the map
-        self.belief.add(face[0], face[1], grade + self.rng.normal(0, self.cfg.assay_noise), self.cfg.assay_noise)
+        assay = grade + self.rng.normal(0, self.cfg.assay_noise)
+        if lot is not None:
+            lot[4] = float(assay)
+        self.belief.add(face[0], face[1], assay, self.cfg.assay_noise)
+        if self.ground:
+            self.mine.last_use[face] = self.tick
         self._refresh_paths()
+
+    def _fill_slough(self, pile, face):
+        """Mining beside cemented fill: a little of the exposed wall comes away with the muck (dilution)."""
+        m, cfg = self.mine, self.cfg
+        for n in m.neighbors(face):
+            if m.fill_state[n] == FILL_CEMENT:
+                t = cfg.fill_dilution * cfg.cell_tonnes
+                g = cfg.background_grade
+                m.muck[pile].append([n, g, float(m.leachability[n]), t, g])
+                self.fill_dilution_t += t
+                return
 
     def dig_drain_pct(self, face):
         """% of battery drawn by one minute of breaking this cell."""
@@ -129,12 +165,14 @@ class Simulation:
     def muck_at(self, cell):
         return sum(lot[3] for lot in self.mine.muck.get(cell, ()))
 
-    def _load(self, robot, cell):
+    def _load(self, robot, cell, limit=np.inf):
+        """Fill the bucket from a pile, first in first out, taking at most `limit` tonnes."""
         lots = self.mine.muck[cell]
-        while lots and robot.load_t < self.cfg.payload_t - 1e-9:
+        while lots and robot.load_t < self.cfg.payload_t - 1e-9 and limit > 1e-9:
             lot = lots[0]
-            take = min(self.cfg.payload_t - robot.load_t, lot[3])
-            robot.cargo.append((lot[0], lot[1], lot[2], take))
+            take = min(self.cfg.payload_t - robot.load_t, lot[3], limit)
+            limit -= take
+            robot.cargo.append((lot[0], lot[1], lot[2], take) + tuple(lot[4:]))
             lot[3] -= take
             if lot[3] <= 1e-9:
                 lots.pop(0)
@@ -148,11 +186,156 @@ class Simulation:
         self.swarm.release_claim(robot)
         near = abs(robot.pos[0] - cell[0]) + abs(robot.pos[1] - cell[1]) <= 1
         if cell in self.mine.muck and near:
-            self._load(robot, cell)
+            # leave what other haulers have already reserved on this pile
+            self._load(robot, cell, limit=self.muck_at(cell) - self.swarm.claims.get(cell, 0.0))
         else:
             robot.pile = None
         robot.steps_since_face = 0
         robot.state = State.IDLE        # next tick: haul home if full, else keep loading or dig
+
+    # ------------------------------------------------------------- backfill (realism step 4)
+    @property
+    def fill_cap_t(self):
+        """Tonnes of placed fill one void takes (looser than the rock that came out)."""
+        return self.cfg.cell_tonnes * self.cfg.fill_density_ratio
+
+    def place_fill(self, robot):
+        """A hauler tips waste rock into a barricaded void instead of hauling it to the surface."""
+        m = self.mine
+        cell, robot.fill_to = robot.fill_to, None
+        self.swarm.release_claim(robot)
+        near = abs(robot.pos[0] - cell[0]) + abs(robot.pos[1] - cell[1]) <= 1
+        if near and m.fill_state[cell] == FILL_PENDING and m.fill_kind[cell] == FILL_WASTE:
+            room = self.fill_cap_t - m.fill_t[cell] - self.swarm.fill_claims.get(cell, 0.0)   # others' bookings
+            kept, placed = [], 0.0
+            for c in robot.cargo:                       # first in, first out
+                take = max(0.0, min(c[3], room - placed))
+                if take > 1e-12:
+                    placed += take
+                    if c[1] >= self.cfg.cutoff_grade:
+                        self.ore_to_fill_t += take
+                if c[3] - take > 1e-12:
+                    kept.append((c[0], c[1], c[2], c[3] - take) + tuple(c[4:]))
+            robot.cargo = kept
+            m.fill_t[cell] += placed
+            self.waste_fill_t += placed
+            if m.fill_t[cell] >= self.fill_cap_t - 1e-9:
+                self._complete_fill(cell, FILL_WASTE)
+        robot.state = State.IDLE
+
+    def _complete_fill(self, cell, kind):
+        m = self.mine
+        m.fill_state[cell] = kind
+        m.filled_tick[cell] = self.tick
+        if kind == FILL_CEMENT:
+            m.cure_until[cell] = self.tick + self.cfg.fill_cure_ticks
+            self._cures.append((m.cure_until[cell], cell))
+        self.beacons.bury(cell)
+        self._fill_events.append([int(cell[0]), int(cell[1]), int(kind)])
+        self._refresh_paths()
+
+    def _pour_paste(self):
+        """One paste line from the surface plant: pours the oldest barricaded primary void."""
+        if not self.paste_queue:
+            return
+        cell = self.paste_queue[0]
+        self.mine.fill_t[cell] += self.fill_cap_t / self.cfg.paste_pour_ticks
+        if self.mine.fill_t[cell] >= self.fill_cap_t - 1e-9:
+            self.paste_queue.pop(0)
+            self.paste_fill_t += self.fill_cap_t
+            self._complete_fill(cell, FILL_CEMENT)
+
+    def _plan_fill(self):
+        """Barricade worked-out voids for fill. A void qualifies when nobody has used it for a while,
+        nothing worth digging now borders it, and sealing it can't cut the tunnel network in two.
+        Primary voids (believed ore still beside them, to be mined later) get cemented paste; the rest
+        are captive secondaries and take waste rock. With waste-only fill, primaries are left open:
+        loose fill can't stand as a wall, so filling them would bury the ore beside them."""
+        cfg, m = self.cfg, self.mine
+        pend = m.fill_state == FILL_PENDING
+        room = {FILL_WASTE: cfg.fill_max_pending_waste - int((pend & (m.fill_kind == FILL_WASTE)).sum()),
+                FILL_CEMENT: (cfg.fill_max_pending_cemented - len(self.paste_queue)
+                              if cfg.backfill == "cemented_waste" else 0)}
+        if room[FILL_WASTE] <= 0 and room[FILL_CEMENT] <= 0:
+            return
+        cand = m.tunnel & ~m.yard & (m.dug_tick >= 0) & (self.tick - m.last_use >= cfg.fill_idle_ticks)
+        for r in self.robots:               # keep clear of robots, where they're going and what they'll dig
+            cand[r.pos] = False
+            if r.path:
+                cand[r.path[-1]] = False
+            if r.target_face is not None:
+                for n in m.neighbors(r.target_face):
+                    cand[n] = False
+        for cell in m.muck:
+            cand[cell] = False
+        cand &= ~dilate4(pend & (m.fill_kind == FILL_WASTE))    # keep access to voids awaiting waste
+        if not cand.any():
+            return
+        vm = self.swarm.value_maps
+        # a face someone still wants keeps its drift open: ore worth mining now (miners' score), or a
+        # prospect still worth developing toward (explorers' score) - never bury a half-driven drift
+        wanted = (vm["forager_grade"] >= cfg.cutoff_grade) | (vm["scout_grade"] >= cfg.cutoff_grade)
+        cand &= ~dilate4(wanted & self.faces_mask)
+        ucb = self.belief.mean + cfg.kappa_forager * self.belief.std
+        ore_rock = (ucb >= cfg.cutoff_grade) & m.solid
+        if cfg.rock_field:
+            ore_rock &= ~m.known_uncuttable
+        primary = dilate4(ore_rock)
+        rows, cols = np.nonzero(cand)
+        order = sorted(zip(m.last_use[rows, cols].tolist(), rows.tolist(), cols.tolist()))
+        sealed = []
+        for _, r, c in order:
+            cell = (r, c)
+            if primary[cell] and cfg.backfill != "cemented_waste":
+                continue
+            kind = FILL_CEMENT if primary[cell] else FILL_WASTE
+            if room[kind] <= 0 or not cand[cell] or not m.closing_keeps_connected(cell):
+                continue
+            m.tunnel[cell] = False
+            m.fill_state[cell], m.fill_kind[cell], m.fill_t[cell] = FILL_PENDING, kind, 0.0
+            room[kind] -= 1
+            sealed.append(cell)
+            if kind == FILL_CEMENT:
+                self.paste_queue.append(cell)
+            else:
+                for n in m.neighbors(cell):     # its neighbours stay open so haulers can reach it
+                    cand[n] = False
+        if sealed:
+            self._refresh_paths()
+            self._reroute(set(sealed))
+
+    def _reroute(self, sealed):
+        """Robots whose planned route crosses a newly sealed cell find another way."""
+        for r in self.robots:
+            if not r.path or not sealed.intersection(r.path):
+                continue
+            if r.state in (State.HAUL, State.TO_CHARGE):
+                r.path = descend(self.dist_home, r.pos) or []
+                continue
+            _, parent = bfs_distances(self.mine.tunnel, r.pos)
+            path = path_from_parents(parent, r.pos, r.path[-1])
+            if path is not None:
+                r.path = path
+            else:
+                r.state, r.path, r.target_face, r.fetch, r.fill_to = State.IDLE, [], None, None, None
+                self.swarm.release_claim(r)
+
+    def _ground_tick(self):
+        cfg = self.cfg
+        for r in self.robots:
+            if not self.mine.is_yard(r.pos):
+                self.mine.last_use[r.pos] = self.tick
+        if cfg.backfill == "none":
+            return
+        self._pour_paste()
+        cured = False
+        while self._cures and self._cures[0][0] <= self.tick:
+            self._cures.pop(0)
+            cured = True
+        if cured:
+            self._refresh_paths()
+        if self.tick % cfg.gp_refit_every == 0:
+            self._plan_fill()
 
     def unload(self, robot):
         if robot.cargo:
@@ -216,6 +399,8 @@ class Simulation:
                         r.steps_since_face += 1
                         self._lay_trail(r)
         self.swarm.serve_queue()
+        if self.ground:
+            self._ground_tick()
         if self.tick % 5 == 0:
             self.beacons.gossip(self.tick)
         self._account_energy()
@@ -242,6 +427,8 @@ class Simulation:
                 moving = True
                 r.cells_moved += 1
                 if not self.mine.is_yard(r.pos):
+                    if self.ground:
+                        self.mine.last_use[r.pos] = self.tick
                     self.beacons.maybe_drop(r.pos, self.tick)
                     if r.cargo:
                         r.steps_since_face += 1
@@ -260,13 +447,17 @@ class Simulation:
     def _log(self):
         robots = [[r.id, int(r.pos[0]), int(r.pos[1]), STATE_CODES[r.state.value], round(r.battery, 1)]
                   for r in self.robots]
-        self.log_ticks.append({"t": self.tick, "robots": robots,
-                               "dug": [[int(a), int(b)] for a, b in self._dug_this_tick]})
+        entry = {"t": self.tick, "robots": robots, "dug": [[int(a), int(b)] for a, b in self._dug_this_tick]}
+        if self._fill_events:           # realism: cells filled this tick [row, col, 2=waste | 3=cemented]
+            entry["filled"] = self._fill_events
+            self._fill_events = []
+        self.log_ticks.append(entry)
         if self.record_frames and self.tick % self.cfg.frame_every == 0:
             self.frames.append({
                 "tick": self.tick,
                 "robots": [(r.pos, r.state.value, r.role, r.battery, bool(r.cargo)) for r in self.robots],
                 "tunnel": self.mine.tunnel.copy(),
+                "fill": self.mine.fill_state.copy() if self.ground else None,
                 "snap": len(self.belief_snaps) - 1,
                 "beacons": (self.beacons.pos.copy(), self.beacons.current(self.tick)),
                 "row": len(self.kpi.rows) - 1,

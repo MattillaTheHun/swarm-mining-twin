@@ -87,13 +87,87 @@ A small robot can't push hard against the rock, so breaking it is slow and energ
 
 **How the roles behave:**
 - **Diggers** break rock and push the muck back behind them. They choose faces like foragers (low-κ UCB), avoiding rock the swarm believes is hard.
+  - When nothing is known to be worth mining, a digger doesn't wait to be recruited. It drives a development drift toward the best prospect, using the scouts' exploration score, the way a mine develops toward a target.
+  - Added in step 4. Without this, the diggers sat idle on any mine whose vein isn't right by the portal: 85–100% idle on seeds 1–4.
+  - **Pull system:** development pauses while more than **3 t** of broken rock is waiting for haulage, and the digger parks at the portal, out of the haulers' way. Ore faces are always mined.
+    - In weak rock a tethered digger breaks rock about 6× faster than four haulers can move it.
+    - Uncapped, the diggers left 70–90 t in piles after 7 days, so most of what they broke never reached the plant.
+    - This is a work-in-progress cap, the same idea as a kanban limit on a production line. Estimate.
 - **Haulers** take muck from any pile, with priority for piles that are holding a digger up. They reserve what they're coming for, so two haulers don't chase the same load. Each trip includes the 100 m surface leg.
 - **Scouts** are battery-powered light diggers. They explore (high-κ UCB) and leave their muck for the haulers.
 
+**Traffic in the two-lane access drift.** Robots wait, squeeze past one robot coming the other way, or re-plan. A ring of three or more robots, each waiting on the next, never clears that way. So in the realistic preset they all step at once, each into the cell the next one is leaving. This was added in step 4, after seed 3 locked up for good at about tick 250.
+
 **No all-tethered mode.** In practice only one tethered machine works per area, and coordinated multi-tether robots have only been shown with 3 machines in hardware ([Cao et al. 2023](https://arxiv.org/abs/2305.00271)). So an all-tethered swarm isn't credible. The switch compares hybrid, all-battery and all-battery-2030.
+
+## Step 4: ground control (span limit and backfill)
+
+**Why drift-and-fill:**
+- Drift-and-fill is a real member of the cut-and-fill family, used when the ground is too weak for one full-width cut.
+- Cluff Lake, a uranium vein mine, capped openings at 2.5 m and took wider ore by drift-and-fill ([Hall 1987](https://www.curlymike.com.au/wp-content/uploads/2021/10/Mining-of-Narrow-Steeply-Dipping-Veins.pdf)).
+- The sequence: mine primary drifts, fill them with cemented fill, then mine secondary drifts beside the cured fill ([MDPI 2025](https://www.mdpi.com/2076-3417/15/8/4487)).
+- Honest caveat: in strong rock a real mine would take a 2 m vein in one cut. The swarm's side-by-side drifts are justified by the weak altered margins and the span limit.
+
+| Parameter | Realistic | Basis | Flag |
+|---|---|---|---|
+| Span measure | the widest **open square** of roof (an all-open k × k block of cells) | UBC/NIOSH define span as the largest circle that fits in the exposed roof ([Brady, Martin & Pakalnis](https://stacks.cdc.gov/view/cdc/8692/cdc_8692_DS1.pdf)). A square is exact for straight drifts and slightly generous for diagonal ones. | Estimate (method) |
+| Max span, weak altered margin (35 MPa) | **1.75 m** (3 cells) | At RMR 30 a 1.8 m roof stood and a 3.0 m roof caved ([Brady, Martin & Pakalnis](https://stacks.cdc.gov/view/cdc/8692/cdc_8692_DS1.pdf)) | Measured (case histories) |
+| Max span, jointed vein (100 MPa) | **3.0 m** (6 cells) | At RMR 50–55, spans of 3.0–3.8 m stood (same source) | Measured (case histories) |
+| Max span, massive host (165 MPa) | **5.0 m** (10 cells) | Above the case-history range | Estimate |
+| Which rock sets the limit | the weakest cell under the roof; strength is log-linear between anchors | Exposed rock is mapped as it is uncovered (standard face mapping) | Estimate |
+| Backfill modes | **cemented_waste** (default), waste, none | Default = cemented paste in primary voids, waste rock in captive secondary voids. "None" hauls all waste out and leaves voids open | Measured (practice) |
+| Loose waste fill as a wall | **never** exposed | Uncemented fill can't stand as a free face; practice confines it to enclosed secondary stopes ([Lee & Gu, ACG](https://papers.acg.uwa.edu.au/d/1752_37_Lee/37_Lee.pdf)) | Measured (practice) |
+| Cemented fill cure before exposure | **3 days** (1–7) | Large stopes usually wait ≥ 28 days, with field cases from ~14 to > 28 days ([Veenstra 2015](https://papers.acg.uwa.edu.au/d/1504_25_Veenstra/25_Veenstra.pdf)). High-binder plugs cure 3–7 days ([Grabinsky 2023](https://papers.acg.uwa.edu.au/d/2355_19_Grabinsky/19_Grabinsky.pdf)). Required fill strength grows with exposed height ([Mitchell et al. 1982, via Li & Aubertin 2014](https://publications.polymtl.ca/5004/1/2014_Li_Improved_method_assess_required_strength.pdf)), and ours is only 0.7 m, so a short cure is plausible | Estimate (scaled) |
+| Binder in paste | **5%** (3–7%) | [Yowa 2020 (JCU)](https://researchonline.jcu.edu.au/68913/1/JCU_68913_Yowa_2020_thesis.pdf); [Sivakugan et al.](https://link.springer.com/content/pdf/10.1007/s40891-015-0020-8.pdf) give 3–6% | Measured |
+| Fill cost context | 10–20% of mining cost; cement ≈ 75% of the fill bill | [Penn State MNG230](https://courses.ems.psu.edu/mng230/book/export/html/907); [ACG 2026](https://acg.uwa.edu.au/2026/05/01/paste-article-by-teresa-bellver-baca-and-ignacio-aguilar-sanchez-sika/) | Measured (reported only; no $ in the sim yet) |
+| Placed fill per void | 0.7 t of fill per t of rock removed (0.33 t per cell) | Placed rockfill is looser than solid rock | Estimate |
+| Paste line | one line from a surface plant; 30 min to barricade, pour and flush one cell | — | Estimate |
+| Dilution from cemented fill beside a cut | 5% of that cell's tonnes | Fill dilution is 5–15% when fill is exposed; paste is at the low end | Estimate |
+| When a void is filled | unused for 2 h, no face beside it that anyone still wants (ore to mine now, or a prospect to develop toward), and sealing it can't cut the tunnel network in two | Without the "prospect" test, half-driven development drifts were buried (seed 7 stalled at 27% extraction) | Estimate (model rule) |
+
+**Extraction benchmarks** ([Int. J. Mining review 2021](https://www.tandfonline.com/doi/full/10.1080/17480930.2021.1949878)):
+- cut-and-fill (incl. drift-and-fill): 90–95%
+- shrinkage: ~85%
+- room-and-pillar (NIOSH): 60–75%
+
+**How it works in the model:**
+- **Span check.** Before any dig, the swarm checks whether that cell would complete an open square wider than the weakest rock in it can hold. If so, the face is off limits. A robot already on its way re-checks before cutting.
+- **Filling a void, step by step:**
+  1. A worked-out void is barricaded. Haulers stop driving through it, and the tunnel network is guaranteed to stay connected.
+  2. If the swarm believes ore is still beside it, the void is a **primary**. It waits for the paste line, then cures for 3 days. After that, the ore beside it can be mined as a secondary drift.
+  3. Otherwise the void is a **captive secondary**. Haulers carrying a load the assay calls waste tip it in, instead of making the 200 m round trip to the surface.
+- **Mode differences:**
+  - **Waste-only:** primaries are left open, because filling them with loose rock would bury the ore beside them.
+  - **None:** every void stays open, so the span limit eventually leaves ore in pillars.
+- **New outputs** (under `ground_control` in the summary):
+  - extraction (whole slice, and within 1 m of the workings)
+  - ore still in the walls, split by why: span-limited, beside curing fill, sealed behind fill, or simply not mined yet
+  - widest open span
+  - plant-feed dilution
+  - waste hauled vs. backfilled
+  - paste and binder tonnes
+  - fill dilution
+
+**What it showed** (9 mines × 3 modes × 7 days, from `venv/bin/python scripts/ground_control.py`, medians):
+
+| | Haul out, no fill | Waste fill only | Cemented + waste fill |
+|---|---|---|---|
+| Ore mined where the swarm worked | 92% | 97% | 97% |
+| Ore left in the walls by the span limit (cells, all 9 mines) | 129 | 13 | 2 (+24 waiting for paste to cure) |
+| Oxide recovered | 466 kg | 558 kg | 478 kg |
+| Waste hauled to the surface | 175 t | 128 t | 132 t |
+| Waste kept underground as fill | 0 | 50 t | 48 t + 4 t paste |
+
+- **Fill lifts extraction from about 92% to about 97%,** which is in or above the cut-and-fill band. Without fill the loss is only about 5%, not the room-and-pillar 60–75%. A ~2 m vein mostly fits inside the span limit, so ore is left behind only where it widens into the weak margin. Room-and-pillar's band comes from flat, wide orebodies, so it isn't the right comparison here.
+- **Backfill's bigger effect is on haulage.** Waste that goes back underground skips the 200 m surface round trip, and haulers are the bottleneck. Oxide rises about 20% with waste fill, and both fill modes beat haul-out on 8 of 9 mines.
+- **Cemented paste is a small, slow lever at this scale:** about 10–16 cells per mine. Its ore only becomes minable after the 3-day cure. Over 7 days it beat waste-only on just 3 of 9 mines. Mine-to-mine noise is large, mostly from exploration.
+- **Whole-slice extraction (20–99%) is set by exploration, not ground control.** On 5 of 9 mines some veins are never reached in 7 days. They sit behind metres of hard host rock, and the swarm's sensing reaches only about 1 m. Step 5 (probe drilling, gamma) addresses this.
+- **Dilution of plant feed is 1–3%,** below the 5–15% benchmark, because assays are still perfect. Step 5 adds real grade-control error.
 
 ## Steps still to come
 
-- **Step 4:** drift-and-fill ground control (open-span limit, backfill modes, extraction vs. benchmarks).
-- **Step 5:** surface-only XRF, gamma for scouts, sorting on measured grade, misclassification measures.
+- **Step 5: sensing and grade control.**
+  - Surface-only XRF and gamma for scouts.
+  - Slow, accurate lab assays (results arrive about a day and a half later) fused with fast, noisy XRF and gamma in one GP, each weighted by its own noise. Lab-vs-XRF pairs teach the swarm each robot's sensor bias.
+  - Sorting on measured grade, with misclassification measures.
 - **Step 6:** beacons that link along tunnels, fade at corners and don't pass through rock.
