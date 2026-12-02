@@ -65,3 +65,11 @@ The model is still illustrative: these sources anchor its scale and behaviour, n
 - [IEEE Spectrum, how SubT teams solved comms](https://spectrum.ieee.org/how-teams-are-solving-the-biggest-challenge-at-darpa-subt): "drop just before you lose contact".
 - [CIM Magazine, the bandwidth backbone](https://magazine.cim.org/en/technology/the-bandwidth-backbone/): commercial mine mesh spacing and automation bandwidth.
 - [Epiroc, picking tags for underground tracking](https://www.epiroc.com/en/digital-solutions/digital-transformation-zone/how-to-pick-tags-for-mining): BLE beacons as fixed tunnel reference points, 3–4 year batteries (vendor).
+
+## Localisation and navigation (explainer, how_it_works §9)
+- [Sandvik AutoMine](https://magazine.cim.org/en/technology/a-heavy-machine-with-a-light-touch) (CIM Magazine) and [AutoMine mapping solutions brochure](https://www.mining.sandvik/siteassets/product-documents/automation/automine-mapping-solutions-product-brochure_2026.1.pdf): autonomous loaders navigate underground without GPS using lasers, sensors and gyroscopes; lidar builds the 3D mine map.
+- [Ebadi et al. 2022, Present and future of SLAM in extreme underground environments](https://arxiv.org/pdf/2208.01787): the best underground lidar SLAM drifts about 0.1–0.5% of distance travelled; loop closure keeps error bounded; repetitive tunnels can distort maps.
+- [LAMP (CoSTAR), arXiv 2003.01744](https://arxiv.org/pdf/2003.01744) and [CTU-CRAS-NORLAB at SubT, arXiv 2110.05911](https://arxiv.org/pdf/2110.05911): multi-robot mapping in mines; vertical drift and loop-closure outliers.
+- [Application of UWB sensors in mining, Sensors 2023](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9823746/) and [TOA ranging in tunnels, arXiv 1312.6415](https://ar5iv.labs.arxiv.org/html/1312.6415): UWB ranging is accurate in line of sight and biased without it (search summaries).
+- [Livox Mid-360 specifications](https://www.livoxtech.com/mid-360/specs): a 265 g, 6.5 W 3D lidar (vendor).
+- [Wittlinger, Wehner & Wolf, the desert ant odometer](https://pubmed.ncbi.nlm.nih.gov/17210957/) and [Springer 2024, path integration and views](https://link.springer.com/article/10.1007/s00359-024-01725-2): ants navigate by path integration (counting strides plus a compass) and add learned landmarks.

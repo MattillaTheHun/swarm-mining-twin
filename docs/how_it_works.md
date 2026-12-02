@@ -126,3 +126,34 @@ See the README for the charts. The honest headline:
   - The swarm then leaves some rich but poorly leaching rock in the ground, so total oxide is flat to slightly down.
   - Whether that's worth it depends on acid cost, which isn't priced yet. The next modelling step is an economic objective (margin, not kilograms).
 - **The charger is a bottleneck only past a certain fleet size.** See the what-if chart.
+
+## 9. How a robot knows where it is, and where to go
+
+**What the simulation assumes today.** Every robot knows exactly which 0.5 m cell it's in. That is an assumption, not something the model earns. The rest follows from it:
+- **The tunnel map is known by construction.** The swarm dug every tunnel itself, so each dug cell goes into a shared map of the mine.
+- **Route finding** is a shortest-path search (breadth-first) over that tunnel map.
+- **Where the ore is** comes from the shared GP grade map, built from the sensors (section 3).
+- **Where the others are:** robots share their positions and the faces they're heading for, so no two robots go for the same face or step into the same cell. Head-on meetings squeeze past slowly; rings of waiting robots rotate together.
+- **Beacons are not used for positioning.** In the model they carry pheromones and relay radio (section 5).
+
+**What a real micro-miner would use.** No single sensor does it. Real systems fuse several, the same way the GP fuses grade readings:
+1. **Dead reckoning.** Wheel odometry plus a gyroscope give a running estimate of position that slowly drifts. Desert ants do exactly this, which biologists call *path integration*: they count strides and keep a compass heading, so they always know the way home.
+2. **Lidar matched against the map.** A laser scanner sees the tunnel walls in the dark, and matching each scan to the known tunnel shape pins the position down (SLAM: simultaneous localisation and mapping). A 265 g, 6.5 W unit is small enough for a 0.5 m robot. Commercial autonomous loaders (Sandvik AutoMine) navigate underground without GPS using lasers, sensors and gyroscopes. The best underground lidar systems drift about 0.1–0.5% of the distance travelled. A haul trip here is under 100 m underground, so that's under about 0.5 m of drift before any correction.
+3. **Landmarks.** Each beacon's position is recorded when it's dropped. UWB radio ranging to a beacon in line of sight is accurate to roughly a decimetre, so beacons can double as landmarks, like the landmarks ants learn along a familiar route.
+4. **Re-zeroing at the portal.** Every trip ends at a surveyed point (the charger or the dump), which resets the drift.
+
+To know which cell it's in, a robot needs about ±0.25 m. Lidar matching plus beacon landmarks should get there; dead reckoning alone would not, beyond a few tens of metres.
+
+**Cameras?** They play a supporting role. Mines are dark and dusty, so cameras need their own lights and struggle in dust. Lidar is the workhorse for navigation; cameras help with inspecting the face, and radar can see through heavy dust.
+
+**Knowing where the others are:** robots broadcast position and intent over the beacon mesh, which reaches the portal over 99% of the time in the realistic preset. Short-range lidar or UWB ranging handles near-misses. Real mines manage traffic of autonomous machines in zones, much like railway block signalling.
+
+**Not modelled yet:** position error. The backlog has the experiment: give each robot drifting dead reckoning, correct it with lidar and beacon fixes in a Kalman filter, and see when mistakes start costing ore (overbreak, digging the wrong cell).
+
+**Is it still an ant swarm?** Partly, and honestly a hybrid:
+- **Ant-like:**
+  - Pheromone recruitment.
+  - Decisions made by each robot from local rules.
+  - Beacons dropped along the trail.
+  - With realistic radio, pheromones are *more* ant-like than before: like a real trail, they can only be sensed close by, and only along the tunnels, never through rock.
+- **Not ant-like:** ants have no shared map. Our swarm shares a GP grade map and a tunnel map, which is closer to a colony with a perfect memory than to real ants. The degraded-comms experiment (backlog) tests how much of the swarm's performance survives on local information alone.

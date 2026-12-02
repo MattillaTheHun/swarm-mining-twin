@@ -5,15 +5,31 @@ These ideas are parked for later and are not built. They're roughly ordered by h
 ## Next (stretch, before January)
 1. **Degraded-comms experiment.** Robots keep their own GP map and sync only when within radio range of another robot or the portal ("data mules", store-and-forward). The comparison: *ideal* vs. *degraded, no pheromones* vs. *degraded + pheromones*. Realism step 6 built the radio model and the beacon mesh this needs; the shared map is still ideal.
 2. **Learn the gamma proxy (a calibrated soft sensor).** Pairs of gamma readings and lab assays at the same cells teach the swarm the local thorium-to-REE ratio, as a second GP map (regression kriging / co-kriging). Gamma then goes from a biased proxy to a calibrated soft sensor, the same move the lab already makes for XRF. The ratio map is useful on its own: it separates monazite-rich from bastnäsite-rich zones, which matters to the plant (thorium handling, leach behaviour).
-3. **BO vs. DOE on the leach column.** Find the best pH, temperature and particle size with Bayesian optimisation, and compare it with a full-factorial DOE on how many experiments each needs.
-4. **Genetic algorithm ("directed evolution of the swarm").** Evolve κ, the scout fraction, pheromone deposit and evaporation, battery threshold, bucket size, fleet size and number of bays. Fitness is a weighted score of mission success, map quality, energy and failures.
-5. **Economic objective.** Price the oxide ($/kg), acid consumption (rising with carbonate content), heating energy and robot capex. Then the feedback loop and the fleet sizing are judged on margin, not kilograms.
+3. **Process track: the leach column as a ChemE/biotech plant** (highlight).
+   - **Leach soft sensor:** estimate dissolved REE in real time from pH, ORP and conductivity, corrected by delayed solution assays (the process-plant "bias update", the same idea as the lab-calibrated XRF).
+   - **Then optimise the column:** BO vs. DOE (next item), and a bioleach option (Monod growth, organic-acid production) with its longer feedback delay.
+   - Together these bring classic process optimisation into the twin.
+4. **BO vs. DOE on the leach column.** Find the best pH, temperature and particle size with Bayesian optimisation, and compare it with a full-factorial DOE on how many experiments each needs.
+5. **Genetic algorithm ("directed evolution of the swarm").** Evolve κ, the scout fraction, pheromone deposit and evaporation, battery threshold, bucket size, fleet size and number of bays. Fitness is a weighted score of mission success, map quality, energy and failures.
+6. **Economic objective.** Price the oxide ($/kg), acid consumption (rising with carbonate content), heating energy and robot capex. Then the feedback loop and the fleet sizing are judged on margin, not kilograms.
 
 ## Later
-- **GPS-denied localisation:** a Kalman filter fusing wheel odometry (which drifts) with UWB ranging to beacons.
+- **GPS-denied localisation (position error).** Today every robot knows its cell exactly (see how_it_works §9). Give each robot drifting dead reckoning (odometry and gyroscope). Correct it with lidar scan-matching against the tunnel map, UWB ranging to beacons, and a reset at the portal, all fused in a Kalman filter. Then measure when position error starts costing ore: overbreak, or digging the wrong cell. This is the strongest GPS-denied autonomy story in the backlog.
+- **3D "factory game" view (Godot, then Unreal).** Make the hidden fields visible:
+  - **Ore grade** as glowing amber veins, revealed as the fog of uncertainty lifts.
+  - **Rock strength** as texture: crumbly ochre margins, dense grey host rock, dark uncuttable rock.
+  - **Leachability** as a tint on the ore.
+  - **Distinct robots:**
+    - scouts: small, with a drill mast and sensor head;
+    - diggers: a cutter drum and a trailing tether cable;
+    - haulers: a bucket showing what they carry.
+  - **Beacons** as blinking pucks, with radio links that break at corners and a pheromone glow.
+  - **Effects:** dust, cutter sparks, falling rock, paste pours, and the leach column bubbling at the portal.
+  - **Possibly** rock physics and richer procedural generation.
+  - Mood references: cozy procedural building games and factory-logistics games. Take the feel, not the assets.
 - ~~**Multi-fidelity sensing**~~ (built in realism step 5: XRF, gamma, probe holes, bucket XRF and 36 h lab assays fused in one GP, each with its own noise).
 - **More soft sensors.** A soft (inferential) sensor estimates something slow or expensive to measure from cheap, fast signals, and is kept honest by occasional lab results. The twin already has two: dig and drilling rate as a reading of rock strength (measurement-while-drilling), and lab-calibrated XRF. Candidates:
-  - **Leach column:** estimate dissolved REE in real time from pH, ORP and conductivity, corrected by delayed solution assays (the classic process-plant "bias update").
+  - **Leach column:** see the process track above.
   - **Hauler payload** from motor current and hydraulic pressure, as real loaders weigh their buckets.
   - **Battery health** from charge curves, to schedule pack replacement.
   - **Cutter wear** from rising energy per cell in rock of known strength.
