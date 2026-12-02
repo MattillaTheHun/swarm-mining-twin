@@ -24,7 +24,7 @@ FILL_WASTE = "#45443f"     # waste-rock backfill (grey rubble)
 FILL_PASTE = "#625f57"     # cemented paste fill (smooth, pale)
 RADIO = "#3987e5"          # beacon radio link with a route to the portal
 RADIO_CUT = "#d95926"      # link in an island cut off from the portal
-PROBE = "#9ec5f4"          # a rock cell sampled by a probe hole (step 5)
+PROBE = "#9ec5f4"          # probe-hole hairlines (step 5), drawn on the "really there" panel
 FONT = "DejaVu Sans Mono"
 
 STATE_COLORS = {

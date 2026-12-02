@@ -106,6 +106,10 @@ def days_to(r, pct=80.0):
 def report(out):
     """Paired comparison of every setup against the default fleet, mine by mine."""
     import numpy as np
+
+    def nanmed(v):   # median that skips runs without a progress series (nan); inf = never reached
+        v = v[~np.isnan(v)]
+        return float(np.median(v)) if v.size else float("nan")
     from scipy.stats import wilcoxon
     res = load(out)
     base = res["base"]
@@ -126,11 +130,13 @@ def report(out):
             p = 1.0
         dd = np.array([days_to(runs[s]) for s in seeds])
         dd0 = np.array([days_to(base[s]) for s in seeds])
+        with np.errstate(invalid="ignore"):   # both never at 80%: no change
+            dd_change = np.where(np.isinf(dd) & np.isinf(dd0), 0.0, dd - dd0)
         mined = np.array([runs[s]["summary"]["ore_cells_mined_pct"] for s in seeds])
         row = dict(label=SETUPS[name][0], mines=len(seeds), oxide_median_kg=float(np.median(kg)),
                    oxide_change_median_pct=float(np.median(ch)), oxide_change_total_pct=float(100 * (kg.sum() / kg0.sum() - 1)),
                    won=int((kg > kg0).sum()), lost=int((kg < kg0).sum()), p=p,
-                   days_to_80_median=float(np.median(dd)), days_change_median=float(np.median(dd - dd0)),
+                   days_to_80_median=nanmed(dd), days_change_median=nanmed(dd_change),
                    mines_under_80_pct_mined=int((mined < 80).sum()), worst_mine_mined_pct=float(mined.min()),
                    robots=runs[seeds[0]]["summary"]["robots"])
         rows[name] = row

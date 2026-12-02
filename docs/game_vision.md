@@ -60,7 +60,7 @@ A good-looking 3D "factory game" view of the twin, where every hidden variable b
 
 ## Camera and interface
 - Orbit and fly cameras, plus a follow-a-robot camera.
-- An X-ray toggle for the hidden fields, and overlays for truth, belief, uncertainty, pheromone and radio.
+- An X-ray toggle for the hidden fields, and overlays for truth, belief, uncertainty, pheromone, radio and probe holes (the replay log carries every probe hole and surface drill hole). The GIF can't toggle, so it spreads overlays across panels instead.
 - A heads-up display in the factory-game style: oxide recovered, fleet time split, charger queue, time in radio contact.
 - A timeline scrubber for replay speed.
 

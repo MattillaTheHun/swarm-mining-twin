@@ -108,7 +108,8 @@ def _build(sim, dpi):
     fig.text(0.18, 0.947, f"decentralized robot swarm · hidden rare-earth vein · "
              f"{'realistic model · ' if real else ''}seed {cfg.seed} · {_fleet_text(sim)}",
              fontsize=8.5, color=S.MUTED)
-    _map_axes(axes[0], "WHAT'S REALLY THERE", "hidden grade (% TREO) · robots can't see this")
+    _map_axes(axes[0], "WHAT'S REALLY THERE", "hidden % TREO, unseen by robots · lines = probe holes" if real
+              else "hidden grade (% TREO) · robots can't see this")
     _map_axes(axes[1], "WHAT THE SWARM BELIEVES",
               "GP map · fog = unknown · lines = beacon radio" if real else "GP map from noisy sensors · fog = unknown")
     _map_axes(axes[2], "UNCERTAINTY", "GP standard deviation · bright = unsure")
@@ -134,9 +135,16 @@ def _build(sim, dpi):
         ax.scatter([mine.entrance[1]], [mine.entrance[0]], marker="s", s=60, facecolors="none",
                    edgecolors=S.INK_2, linewidths=1.0, zorder=2)
     ore = mine.ore_mask() & ~mine.yard
-    # step 5 probe holes (cells sampled by a scout's drill) and step 8 surface drill holes
-    probes = [ax.scatter([], [], s=4, marker="s", color=S.PROBE, linewidths=0, alpha=0.85, zorder=2.5)
-              for ax in axes[:2]]
+    # step 5 probe holes: one hairline per hole on the "really there" panel (the holes are real, and you can
+    # see whether they hit the vein); bright for a day after drilling, then faint. Step 8 surface holes: "+".
+    probes = LineCollection([], linewidths=0.9, zorder=2.5)
+    axes[0].add_collection(probes)
+    all_holes = np.array(sim.sensing.holes, dtype=float) if getattr(sim, "sensing", None) and sim.sensing.holes \
+        else np.empty((0, 5))
+    if len(all_holes):      # extend each line half a cell past its end cells, so it spans the drilled rock
+        a0, a1 = all_holes[:, 1:3], all_holes[:, 3:5]
+        d = np.sign(a1 - a0)
+        hole_segs = np.stack([(a0 - 0.5 * d)[:, ::-1], (a1 + 0.5 * d)[:, ::-1]], axis=1)
     holes = getattr(sim, "surface_holes", [])
     if holes:
         hh = np.array(holes, dtype=float)
@@ -154,7 +162,7 @@ def _build(sim, dpi):
     if real:
         handles += [Line2D([], [], color=S.RADIO, lw=1.2, label="Radio link"),
                     Patch(color=S.FILL_WASTE, label="Waste fill"), Patch(color=S.FILL_PASTE, label="Paste fill"),
-                    Line2D([], [], marker="s", ls="", color=S.PROBE, markersize=3, label="Probe-hole sample")]
+                    Line2D([], [], color=S.PROBE, lw=1.2, label="Probe hole (faint after a day)")]
         if holes:
             handles += [Line2D([], [], marker="+", ls="", color=S.INK, markersize=6, label="Surface drill hole")]
     strip.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.0, -0.35), ncol=len(handles) if not real else 8,
@@ -164,10 +172,11 @@ def _build(sim, dpi):
         fr = frames[i]
         mean, std, _ = sim.belief_snaps[fr["snap"]]
         tun, fill = fr["tunnel"], fr["fill"]
-        if "probed" in fr:
-            pr = np.argwhere(fr["probed"] & ~tun)
-            for sc in probes:
-                sc.set_offsets(pr[:, ::-1] if len(pr) else np.empty((0, 2)))
+        n_h = fr.get("n_holes", 0)
+        if n_h:
+            recent = all_holes[:n_h, 0] >= fr["tick"] - 1440
+            probes.set_segments(hole_segs[:n_h])
+            probes.set_colors([(*S.hex_rgb(S.PROBE), 0.9 if x else 0.3) for x in recent])
         ims[0].set_data(truth_rgb(mine, tun, fill))
         ims[1].set_data(belief_rgb(mine, tun, mean, std, prior_std, fill))
         ims[2].set_data(uncertainty_rgb(mine, tun, std, prior_std, fill))

@@ -62,6 +62,8 @@ class Sensing:
         self.read_by = set()                                  # (robot id, cell): XRF reads a face once
         self.gamma_done = np.zeros(shape, dtype=bool)         # gamma informs a wall cell once
         self.probed = np.zeros(shape, dtype=bool)
+        self.holes = []         # each probe hole, for drawing: [start tick, r0, c0, r1, c1] (first to deepest cell)
+        self._hole_of = {}      # robot id -> index of the hole it is drilling
         self.probe_cells = 0
         self.probe_kwh = 0.0
         self.xrf_at = {}                                      # cell -> [(robot id, raw reading)] for calibration
@@ -167,6 +169,12 @@ class Sensing:
             raw = g * np.exp(self.rng.normal(0, cfg.probe_logsd))
             self._record(r, c, max(raw, cfg.xrf_lod / 2), PROBE, -1, cfg.probe_rel_sd, src=robot)
         self.probed[r, c] = True
+        key = robot.id if robot is not None else -1
+        if i == 0 or key not in self._hole_of:          # a new hole starts at its first rock cell
+            self._hole_of[key] = len(self.holes)
+            self.holes.append([int(self.sim.tick), int(cells[0][0]), int(cells[0][1]), int(r), int(c)])
+        else:                                           # drilled one interval deeper
+            self.holes[self._hole_of[key]][3:] = [int(r), int(c)]
         self.probe_cells += 1
         if cfg.rock_field:      # drilling rate is also a measure of rock strength (measure-while-drilling)
             need = min(mine.dig_need[r, c], cfg.uncuttable_ticks_cap)

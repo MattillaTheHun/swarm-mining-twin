@@ -17,7 +17,7 @@ until the first 10% of the slice's ore metal reaches the plant (how long the swa
 Every setup runs on the same 20 mines (default 14 days, since rough mines are slower). Each finished
 run is saved on its own in runs/step8/<setup>__<seed>.json, so an interrupted batch resumes.
 
-    venv/bin/python scripts/step8.py                      # 200 runs, ~3 h on 10 cores
+    venv/bin/python scripts/step8.py                      # 220 runs, ~3 h on 10 cores
     venv/bin/python scripts/step8.py --report             # table + runs/step8.png
     venv/bin/python scripts/step8.py --days 0.2 --seeds 42 3 --out runs/step8_smoke   # quick check
 
@@ -46,6 +46,7 @@ SETUPS = {   # name: (label, overrides of the realistic preset)
     "rough_pxrf": ("Rough geology, pXRF probes", PXRF),
     "rough_lab": ("Rough geology, probes to the lab (36 h)", dict(ROUGH, probe_assay="lab")),
     "rough_pxrf_slow": ("Rough, pXRF, probes drilled at half speed", dict(PXRF, probe_ticks_per_cell=8)),
+    "rough_pxrf_2m": ("Rough, pXRF, 2 m probe holes (vs 4 m)", dict(PXRF, probe_len_cells=4)),
     "rough_no_probes": ("Rough geology, no probe holes", dict(ROUGH, scout_probes=False)),
     "rough_pxrf_holes": ("Rough, pXRF, surface holes every 15 m", dict(PXRF, surface_hole_spacing_m=15.0)),
     "rough_pxrf_scout": ("Rough, pXRF, one more scout", dict(PXRF, add_scouts=1)),
@@ -184,6 +185,7 @@ def figure(res, path, days):
               ("rough", "Rough, instant", BLUE), ("rough_pxrf", "Rough, pXRF", ORANGE),
               ("rough_lab", "Rough, lab 36 h", PINK), ("rough_no_probes", "Rough, no probes", AMBER)]
     LEVERS = [("rough_pxrf", "Rough, pXRF", ORANGE), ("rough_pxrf_slow", "+ probes at\nhalf speed", ORANGE),
+              ("rough_pxrf_2m", "+ 2 m probes\n(vs 4 m)", ORANGE),
               ("rough_pxrf_holes", "+ surface holes\nevery 15 m", GREEN), ("rough_pxrf_scout", "+ one more\nscout", AMBER),
               ("rough_pxrf_floor", "+ map not\nbiased low", BLUE)]
 

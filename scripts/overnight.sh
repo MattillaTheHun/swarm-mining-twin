@@ -1,6 +1,6 @@
 #!/bin/bash
 # Overnight batch: every realistic experiment on 20 mines (step 7: 7 days, ~600 runs, ~3-4 h on 10 cores;
-# step 8: 14 days, 200 runs, ~3 h).
+# step 8: 14 days, 220 runs, ~3 h).
 #
 #   scripts/overnight.sh            run it plugged in, lid open; it keeps the Mac awake while it runs
 #   tail -f runs/overnight.log      watch progress (optional)

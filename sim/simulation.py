@@ -530,8 +530,8 @@ class Simulation:
                 "beacons": (self.beacons.pos.copy(), self.beacons.current(self.tick)),
                 "row": len(self.kpi.rows) - 1,
             })
-            if self.sensing is not None:    # step 5 probe holes: rock cells sampled by a scout's drill
-                self.frames[-1]["probed"] = self.sensing.probed.copy()
+            if self.sensing is not None:    # step 5 probe holes drilled so far (geometry in sensing.holes)
+                self.frames[-1]["n_holes"] = len(self.sensing.holes)
             if self.mesh is not None:   # step 6 radio: which beacons reach the portal, and the working links
                 self.frames[-1].update(route=self.beacons.route.copy(), links=self.beacons.links.copy(),
                                        contact=sum(bool(r.in_contact) for r in self.robots))
@@ -554,6 +554,8 @@ class Simulation:
             "portal": {"entrance": m.entrance, "dump": m.dump, "bays": m.bays},
             "grade": np.round(m.grade, 3).tolist(),
             "initial_tunnel": np.argwhere(m.tunnel & (m.dug_tick < 0)).tolist(),
+            "probe_holes": self.sensing.holes if self.sensing is not None else [],   # [tick, r0, c0, r1, c1]
+            "surface_holes": self.surface_holes,
             "ticks": self.log_ticks,
         }
         with open(path, "w") as f:
