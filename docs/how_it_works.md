@@ -94,7 +94,11 @@ Rejected alternatives:
 
 Corners need no special rule. The straight line between two radios around a bend cuts the rock at the inside corner, which is why measured corner losses behave like a cliff. Robots drop the next beacon while they can still hear the last one, the lesson SubT teams learned the hard way. Each beacon knows whether it has a route back to the portal, so when backfill cuts the chain, the next robot through repairs it.
 
-In the current version every robot shares the GP map instantly (an "ideal comms" baseline). The realistic preset now measures how often each robot is really in radio contact with the portal. A degraded-comms mode, where maps only sync when robots meet or return to the portal and pheromones carry the coordination, is the first stretch item.
+**Is the map really shared instantly?** In the model, yes: every reading goes straight into one shared GP map, refit every 10 minutes, and every robot sees it. Positions and the faces robots are heading for are shared the same way. Physically, that only works if the data travels over the beacons:
+- **The realistic architecture.** Readings hop over the beacon mesh to a computer at the portal, which fuses the map and sends it back down the mesh. That's how DARPA SubT teams and real mine fleet systems work: a base station merges the maps, and robots keep working on their own when they drop out of contact.
+- **Speed isn't the problem.** A reading is a few bytes, and the whole 60 × 40 map is under about 10 kB, a fraction of a second over BLE even across many hops. The 10-minute map refit is slower than the radio.
+- **Connection is the problem.** With realistic radio, robots can reach the portal 99.7% of the time. So "instant" is a fair approximation *with* this beacon chain, but the model still wrongly lets a robot in a blackout see fresh data.
+- **How swarm-like is that?** It's central knowledge with decentralised decisions: each robot still chooses for itself, but from a shared map. Real ants have no shared map at all. The backlog's comms experiment compares the two: map via the portal with blackouts, against swarm only, where each robot and beacon holds its own piece of the map and robots merge what they know when they meet. A degraded-comms mode, where maps only sync when robots meet or return to the portal and pheromones carry the coordination, is the first stretch item.
 
 ## 6. The leach column: kinetics and the mass and energy balance
 
