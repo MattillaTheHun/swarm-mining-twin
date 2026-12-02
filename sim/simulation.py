@@ -527,6 +527,9 @@ class Simulation:
                 "beacons": (self.beacons.pos.copy(), self.beacons.current(self.tick)),
                 "row": len(self.kpi.rows) - 1,
             })
+            if self.mesh is not None:   # step 6 radio: which beacons reach the portal, and the working links
+                self.frames[-1].update(route=self.beacons.route.copy(), links=self.beacons.links.copy(),
+                                       contact=sum(bool(r.in_contact) for r in self.robots))
 
     def run(self, progress=False):
         while self.tick < self.cfg.ticks:

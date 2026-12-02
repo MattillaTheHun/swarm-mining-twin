@@ -296,8 +296,8 @@ def test_loads_are_routed_on_measured_grade():
 
 
 # --- realism step 6: radio along the tunnels --------------------------------------------------
-def _toy_mine(radio="tunnel"):
-    sim = Simulation(SimConfig.realistic(seed=42, ticks=1, radio=radio), record_frames=False)
+def _toy_mine(radio="tunnel", **overrides):
+    sim = Simulation(SimConfig.realistic(seed=42, ticks=1, radio=radio, **overrides), record_frames=False)
     m = sim.mine
     m.tunnel[:] = False
     m.tunnel[m.yard] = True
@@ -366,6 +366,32 @@ def test_out_of_contact_robots_hold_readings_and_use_their_last_map():
     old = r.view["mean"]
     sim._refit()                                            # the portal's map moves on ...
     assert r.view["mean"] is old                            # ... the robot keeps its copy
+
+
+def test_trail_smell_cannot_open_a_waste_face_on_its_own():
+    """Step 7: beside a strong trail, a digger takes the face the map rates as ore, not the smelly waste face."""
+    for opens in (True, False):
+        sim, m = _toy_mine(pheromone_opens_faces=opens)
+        row = m.entrance[0]
+        m.tunnel[row, m.entrance[1]:40] = True             # one drift out from the portal
+        b = sim.beacons                                    # a strong trail around column 20
+        b.pos, b.strength, b.t_written = np.array([[row, 20.0]]), np.array([2.0]), np.zeros(1)
+        b.route = np.ones(1, dtype=bool)
+        b._map_cache = (None, None)
+        sim._refresh_paths()
+        ore_face = (row + 1, 30)                           # the only face the map rates above cut-off
+        sim.swarm.value_maps = {k: np.zeros(m.grade.shape) for k in ("scout", "forager", "scout_grade", "forager_grade")}
+        for k in ("forager", "forager_grade"):
+            sim.swarm.value_maps[k][ore_face] = 0.6
+        sim.expected_dig_ticks = np.full(m.grade.shape, 20.0)
+        digger = next(r for r in sim.robots if r.role == "digger")
+        digger.pos = (row, 25)
+        face, _ = sim.swarm.choose_face(digger)
+        assert b.field(0)[face] > 0 or face == ore_face
+        if opens:       # classic rule: smell alone lifts a zero-grade face beside the trail over the ore face
+            assert face != ore_face and sim.swarm.value_maps["forager"][face] == 0
+        else:           # step 7: smell only ranks faces the map already rates worth digging
+            assert face == ore_face
 
 
 def test_ideal_comms_is_the_same_swarm_as_portal_comms_in_full_contact():

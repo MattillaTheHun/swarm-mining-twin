@@ -2,7 +2,11 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.colors import PowerNorm
+from matplotlib.collections import LineCollection
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+
+from sim.mine_map import FILL_CEMENT, FILL_PENDING, FILL_WASTE
 
 from . import style as S
 
@@ -17,29 +21,33 @@ def _rgba(cmap, data, norm):
     return cmap(norm(np.clip(data, norm.vmin, norm.vmax)))
 
 
-def truth_rgb(mine, tunnel):
-    img = _rgba(S.ORE_CMAP, mine.grade, GRADE_NORM)[..., :3]
-    img = img * 0.55 + S.hex_rgb(S.ROCK) * 0.45          # dimmed: the robots can't see this
+def _paint_open(img, mine, tunnel, fill=None):
+    """Open drifts, backfilled drifts (realism step 4) and the portal yard over a map layer."""
     img[tunnel] = S.hex_rgb(S.TUNNEL)
+    if fill is not None:
+        img[fill == FILL_WASTE] = S.hex_rgb(S.FILL_WASTE)
+        img[(fill == FILL_CEMENT) | (fill == FILL_PENDING)] = S.hex_rgb(S.FILL_PASTE)
     img[mine.yard] = S.hex_rgb("#5c5c57")
     return img
 
 
-def belief_rgb(mine, tunnel, mean, std, prior_std):
+def truth_rgb(mine, tunnel, fill=None):
+    img = _rgba(S.ORE_CMAP, mine.grade, GRADE_NORM)[..., :3]
+    img = img * 0.55 + S.hex_rgb(S.ROCK) * 0.45          # dimmed: the robots can't see this
+    return _paint_open(img, mine, tunnel, fill)
+
+
+def belief_rgb(mine, tunnel, mean, std, prior_std, fill=None):
     """GP mean in ore colors, fading into fog where the swarm is still unsure."""
     known = np.clip(1.0 - std / prior_std, 0, 1) ** 0.8
     img = _rgba(S.ORE_CMAP, mean, GRADE_NORM)[..., :3]
     img = img * known[..., None] + S.hex_rgb(S.FOG) * (1 - known[..., None])
-    img[tunnel] = S.hex_rgb(S.TUNNEL)
-    img[mine.yard] = S.hex_rgb("#5c5c57")
-    return img
+    return _paint_open(img, mine, tunnel, fill)
 
 
-def uncertainty_rgb(mine, tunnel, std, prior_std):
+def uncertainty_rgb(mine, tunnel, std, prior_std, fill=None):
     img = S.UNC_CMAP(np.clip(std / prior_std, 0, 1))[..., :3]
-    img[tunnel] = S.hex_rgb(S.TUNNEL)
-    img[mine.yard] = S.hex_rgb("#5c5c57")
-    return img
+    return _paint_open(img, mine, tunnel, fill)
 
 
 def _map_axes(ax, title, subtitle):
@@ -55,8 +63,30 @@ def _map_axes(ax, title, subtitle):
 def _robot_arrays(robots):
     xy = np.array([[c, r] for (r, c), *_ in robots], dtype=float)
     cols = [S.STATE_COLORS[S.STATE_TO_ACTIVITY[st]] for _, st, *_ in robots]
-    scout = np.array([role == "scout" for _, _, role, *_ in robots])
-    return xy, cols, scout
+    roles = np.array([role for _, _, role, *_ in robots])
+    return xy, cols, roles
+
+
+# role -> (marker, size, legend label); classic robots are scouts and foragers
+ROLE_MARKERS = {"scout": ("^", 50, "Scout (probes, curious)"), "forager": ("o", 34, "Forager (greedy)"),
+                "digger": ("D", 30, "Digger (tethered)"), "hauler": ("o", 30, "Hauler (battery)")}
+
+
+def _clock(t, cfg):
+    if cfg.ticks > 2 * 1440:      # week-long realistic runs: day + time of day
+        return f"DAY {t // 1440 + 1} {t % 1440 // 60:02d}:{t % 60:02d}"
+    return f"SHIFT {t // 60:02d}:{t % 60:02d}"
+
+
+def _fleet_text(sim):
+    cfg = sim.cfg
+    roles = [r.role for r in sim.robots]
+    if cfg.n_diggers:
+        fleet = " · ".join(f"{roles.count(k)} {k}{'s' if roles.count(k) != 1 else ''}"
+                           for k in ("scout", "digger", "hauler"))
+    else:
+        fleet = f"{cfg.n_robots} robots"
+    return f"{fleet} · {cfg.n_bays} charging bay{'s' if cfg.n_bays > 1 else ''}"
 
 
 # ---------------------------------------------------------------- the GIF
@@ -71,48 +101,59 @@ def _build(sim, dpi):
     axes = [fig.add_subplot(gs[0, i]) for i in range(3)]
     strip = fig.add_subplot(gs[1, :])
     strip.axis("off")
+    real = bool(cfg.n_diggers)       # realistic preset: roles, backfill, radio
     fig.text(0.015, 0.945, "SWARM MINING TWIN", fontsize=13, weight="bold", color=S.INK)
-    fig.text(0.18, 0.947, f"decentralized robot swarm · hidden rare-earth vein · seed {cfg.seed} · "
-             f"{cfg.n_robots} robots · {cfg.n_bays} charging bay{'s' if cfg.n_bays > 1 else ''}",
+    fig.text(0.18, 0.947, f"decentralized robot swarm · hidden rare-earth vein · "
+             f"{'realistic model · ' if real else ''}seed {cfg.seed} · {_fleet_text(sim)}",
              fontsize=8.5, color=S.MUTED)
     _map_axes(axes[0], "WHAT'S REALLY THERE", "hidden grade (% TREO) · robots can't see this")
-    _map_axes(axes[1], "WHAT THE SWARM BELIEVES", "GP map from noisy sensors · fog = unknown")
+    _map_axes(axes[1], "WHAT THE SWARM BELIEVES",
+              "GP map · fog = unknown · lines = beacon radio" if real else "GP map from noisy sensors · fog = unknown")
     _map_axes(axes[2], "UNCERTAINTY", "GP standard deviation · bright = unsure")
 
     f0 = frames[0]
     mean0, std0, _ = sim.belief_snaps[f0["snap"]]
     ims = [
-        axes[0].imshow(truth_rgb(mine, f0["tunnel"]), interpolation="nearest"),
-        axes[1].imshow(belief_rgb(mine, f0["tunnel"], mean0, std0, prior_std), interpolation="nearest"),
-        axes[2].imshow(uncertainty_rgb(mine, f0["tunnel"], std0, prior_std), interpolation="nearest"),
+        axes[0].imshow(truth_rgb(mine, f0["tunnel"], f0["fill"]), interpolation="nearest"),
+        axes[1].imshow(belief_rgb(mine, f0["tunnel"], mean0, std0, prior_std, f0["fill"]), interpolation="nearest"),
+        axes[2].imshow(uncertainty_rgb(mine, f0["tunnel"], std0, prior_std, f0["fill"]), interpolation="nearest"),
     ]
+    links = LineCollection([], linewidths=1.0, zorder=3.6)
+    axes[1].add_collection(links)
     glow = axes[1].scatter(np.empty(0), np.empty(0), marker="o", linewidths=0, zorder=3)
     beac = axes[1].scatter([], [], s=9, marker="s", c=S.INK, linewidths=0, zorder=4)
-    scouts, foragers = [], []
+    role_names = ("scout", "digger", "hauler") if real else ("scout", "forager")
+    marks = {k: [] for k in role_names}
     for ax in axes[:2]:
-        foragers.append(ax.scatter([], [], s=34, marker="o", edgecolors=S.SURFACE, linewidths=1.2, zorder=5))
-        scouts.append(ax.scatter([], [], s=50, marker="^", edgecolors=S.SURFACE, linewidths=1.2, zorder=5))
+        for k in role_names:
+            m, size, _ = ROLE_MARKERS[k]
+            marks[k].append(ax.scatter([], [], s=size, marker=m, edgecolors=S.SURFACE, linewidths=1.2, zorder=5))
     for ax in axes:
         ax.scatter([mine.entrance[1]], [mine.entrance[0]], marker="s", s=60, facecolors="none",
                    edgecolors=S.INK_2, linewidths=1.0, zorder=2)
+    ore = mine.ore_mask() & ~mine.yard
 
-    kpi_text = strip.text(0.0, 0.62, "", fontsize=10, color=S.INK, va="center", transform=strip.transAxes)
+    kpi_text = strip.text(0.0, 0.62, "", fontsize=10 if not real else 9.5, color=S.INK, va="center",
+                          transform=strip.transAxes)
     # legend: colored marks beside ink text
     handles = [Line2D([], [], marker="o", ls="", color=S.STATE_COLORS[a], markersize=6, label=S.STATE_LABELS[a])
                for a in ("travel", "dig", "haul", "charging", "queue", "blocked")]
-    handles += [Line2D([], [], marker="^", ls="", color=S.MUTED, markersize=6, label="Scout (curious)"),
-                Line2D([], [], marker="o", ls="", color=S.MUTED, markersize=6, label="Forager (greedy)"),
-                Line2D([], [], marker="s", ls="", color=S.INK, markersize=4, label="Pheromone beacon")]
-    strip.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.0, -0.35), ncol=9, fontsize=7.5,
-                 handletextpad=0.3, columnspacing=1.2)
+    handles += [Line2D([], [], marker=ROLE_MARKERS[k][0], ls="", color=S.MUTED, markersize=6 if k != "digger" else 5,
+                       label=ROLE_MARKERS[k][2]) for k in role_names]
+    handles += [Line2D([], [], marker="s", ls="", color=S.INK, markersize=4, label="Pheromone beacon")]
+    if real:
+        handles += [Line2D([], [], color=S.RADIO, lw=1.2, label="Radio link"),
+                    Patch(color=S.FILL_WASTE, label="Waste fill"), Patch(color=S.FILL_PASTE, label="Paste fill")]
+    strip.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.0, -0.35), ncol=len(handles) if not real else 8,
+                 fontsize=7.5 if not real else 7, handletextpad=0.3, columnspacing=1.2 if not real else 0.9)
 
     def update(i):
         fr = frames[i]
         mean, std, _ = sim.belief_snaps[fr["snap"]]
-        tun = fr["tunnel"]
-        ims[0].set_data(truth_rgb(mine, tun))
-        ims[1].set_data(belief_rgb(mine, tun, mean, std, prior_std))
-        ims[2].set_data(uncertainty_rgb(mine, tun, std, prior_std))
+        tun, fill = fr["tunnel"], fr["fill"]
+        ims[0].set_data(truth_rgb(mine, tun, fill))
+        ims[1].set_data(belief_rgb(mine, tun, mean, std, prior_std, fill))
+        ims[2].set_data(uncertainty_rgb(mine, tun, std, prior_std, fill))
         bpos, bstr = fr["beacons"]
         if len(bpos):
             beac.set_offsets(bpos[:, ::-1])
@@ -120,20 +161,36 @@ def _build(sim, dpi):
             glow.set_offsets(bpos[:, ::-1])
             glow.set_sizes(30 + 420 * a)
             glow.set_facecolors(np.column_stack([np.tile(S.PHER_RGB, (len(a), 1)), np.where(a > 0.03, 0.25 + 0.5 * a, 0)]))
-        xy, cols, scout = _robot_arrays(fr["robots"])
-        for sc, fo in zip(scouts, foragers):
-            sc.set_offsets(xy[scout] if scout.any() else np.empty((0, 2)))
-            sc.set_facecolors([c for c, s in zip(cols, scout) if s])
-            fo.set_offsets(xy[~scout] if (~scout).any() else np.empty((0, 2)))
-            fo.set_facecolors([c for c, s in zip(cols, scout) if not s])
+        if "links" in fr and len(fr["links"]):
+            nodes = np.vstack([np.asarray(mine.entrance, dtype=float)[None, :], bpos])
+            ok = np.concatenate([[True], fr["route"]])
+            ij = fr["links"]
+            links.set_segments([[(nodes[i, 1], nodes[i, 0]), (nodes[j, 1], nodes[j, 0])] for i, j in ij])
+            links.set_colors([S.RADIO if ok[i] else S.RADIO_CUT for i, _ in ij])
+            links.set_alpha(0.7)
+        xy, cols, roles = _robot_arrays(fr["robots"])
+        for k, scs in marks.items():
+            sel = roles == k
+            for sc in scs:
+                sc.set_offsets(xy[sel] if sel.any() else np.empty((0, 2)))
+                sc.set_facecolors([c for c, s in zip(cols, sel) if s])
         row = sim.kpi.rows[fr["row"]]
         t = fr["tick"]
         rec = 100 * row["kg_treo"] / row["metal_fed_kg"] if row["metal_fed_kg"] else 0.0
-        kpi_text.set_text(
-            f"SHIFT {t // 60:02d}:{t % 60:02d}   TREO RECOVERED {row['kg_treo']:6.1f} kg   "
-            f"PLANT RECOVERY {rec:4.0f}%   MAP KNOWN {row['map_confident_pct']:4.0f}%   "
-            f"ORE FOUND {row['ore_found_pct']:4.0f}%   CHARGER QUEUE {row['queue_len']}   "
-            f"CELLS DUG {row['cells_dug']}")
+        if real:
+            opened = tun | (fill > 0) if fill is not None else tun
+            mined = 100.0 * (ore & opened).sum() / max(ore.sum(), 1)
+            kpi_text.set_text(
+                f"{_clock(t, cfg)}   OXIDE {row['kg_treo']:5.0f} kg   ORE MINED {mined:3.0f}%   "
+                f"PLANT RECOVERY {rec:3.0f}%   MAP KNOWN {row['map_confident_pct']:3.0f}%   "
+                f"IN RADIO CONTACT {fr.get('contact', cfg.n_robots)}/{cfg.n_robots}   "
+                f"BEACONS {len(bpos)}   CHARGER QUEUE {row['queue_len']}")
+        else:
+            kpi_text.set_text(
+                f"{_clock(t, cfg)}   TREO RECOVERED {row['kg_treo']:6.1f} kg   "
+                f"PLANT RECOVERY {rec:4.0f}%   MAP KNOWN {row['map_confident_pct']:4.0f}%   "
+                f"ORE FOUND {row['ore_found_pct']:4.0f}%   CHARGER QUEUE {row['queue_len']}   "
+                f"CELLS DUG {row['cells_dug']}")
         return []
 
     return fig, update, len(frames)
@@ -200,9 +257,12 @@ def render_kpis(sim, path, summary):
     fig, axs = plt.subplots(2, 3, figsize=(14, 7.6), dpi=110)
     fig.subplots_adjust(left=0.05, right=0.98, top=0.86, bottom=0.08, wspace=0.28, hspace=0.5)
     fig.text(0.05, 0.955, "OPERATIONS KPIs", fontsize=14, weight="bold")
-    fig.text(0.05, 0.92, f"seed {cfg.seed} · {cfg.n_robots} robots · {cfg.n_bays} charging bay"
-             f"{'s' if cfg.n_bays > 1 else ''} · first {cfg.ticks // 60} hours ({cfg.ticks // 720} × 12-h shifts) · "
-             f"illustrative parameters",
+    week = cfg.ticks > 2 * 1440           # realistic week-long runs: time axis in days
+    if week:
+        h = h / 24.0
+    xlab = "day" if week else "shift hour"
+    span = f"first {cfg.ticks // 1440} days" if week else f"first {cfg.ticks // 60} hours ({cfg.ticks // 720} × 12-h shifts)"
+    fig.text(0.05, 0.92, f"seed {cfg.seed} · {_fleet_text(sim)} · {span} · illustrative parameters",
              fontsize=9, color=S.MUTED)
 
     # 1. throughput
@@ -214,18 +274,19 @@ def render_kpis(sim, path, summary):
                 ha="right", va="center", fontsize=8.5, color=S.INK)
     ax.set_ylim(0, y[-1] * 1.12 + 1)
     ax.set_title("Rare-earth oxide recovered (kg, cumulative)")
-    ax.set_xlabel("shift hour")
+    ax.set_xlabel(xlab)
 
     # 2. fleet time split
     ax = axs[0, 1]
     acts = ["travel", "dig", "haul", "charging", "queue", "blocked", "idle"]
-    stack = np.array([_rolling(k.series(f"n_{a}").astype(float), 60) for a in acts]) / cfg.n_robots * 100
+    win = 360 if week else 60
+    stack = np.array([_rolling(k.series(f"n_{a}").astype(float), win) for a in acts]) / cfg.n_robots * 100
     ax.stackplot(h, stack, colors=[S.STATE_COLORS[a] for a in acts], labels=[S.STATE_LABELS[a] for a in acts],
                  edgecolor=S.SURFACE, linewidth=0.4)
     ax.set_ylim(0, 100)
     ax.set_xlim(h[0], h[-1])
-    ax.set_title("Fleet time split (% of robots, 1-h avg)")
-    ax.set_xlabel("shift hour")
+    ax.set_title(f"Fleet time split (% of robots, {win // 60}-h avg)")
+    ax.set_xlabel(xlab)
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=4, fontsize=7, handlelength=1)
 
     # 3. charger queue
@@ -236,7 +297,7 @@ def render_kpis(sim, path, summary):
     ax.set_title("Charger queue (robots waiting)")
     ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
     ax.set_ylim(0, max(q.max(), 1) + 1)
-    ax.set_xlabel("shift hour")
+    ax.set_xlabel(xlab)
     ax.text(0.98, 0.95, f"avg wait {summary['avg_queue_wait_min']:.0f} min\nqueue share "
             f"{summary['fleet_time_split_pct']['queue']:.0f}% of fleet time",
             transform=ax.transAxes, ha="right", va="top", fontsize=8, color=S.INK_2)
@@ -252,7 +313,7 @@ def render_kpis(sim, path, summary):
                     textcoords="offset points", ha="right", fontsize=8, color=S.INK)
     ax.set_ylim(0, 105)
     ax.set_title("The fog lifting: map confidence (%)")
-    ax.set_xlabel("shift hour")
+    ax.set_xlabel(xlab)
     ax.legend(loc="lower right", bbox_to_anchor=(1.0, 0.08), fontsize=7)
 
     # 5. grade selectivity
@@ -272,10 +333,15 @@ def render_kpis(sim, path, summary):
     ax = axs[1, 2]
     kg = max(summary["kg_treo_recovered"], 1e-9)
     e_vals = [summary["robot_kwh"] / kg, summary["heat_kwh"] / kg]
-    ax.barh([1, 0], e_vals, height=0.32, color=S.STATE_COLORS["charging"])
-    for yi, v in zip([1, 0], e_vals):
+    e_labels = ["Robots\n(drive + dig)", "Leach column\n(slurry heating)"]
+    if summary.get("tether_kwh"):        # realism step 3: tethered diggers cut on mains power
+        e_vals.insert(1, summary["tether_kwh"] / kg)
+        e_labels = ["Battery robots\n(drive, haul, probe)", "Tethered diggers\n(cutting rock)", e_labels[1]]
+    ey = np.arange(len(e_vals))[::-1]
+    ax.barh(ey, e_vals, height=0.32, color=S.STATE_COLORS["charging"])
+    for yi, v in zip(ey, e_vals):
         ax.text(v + max(e_vals) * 0.02, yi, f"{v:.1f}", va="center", fontsize=8.5, color=S.INK)
-    ax.set_yticks([1, 0], ["Robots\n(drive + dig)", "Leach column\n(slurry heating)"], fontsize=7.5)
+    ax.set_yticks(ey, e_labels, fontsize=7.5)
     ax.set_xlim(0, max(e_vals) * 1.25)
     ax.grid(axis="y", visible=False)
     ax.set_title(f"Energy (kWh per kg TREO) · total {summary['kwh_per_kg_treo']}")

@@ -20,6 +20,10 @@ AXIS = "#383835"
 ROCK = "#20201e"
 FOG = "#3a3a37"
 TUNNEL = "#9a9a94"
+FILL_WASTE = "#45443f"     # waste-rock backfill (grey rubble)
+FILL_PASTE = "#625f57"     # cemented paste fill (smooth, pale)
+RADIO = "#3987e5"          # beacon radio link with a route to the portal
+RADIO_CUT = "#d95926"      # link in an island cut off from the portal
 FONT = "DejaVu Sans Mono"
 
 STATE_COLORS = {

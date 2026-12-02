@@ -252,7 +252,8 @@ class SwarmManager:
             vm, dig_ticks = robot.view["value_maps"], robot.view["dig"]
             sim.stale_decisions += 1
         score = vm[key] - cfg.travel_weight * np.where(np.isfinite(travel), travel, 0)
-        score = score + cfg.pheromone_weight * sim.beacons.field(sim.tick)
+        smell = cfg.pheromone_weight * sim.beacons.field(sim.tick)
+        score = score + smell
         score = score - cfg.widen_penalty * sim.widen
         if cfg.rock_field:      # prefer rock the swarm believes is quicker to break (minus work already done)
             score = score - cfg.dig_time_weight * np.maximum(dig_ticks - mine.dig_work, 1.0)
@@ -266,6 +267,11 @@ class SwarmManager:
             # leave the nest only for faces worth it on grade (+ pheromone) alone;
             # the learned recovery map then decides WHICH of those faces to dig
             gate = score - vm["forager"] + vm["forager_grade"]
+            if not cfg.pheromone_opens_faces:
+                # step 7: a trail's smell spreads to every face along the haul drift, waste faces
+                # included. Ants follow a trail to the food; they don't harvest its edges. So smell
+                # can't open a face on its own: it only ranks faces the map already rates worth it
+                gate = gate - smell
             worth = cand & (gate >= cfg.forager_min_score)
             if worth.any():
                 cand = worth

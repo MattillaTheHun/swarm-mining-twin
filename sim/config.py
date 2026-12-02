@@ -77,6 +77,8 @@ class SimConfig:
     pheromone_weight: float = 0.80    # % TREO-equivalent per unit of pheromone (recruitment)
     widen_penalty: float = 0.15       # per extra neighbouring tunnel cell: keep drifts narrow in waste
     forager_min_score: float = 0.30   # foragers only leave the nest for faces scoring above this
+    pheromone_opens_faces: bool = True  # smell alone can lift a face over that bar (classic). False: it
+                                        # only ranks faces the map already rates worth digging (step 7)
 
     # --- beacons ("digital pheromones") ---------------------------------
     beacon_spacing: float = 6.0       # drop a beacon if none is this close
@@ -198,7 +200,8 @@ class SimConfig:
         Step 4: ground control (span limit + backfill: "none", "waste" or "cemented_waste").
         Step 5: realistic sensing and grade control (sensing="realistic"; "classic" for comparison).
         Step 6: radio that follows the tunnels (radio="tunnel"; "classic" for comparison).
-        Step 7: the map lives at the portal and reaches robots over the beacons (comms="portal"; "ideal").
+        Step 7: the map lives at the portal and reaches robots over the beacons (comms="portal"; "ideal"),
+        and trail smell only ranks faces the map already rates worth digging (pheromone_opens_faces=False).
         """
         cell_m = cls.cell_m
         speed_m_s = 0.75                  # loaded tramming speed; small loaders/robots 0.5-1.5 m/s (estimate)
@@ -231,6 +234,7 @@ class SimConfig:
             sensing="realistic",          # step 5: surface XRF, gamma, probes, bucket XRF, 36 h lab assays
             radio="tunnel",               # step 6: beacons link along drifts, not through rock
             comms="portal",               # step 7: the map lives at the portal; blackouts delay readings
+            pheromone_opens_faces=False,  # step 7: trail smell ranks faces but can't open a waste face alone
         )
         values.update(overrides)
         return cls(**values)
