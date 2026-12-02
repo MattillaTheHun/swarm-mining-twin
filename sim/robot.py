@@ -66,6 +66,9 @@ class Robot:
         self.fill_claim = None      # (void cell, tonnes) reserved there
         self.load_est = None        # measured grade of the load in the bucket (realistic sensing)
         self.probe = None           # scouts: the probe hole being drilled (cells along it)
+        self.in_contact = True      # comms="portal": can it reach the portal through the beacons?
+        self.outbox = []            # readings held while out of contact: (tick taken, function, args)
+        self.view = None            # the map it last received, used while out of contact
         self.probe_progress = 0
 
     @property
@@ -186,7 +189,7 @@ class Robot:
         self.probe_progress += 1
         if self.probe_progress % cfg.probe_ticks_per_cell == 0:
             i = self.probe_progress // cfg.probe_ticks_per_cell - 1
-            sim.sensing.probe_reading(self.probe, i)
+            sim.sensing.probe_reading(self.probe, i, self)
             if i + 1 >= len(self.probe):
                 self.probe, self.target_face, self.state = None, None, State.IDLE
         return False

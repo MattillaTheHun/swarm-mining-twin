@@ -211,4 +211,8 @@ def comms_summary(sim):
         "blackouts": len(m.blackouts) + int((m.run > 0).sum()),
         "longest_blackout_min": int(m.longest.max()) * every if len(m.longest) else 0,
         "most_islands": m.islands_max,
+        "comms": cfg.comms,
+        "readings_held_in_blackouts": sim.readings_held,
+        "longest_hold_min": int(max(sim.hold_ticks)) if sim.hold_ticks else 0,
+        "decisions_on_an_old_map": sim.stale_decisions,
     }

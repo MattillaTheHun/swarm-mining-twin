@@ -49,6 +49,11 @@ class Simulation:
                 r.tethered = r.role == "digger" and cfg.power_mode == "hybrid"
         self.sensing = Sensing(self) if cfg.sensing == "realistic" else None   # step 5
         self.mesh = MeshMonitor(len(self.robots)) if self.beacons.radio is not None else None   # step 6
+        # step 7: readings reach the portal's map over the beacons; out of contact, a robot holds them
+        self.portal_comms = cfg.comms == "portal" and self.beacons.radio is not None
+        self.readings_held = 0
+        self.hold_ticks = []        # how long each held reading waited before reaching the map
+        self.stale_decisions = 0    # faces and probe holes chosen from an old copy of the map
         self.swarm = SwarmManager(self)
         self.tick = 0
         self.cells_dug = 0
@@ -75,6 +80,31 @@ class Simulation:
         self._refit()
 
     # ------------------------------------------------------------- helpers
+    def report(self, robot, fn, *args):
+        """Deliver a reading to the shared map now, or hold it until `robot` is back in contact."""
+        if self.portal_comms and robot is not None and not robot.in_contact:
+            robot.outbox.append((self.tick, fn, args))
+            self.readings_held += 1
+        else:
+            fn(*args)
+
+    def _update_contact(self):
+        """Step 7: who can reach the portal this tick? On reconnecting, a robot uploads what it held
+        and gets the current map; on losing contact, it keeps working from its last copy."""
+        pts = self.beacons.routed_points()
+        for r in self.robots:
+            ok = self.mine.is_yard(r.pos) or self.beacons.radio.hears_any(r.pos, pts)
+            if ok and not r.in_contact:
+                for t, fn, args in r.outbox:
+                    fn(*args)
+                    self.hold_ticks.append(self.tick - t)
+                r.outbox, r.view = [], None
+            elif not ok and r.in_contact:
+                r.view = {"value_maps": dict(self.swarm.value_maps), "mean": self.belief.mean,
+                          "std": self.belief.std,
+                          "dig": self.expected_dig_ticks if self.cfg.rock_field else None}
+            r.in_contact = ok
+
     def _refresh_paths(self):
         self.dist_home, _ = bfs_distances(self.mine.tunnel, self.mine.entrance)
         self.dist_home_f = np.where(self.dist_home >= UNREACHABLE, np.inf, self.dist_home.astype(float))
@@ -132,8 +162,8 @@ class Simulation:
         robot.steps_since_face = 0
         if self.cfg.rock_field:     # measure-while-digging: how long the cut took tells us how hard it was
             need = self.mine.dig_need[face]
-            self.hardness.add(face[0], face[1], np.log(need) + self.rng.normal(0, self.cfg.hardness_noise),
-                              self.cfg.hardness_noise)
+            self.report(robot, self.hardness.add, face[0], face[1],
+                        np.log(need) + self.rng.normal(0, self.cfg.hardness_noise), self.cfg.hardness_noise)
             self.dig_kwh_total += self.mine.dig_kwh[face]
         self.cells_dug += 1
         self._dug_this_tick.append(face)
@@ -402,6 +432,8 @@ class Simulation:
         else:
             self.swarm.move_all()
 
+        if self.portal_comms:
+            self._update_contact()
         exposed = Sensing.exposed_rock(self.mine) if self.sensing else None
         for r in self.robots:                       # 3. energy, sensing, pheromones
             if r.state in (State.CHARGE, State.STRANDED):

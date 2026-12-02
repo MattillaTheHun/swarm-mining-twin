@@ -1,0 +1,34 @@
+#!/bin/bash
+# Step 7 overnight batch: every realistic experiment on 20 mines x 7 days (~600 runs, ~3-4 h on 10 cores).
+#
+#   scripts/overnight.sh            run it plugged in, lid open; it keeps the Mac awake while it runs
+#   tail -f runs/overnight.log      watch progress (optional)
+#
+# Safe to re-run: finished parts are skipped, and inside step7.py finished runs are skipped too.
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p runs/done
+LOG=runs/overnight.log
+caffeinate -is -w $$ &              # no sleep while this script runs
+SEEDS="42 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19"
+failed=""
+
+step() {
+    name=$1; shift
+    if [ -f "runs/done/$name" ]; then echo "skip $name (done)" | tee -a "$LOG"; return; fi
+    echo "=== $name  start $(date '+%H:%M')" | tee -a "$LOG"
+    if "$@" >> "$LOG" 2>&1; then
+        touch "runs/done/$name"; echo "=== $name  done  $(date '+%H:%M')" | tee -a "$LOG"
+    else
+        failed="$failed $name"; echo "=== $name  FAILED $(date '+%H:%M') (see $LOG)" | tee -a "$LOG"
+    fi
+}
+
+echo "##### step 7 overnight batch, started $(date)" | tee -a "$LOG"
+step step7          venv/bin/python scripts/step7.py
+step sensing        venv/bin/python scripts/sensing.py --seeds $SEEDS
+step ground_control venv/bin/python scripts/ground_control.py --seeds $SEEDS
+step radio          venv/bin/python scripts/radio.py
+if [ -n "$failed" ]; then
+    echo "##### finished $(date) with failures:$failed" | tee -a "$LOG"; exit 1
+fi
+echo "##### all done $(date)" | tee -a "$LOG"

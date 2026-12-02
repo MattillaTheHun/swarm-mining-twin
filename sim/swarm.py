@@ -247,11 +247,15 @@ class SwarmManager:
         if not cand.any():
             return None
         key = "scout" if robot.role == "scout" else "forager"     # diggers choose faces like foragers
-        score = self.value_maps[key] - cfg.travel_weight * np.where(np.isfinite(travel), travel, 0)
+        vm, dig_ticks = self.value_maps, getattr(sim, "expected_dig_ticks", None)
+        if robot.view is not None:      # step 7: out of contact, it decides from the map it last received
+            vm, dig_ticks = robot.view["value_maps"], robot.view["dig"]
+            sim.stale_decisions += 1
+        score = vm[key] - cfg.travel_weight * np.where(np.isfinite(travel), travel, 0)
         score = score + cfg.pheromone_weight * sim.beacons.field(sim.tick)
         score = score - cfg.widen_penalty * sim.widen
         if cfg.rock_field:      # prefer rock the swarm believes is quicker to break (minus work already done)
-            score = score - cfg.dig_time_weight * np.maximum(sim.expected_dig_ticks - mine.dig_work, 1.0)
+            score = score - cfg.dig_time_weight * np.maximum(dig_ticks - mine.dig_work, 1.0)
         if others:
             o = np.array(others, dtype=float)
             rr, cc = np.nonzero(cand)
@@ -261,14 +265,14 @@ class SwarmManager:
         if key == "forager":
             # leave the nest only for faces worth it on grade (+ pheromone) alone;
             # the learned recovery map then decides WHICH of those faces to dig
-            gate = score - self.value_maps["forager"] + self.value_maps["forager_grade"]
+            gate = score - vm["forager"] + vm["forager_grade"]
             worth = cand & (gate >= cfg.forager_min_score)
             if worth.any():
                 cand = worth
             elif robot.role == "digger" and not self._haulage_backlogged():
                 # development: a digger with no ore to mine doesn't wait to be recruited. It drives a
                 # drift toward the best prospect (the explorers' score), as a mine develops toward a target
-                score = score - self.value_maps["forager"] + self.value_maps["scout"]
+                score = score - vm["forager"] + vm["scout"]
             else:
                 return None      # nothing worth digging yet: wait in the nest to be recruited
         score = np.where(cand, score, -np.inf)
@@ -301,6 +305,9 @@ class SwarmManager:
         d = np.where(dist >= UNREACHABLE, np.inf, dist.astype(float))
         faces = mine.faces() & ~sim.sensing.probed
         mean, std = sim.belief.mean, sim.belief.std
+        if robot.view is not None:      # step 7: out of contact, it decides from the map it last received
+            mean, std = robot.view["mean"], robot.view["std"]
+            sim.stale_decisions += 1
         worth = np.where(mean + cfg.kappa_scout * std >= cfg.cutoff_grade, std, 0.0)
         worth[sim.sensing.probed] = 0.0
         drill_pct = cfg.probe_len_cells * cfg.probe_kwh_per_cell * 100.0 / cfg.battery_kwh

@@ -344,3 +344,33 @@ def test_beacon_chain_keeps_robots_in_contact_with_the_portal():
     assert c["robot_time_in_contact_pct"] >= 95 and c["beacons_with_route_pct"] >= 90
     sim.beacons.update_routes()
     assert sim.beacons.route.mean() >= 0.9
+
+
+# --- realism step 7: the map lives at the portal --------------------------------------------
+def test_out_of_contact_robots_hold_readings_and_use_their_last_map():
+    sim = Simulation(SimConfig.realistic(seed=42, ticks=1), record_frames=False)
+    assert sim.portal_comms
+    r = sim.robots[0]
+    got = []
+    r.in_contact = False
+    sim.report(r, got.append, "reading")                   # out of contact: held, not delivered
+    assert got == [] and len(r.outbox) == 1 and sim.readings_held == 1
+    r.pos = sim.mine.entrance                               # back at the portal: uploaded
+    sim._update_contact()
+    assert got == ["reading"] and r.outbox == [] and r.in_contact and r.view is None
+    m = sim.mine                                            # a pocket no radio can reach
+    m.tunnel[5, 50] = True
+    r.pos = (5, 50)
+    sim._update_contact()
+    assert not r.in_contact and r.view is not None
+    old = r.view["mean"]
+    sim._refit()                                            # the portal's map moves on ...
+    assert r.view["mean"] is old                            # ... the robot keeps its copy
+
+
+def test_ideal_comms_is_the_same_swarm_as_portal_comms_in_full_contact():
+    a = Simulation(SimConfig.realistic(seed=1, ticks=300, comms="ideal"), record_frames=False).run()
+    b = Simulation(SimConfig.realistic(seed=1, ticks=300), record_frames=False).run()
+    if b["comms"]["readings_held_in_blackouts"] == 0 and b["comms"]["decisions_on_an_old_map"] == 0:
+        a.pop("comms"); b.pop("comms")
+        assert a == b

@@ -79,7 +79,17 @@ class Sensing:
         self.loads_misrouted = 0
 
     # ------------------------------------------------------------------ recording
-    def _record(self, r, c, raw, kind, who, rel):
+    def _record(self, r, c, raw, kind, who, rel, src=None, pair=False):
+        """A reading taken by robot `src` reaches the map only when that robot is in contact with the
+        portal (step 7, comms="portal"); until then the robot holds it."""
+        if src is not None:
+            self.sim.report(src, self._store, r, c, raw, kind, who, rel, pair)
+        else:
+            self._store(r, c, raw, kind, who, rel, pair)
+
+    def _store(self, r, c, raw, kind, who, rel, pair=False):
+        if pair:                                          # an XRF reading a lab result can calibrate later
+            self.xrf_at.setdefault((int(r), int(c)), []).append((who, raw))
         self.rows.append(int(r))
         self.cols.append(int(c))
         self.raw.append(float(raw))
@@ -103,10 +113,9 @@ class Sensing:
                     self.read_by.add((robot.id, n))
                     raw, ok = self._xrf_value(mine.grade[n], robot.id, cfg.xrf_logsd)
                     if ok:
-                        self._record(n[0], n[1], raw, XRF, robot.id, cfg.xrf_logsd)
-                        self.xrf_at.setdefault(n, []).append((robot.id, raw))
+                        self._record(n[0], n[1], raw, XRF, robot.id, cfg.xrf_logsd, src=robot, pair=True)
                     else:
-                        self._record(n[0], n[1], cfg.xrf_lod / 2, XRF, -1, 1.0)
+                        self._record(n[0], n[1], cfg.xrf_lod / 2, XRF, -1, 1.0, src=robot)
         if robot.role == "scout":
             self._gamma(robot, exposed)
 
@@ -129,11 +138,11 @@ class Sensing:
         reading = max(reading - cfg.gamma_background, cfg.xrf_lod / 2)      # background subtracted
         rel = np.hypot(cfg.gamma_ratio_logsd, cfg.gamma_spread_rel)
         for r, c in zip(rr[new], cc[new]):
-            self._record(r, c, reading, GAMMA, -1, rel)
+            self._record(r, c, reading, GAMMA, -1, rel, src=robot)
         self.gamma_done[r1:r2, c1:c2] |= new
 
     # ------------------------------------------------------------------ probe holes (scouts)
-    def probe_reading(self, cells, i):
+    def probe_reading(self, cells, i, robot=None):
         """Cuttings from interval i of a probe hole: smeared with the intervals either side."""
         cfg, mine = self.cfg, self.sim.mine
         w = np.array(cfg.probe_smear)
@@ -141,13 +150,13 @@ class Sensing:
         g = sum(wj * mine.grade[cells[j]] for wj, j in zip(w, idx))
         r, c = cells[i]
         raw = g * np.exp(self.rng.normal(0, cfg.probe_logsd))
-        self._record(r, c, max(raw, cfg.xrf_lod / 2), PROBE, -1, cfg.probe_rel_sd)
+        self._record(r, c, max(raw, cfg.xrf_lod / 2), PROBE, -1, cfg.probe_rel_sd, src=robot)
         self.probed[r, c] = True
         self.probe_cells += 1
         if cfg.rock_field:      # drilling rate is also a measure of rock strength (measure-while-drilling)
             need = min(mine.dig_need[r, c], cfg.uncuttable_ticks_cap)
-            self.sim.hardness.add(r, c, np.log(need) + self.rng.normal(0, cfg.probe_hardness_noise),
-                                  cfg.probe_hardness_noise)
+            self.sim.report(robot, self.sim.hardness.add, r, c,
+                            np.log(need) + self.rng.normal(0, cfg.probe_hardness_noise), cfg.probe_hardness_noise)
 
     # ------------------------------------------------------------------ lab assays
     def send_to_lab(self, cell, grade, tick):
@@ -202,7 +211,7 @@ class Sensing:
                 parts[c[0]] = parts.get(c[0], 0.0) + c[3]
             if len(parts) == 1:                      # a single-cell load also tells the map about that cell
                 (cell, _), = parts.items()
-                self._record(cell[0], cell[1], raw, BUCKET, robot.id, cfg.bucket_xrf_logsd)
+                self._record(cell[0], cell[1], raw, BUCKET, robot.id, cfg.bucket_xrf_logsd, src=robot)
             self.bucket_pending.append((robot.id, raw, list(parts.items())))
         else:
             est = min(prior_m, cfg.xrf_lod)

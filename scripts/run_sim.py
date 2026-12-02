@@ -1,6 +1,7 @@
-"""Run one seeded shift and export the GIF, KPI dashboard, summary and replay log.
+"""Run one seeded mine and export the GIF, KPI dashboard, summary and replay log.
 
-    venv/bin/python scripts/run_sim.py --seed 42
+    venv/bin/python scripts/run_sim.py --seed 42             # realistic preset (the default since step 7)
+    venv/bin/python scripts/run_sim.py --seed 42 --classic   # the original model, as first published
 """
 import argparse
 import json
@@ -21,15 +22,16 @@ def main():
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--robots", type=int, default=SimConfig.n_robots)
     p.add_argument("--bays", type=int, default=SimConfig.n_bays)
-    p.add_argument("--ticks", type=int, default=SimConfig.ticks)
+    p.add_argument("--ticks", type=int, default=None, help="minutes to simulate (default: 7 days realistic, 48 h classic)")
     p.add_argument("--no-feedback", action="store_true", help="turn off the leach-column feedback loop")
     p.add_argument("--no-gif", action="store_true", help="skip the (slower) GIF render")
-    p.add_argument("--realistic", action="store_true", help="use the realism-pass preset (work in progress)")
+    p.add_argument("--classic", action="store_true", help="the original illustrative model (reproduces v1 results)")
     p.add_argument("--out", default=str(ROOT / "media"))
     a = p.parse_args()
 
-    make = SimConfig.realistic if a.realistic else SimConfig
-    cfg = make(seed=a.seed, n_robots=a.robots, n_bays=a.bays, ticks=a.ticks, feedback=not a.no_feedback)
+    make = SimConfig if a.classic else SimConfig.realistic
+    ticks = a.ticks or (SimConfig.ticks if a.classic else 7 * 1440)
+    cfg = make(seed=a.seed, n_robots=a.robots, n_bays=a.bays, ticks=ticks, feedback=not a.no_feedback)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     runs = ROOT / "runs"

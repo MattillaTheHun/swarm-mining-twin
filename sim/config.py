@@ -180,6 +180,10 @@ class SimConfig:
     radio_tunnel_db_m: float = 1.5    # loss per metre along a 0.5 x 0.7 m drift (2.4 GHz, rough walls)
     radio_rock_db_m: float = 30.0     # loss per metre of damp hard rock on the straight line
     radio_mesh_every: int = 30        # ticks between checks of who can reach the portal through the beacons
+    # who knows what, and when (step 7)
+    comms: str = "ideal"              # "ideal": every reading reaches the shared map at once |
+                                      # "portal": readings travel over the beacon mesh to the portal's map;
+                                      # a robot out of contact holds its readings and decides on its last copy
 
     def to_dict(self):
         return asdict(self)
@@ -194,6 +198,7 @@ class SimConfig:
         Step 4: ground control (span limit + backfill: "none", "waste" or "cemented_waste").
         Step 5: realistic sensing and grade control (sensing="realistic"; "classic" for comparison).
         Step 6: radio that follows the tunnels (radio="tunnel"; "classic" for comparison).
+        Step 7: the map lives at the portal and reaches robots over the beacons (comms="portal"; "ideal").
         """
         cell_m = cls.cell_m
         speed_m_s = 0.75                  # loaded tramming speed; small loaders/robots 0.5-1.5 m/s (estimate)
@@ -225,6 +230,7 @@ class SimConfig:
             resolve_cycles=True,          # traffic: break circular waits in the two-lane access drift
             sensing="realistic",          # step 5: surface XRF, gamma, probes, bucket XRF, 36 h lab assays
             radio="tunnel",               # step 6: beacons link along drifts, not through rock
+            comms="portal",               # step 7: the map lives at the portal; blackouts delay readings
         )
         values.update(overrides)
         return cls(**values)

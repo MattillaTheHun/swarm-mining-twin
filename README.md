@@ -160,7 +160,7 @@ The code is plain Python classes (`MineMap`, `Robot`, `SwarmManager`, `GPBelief`
 ```bash
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
-venv/bin/python scripts/run_sim.py --seed 42     # GIF + charts into media/ (~30 s)
+venv/bin/python scripts/run_sim.py --seed 42 --classic   # the published GIF + charts into media/ (~30 s)
 venv/bin/python scripts/what_if.py               # fleet x charger sweep (~3 min, parallel)
 venv/bin/python scripts/ablation.py              # rule ablation (~2 min, parallel)
 venv/bin/python -m pytest tests/                 # invariants
