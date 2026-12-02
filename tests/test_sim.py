@@ -400,3 +400,47 @@ def test_ideal_comms_is_the_same_swarm_as_portal_comms_in_full_contact():
     if b["comms"]["readings_held_in_blackouts"] == 0 and b["comms"]["decisions_on_an_old_map"] == 0:
         a.pop("comms"); b.pop("comms")
         assert a == b
+
+
+# --- realism step 8: honest exploration --------------------------------------------------------
+from sim.sensing import PROBE  # noqa: E402
+
+
+def test_rough_geology_is_seeded_and_leaves_smooth_mines_alone():
+    smooth = Simulation(SimConfig.realistic(seed=42, ticks=1), record_frames=False).mine
+    rough = [Simulation(SimConfig.realistic(seed=42, ticks=1, geology="rough", vein_near_portal=False),
+                        record_frames=False).mine for _ in range(2)]
+    assert np.array_equal(rough[0].grade, rough[1].grade)            # same seed, same rough mine
+    assert len(rough[0].faults) == SimConfig.realistic().n_faults
+    assert not np.array_equal(smooth.grade, rough[0].grade)
+    assert rough[0].ore_mask().sum() < smooth.ore_mask().sum()        # barren gaps and pinches cost ore
+    assert all("mapped" in v for v in rough[0].veins)                  # the pre-fault trace a geologist would draw
+
+
+def test_lab_probes_reach_the_map_only_after_the_lab_delay():
+    sim = Simulation(SimConfig.realistic(seed=42, ticks=900, probe_assay="lab", lab_delay_ticks=300),
+                     record_frames=False)
+    s = sim.sensing
+    while sim.tick < 300:
+        sim.step()
+    assert s.probe_cells > 0 and (np.array(s.kind) == PROBE).sum() == 0    # holes drilled, nothing back yet
+    while sim.tick < 900:
+        sim.step()
+    assert (np.array(s.kind) == PROBE).sum() > 0
+
+
+def test_pxrf_scouts_each_read_off_by_their_own_factor():
+    sim = Simulation(SimConfig.realistic(seed=42, ticks=600, probe_assay="pxrf"), record_frames=False)
+    sim.run()
+    offs = np.array(list(sim.sensing.chip_offset.values()))
+    assert len(set(np.round(offs, 6))) == len(offs) and np.abs(offs).max() > 0
+    assert (np.array(sim.sensing.kind) == PROBE).sum() > 0
+
+
+def test_surface_holes_are_in_the_map_from_day_one():
+    cfg = SimConfig.realistic(seed=42, ticks=1, geology="rough", vein_near_portal=False, surface_hole_spacing_m=15.0)
+    a, b = (Simulation(cfg, record_frames=False) for _ in range(2))
+    assert a.surface_holes and a.surface_holes == b.surface_holes
+    s = a.sensing
+    labs = {(r, c) for r, c, k in zip(s.rows, s.cols, s.kind) if k == LAB}
+    assert set(a.surface_holes) <= labs and a.tick == 0

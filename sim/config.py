@@ -80,6 +80,23 @@ class SimConfig:
     pheromone_opens_faces: bool = True  # smell alone can lift a face over that bar (classic). False: it
                                         # only ranks faces the map already rates worth digging (step 7)
 
+    # --- step 8: honest exploration (defaults reproduce step 7) -------------
+    geology: str = "smooth"           # "rough": fault offsets, barren gaps, pinch-and-swell, nugget scatter
+    vein_near_portal: bool = True     # vein 0 is placed near the access drift (a step 1-7 convenience)
+    n_faults: int = 2                 # straight faults crossing the slice; each shifts the veins beyond it
+    fault_offset_cells: tuple = (2.0, 6.0)   # 1-3 m of offset per fault
+    barren_share: float = 0.25        # share of each vein's strike that is barren (below cut-off)
+    pinch_swell_logsd: float = 0.35   # vein width varies along strike
+    nugget_logsd: float = 0.35        # cell-to-cell grade scatter inside a vein (short-range "nugget")
+    probe_assay: str = "instant"      # "pxrf": noisy chips read on the spot with an uncalibrated offset;
+                                      # "lab": cuttings bagged and assayed, back after lab_delay_ticks
+    probe_pxrf_logsd: float = 0.25    # unprepared chips (vs 0.10 for "instant")
+    probe_pxrf_bias_sd: float = 0.15  # each scout's chip reading is off by its own factor (log sd)
+    surface_hole_spacing_m: float = 0.0   # > 0: surface drill holes, aimed at the veins, pierce the slice
+    surface_hole_aim_sd_cells: float = 2.0  # how far a hole lands from the vein it was aimed at
+    noise_floor_grade: float = 0.0    # a reading's error is rel x max(reading, this). 0 (old): a low reading
+                                      # looks precise and outvotes a high one, biasing the map low
+
     # --- beacons ("digital pheromones") ---------------------------------
     beacon_spacing: float = 6.0       # drop a beacon if none is this close
     beacon_range: float = 3.0         # BLE/UWB read/write range (cells)

@@ -77,7 +77,7 @@ class MineMap:
         cfg = self.cfg
         veins = []
         for i in range(cfg.n_veins):
-            if i == 0:   # make sure one vein passes reasonably near the access drift
+            if i == 0 and cfg.vein_near_portal:   # make sure one vein passes reasonably near the access drift
                 r = self.mid + rng.uniform(-6, 6)
                 c = cfg.start_drift_len + 3 + rng.uniform(4, 9)
             else:
@@ -100,8 +100,37 @@ class MineMap:
             pods = gaussian_filter(rng.normal(0, 1, n), sigma=6, mode="nearest")
             pods = pods / (np.abs(pods).max() + 1e-9)
             along = peak * np.clip(0.65 + 0.35 * pods, 0.3, 1.0)
-            veins.append({"points": pts, "grade_along": along, "peak": peak})
+            veins.append({"points": pts, "grade_along": along, "peak": peak,
+                          "sigma_along": np.full(n, cfg.vein_sigma)})
+        if cfg.geology == "rough":
+            self._roughen(veins)
         return veins
+
+    def _roughen(self, veins):
+        """Step 8: real narrow veins are erratic. Barren stretches along strike, width that pinches and
+        swells, and faults that shift every vein beyond them. Own random stream: the smooth geology for
+        the same seed is untouched."""
+        cfg = self.cfg
+        rng = np.random.default_rng([cfg.seed, 8])
+        for v in veins:
+            v["mapped"] = v["points"].copy()      # where a geologist would project it, unaware of the faults
+            n = len(v["points"])
+            s = gaussian_filter(rng.normal(0, 1, n), sigma=8, mode="nearest")      # ~4 m correlation
+            barren = s < np.quantile(s, cfg.barren_share)
+            v["grade_along"] = np.where(barren, cfg.background_grade * 2.0, v["grade_along"])
+            w = gaussian_filter(rng.normal(0, 1, n), sigma=6, mode="nearest")
+            w = w / (w.std() + 1e-9)
+            v["sigma_along"] = cfg.vein_sigma * np.clip(np.exp(cfg.pinch_swell_logsd * w), 0.4, 1.6)
+        for _ in range(cfg.n_faults):
+            p0 = np.array([rng.uniform(4, self.h - 5), rng.uniform(12, self.w - 6)])
+            ang = rng.uniform(0, np.pi)
+            along = np.array([np.sin(ang), np.cos(ang)])
+            normal = np.array([-along[1], along[0]])
+            shift = rng.uniform(*cfg.fault_offset_cells) * rng.choice([-1.0, 1.0])
+            for v in veins:
+                side = (v["points"] - p0) @ normal > 0
+                v["points"] = np.where(side[:, None], v["points"] + shift * along, v["points"])
+            self.faults = getattr(self, "faults", []) + [(p0, along)]
 
     def _make_grade(self, rng):
         cfg = self.cfg
@@ -114,8 +143,13 @@ class MineMap:
             d2 = ((cells[:, None, :] - v["points"][None, :, :]) ** 2).sum(-1)
             nearest = d2.argmin(axis=1)
             dmin2 = d2[np.arange(len(cells)), nearest]
-            contrib = v["grade_along"][nearest] * np.exp(-dmin2 / (2 * cfg.vein_sigma ** 2))
+            sig = v["sigma_along"][nearest]
+            contrib = v["grade_along"][nearest] * np.exp(-dmin2 / (2 * sig ** 2))
             grade = np.maximum(grade, contrib.reshape(self.h, self.w))
+        if cfg.geology == "rough" and cfg.nugget_logsd > 0:   # cell-scale scatter inside the veins
+            nug = np.random.default_rng([cfg.seed, 9]).normal(0, cfg.nugget_logsd, grade.shape)
+            vein = grade > 2 * cfg.background_grade
+            grade = np.where(vein, grade * np.exp(nug - cfg.nugget_logsd ** 2 / 2), grade)
         grade[self.yard] = 0.0
         return grade
 

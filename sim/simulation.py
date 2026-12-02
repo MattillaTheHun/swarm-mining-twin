@@ -48,6 +48,9 @@ class Simulation:
                 r.role = "digger" if k < cfg.n_diggers else "hauler"
                 r.tethered = r.role == "digger" and cfg.power_mode == "hybrid"
         self.sensing = Sensing(self) if cfg.sensing == "realistic" else None   # step 5
+        self.surface_holes = []     # step 8: core holes drilled from surface before any robot goes in
+        if self.sensing is not None and cfg.surface_hole_spacing_m > 0:
+            self.surface_holes = self.sensing.surface_holes()
         self.mesh = MeshMonitor(len(self.robots)) if self.beacons.radio is not None else None   # step 6
         # step 7: readings reach the portal's map over the beacons; out of contact, a robot holds them
         self.portal_comms = cfg.comms == "portal" and self.beacons.radio is not None
@@ -527,6 +530,8 @@ class Simulation:
                 "beacons": (self.beacons.pos.copy(), self.beacons.current(self.tick)),
                 "row": len(self.kpi.rows) - 1,
             })
+            if self.sensing is not None:    # step 5 probe holes: rock cells sampled by a scout's drill
+                self.frames[-1]["probed"] = self.sensing.probed.copy()
             if self.mesh is not None:   # step 6 radio: which beacons reach the portal, and the working links
                 self.frames[-1].update(route=self.beacons.route.copy(), links=self.beacons.links.copy(),
                                        contact=sum(bool(r.in_contact) for r in self.robots))

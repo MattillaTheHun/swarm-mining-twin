@@ -73,8 +73,10 @@ ROLE_MARKERS = {"scout": ("^", 50, "Scout (probes, curious)"), "forager": ("o", 
 
 
 def _clock(t, cfg):
-    if cfg.ticks > 2 * 1440:      # week-long realistic runs: day + time of day
-        return f"DAY {t // 1440 + 1} {t % 1440 // 60:02d}:{t % 60:02d}"
+    if cfg.ticks > 2 * 1440:      # week-long realistic runs: day + time of day (the last frame is "day 7 24:00")
+        day = t // 1440 if t == cfg.ticks and t % 1440 == 0 else t // 1440 + 1
+        m = t - (day - 1) * 1440
+        return f"DAY {day} {m // 60:02d}:{m % 60:02d}"
     return f"SHIFT {t // 60:02d}:{t % 60:02d}"
 
 
@@ -132,6 +134,14 @@ def _build(sim, dpi):
         ax.scatter([mine.entrance[1]], [mine.entrance[0]], marker="s", s=60, facecolors="none",
                    edgecolors=S.INK_2, linewidths=1.0, zorder=2)
     ore = mine.ore_mask() & ~mine.yard
+    # step 5 probe holes (cells sampled by a scout's drill) and step 8 surface drill holes
+    probes = [ax.scatter([], [], s=4, marker="s", color=S.PROBE, linewidths=0, alpha=0.85, zorder=2.5)
+              for ax in axes[:2]]
+    holes = getattr(sim, "surface_holes", [])
+    if holes:
+        hh = np.array(holes, dtype=float)
+        for ax in axes[:2]:
+            ax.scatter(hh[:, 1], hh[:, 0], s=26, marker="+", color=S.INK, linewidths=1.2, zorder=4.5)
 
     kpi_text = strip.text(0.0, 0.62, "", fontsize=10 if not real else 9.5, color=S.INK, va="center",
                           transform=strip.transAxes)
@@ -143,7 +153,10 @@ def _build(sim, dpi):
     handles += [Line2D([], [], marker="s", ls="", color=S.INK, markersize=4, label="Pheromone beacon")]
     if real:
         handles += [Line2D([], [], color=S.RADIO, lw=1.2, label="Radio link"),
-                    Patch(color=S.FILL_WASTE, label="Waste fill"), Patch(color=S.FILL_PASTE, label="Paste fill")]
+                    Patch(color=S.FILL_WASTE, label="Waste fill"), Patch(color=S.FILL_PASTE, label="Paste fill"),
+                    Line2D([], [], marker="s", ls="", color=S.PROBE, markersize=3, label="Probe-hole sample")]
+        if holes:
+            handles += [Line2D([], [], marker="+", ls="", color=S.INK, markersize=6, label="Surface drill hole")]
     strip.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.0, -0.35), ncol=len(handles) if not real else 8,
                  fontsize=7.5 if not real else 7, handletextpad=0.3, columnspacing=1.2 if not real else 0.9)
 
@@ -151,6 +164,10 @@ def _build(sim, dpi):
         fr = frames[i]
         mean, std, _ = sim.belief_snaps[fr["snap"]]
         tun, fill = fr["tunnel"], fr["fill"]
+        if "probed" in fr:
+            pr = np.argwhere(fr["probed"] & ~tun)
+            for sc in probes:
+                sc.set_offsets(pr[:, ::-1] if len(pr) else np.empty((0, 2)))
         ims[0].set_data(truth_rgb(mine, tun, fill))
         ims[1].set_data(belief_rgb(mine, tun, mean, std, prior_std, fill))
         ims[2].set_data(uncertainty_rgb(mine, tun, std, prior_std, fill))

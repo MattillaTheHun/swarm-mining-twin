@@ -77,6 +77,11 @@ class Sensing:
                             for r in sim.robots}
         self.loads_classified = 0
         self.loads_misrouted = 0
+        # step 8, probe_assay="pxrf": each scout's chip reading is off by its own factor. Chips are never
+        # lab-assayed, so nothing calibrates it. Own random stream: other modes draw nothing extra.
+        if cfg.probe_assay == "pxrf":
+            g = np.random.default_rng([cfg.seed, 11])
+            self.chip_offset = {r.id: g.normal(0, cfg.probe_pxrf_bias_sd) for r in sim.robots}
 
     # ------------------------------------------------------------------ recording
     def _record(self, r, c, raw, kind, who, rel, src=None, pair=False):
@@ -149,14 +154,45 @@ class Sensing:
         idx = [max(i - 1, 0), i, min(i + 1, len(cells) - 1)]
         g = sum(wj * mine.grade[cells[j]] for wj, j in zip(w, idx))
         r, c = cells[i]
-        raw = g * np.exp(self.rng.normal(0, cfg.probe_logsd))
-        self._record(r, c, max(raw, cfg.xrf_lod / 2), PROBE, -1, cfg.probe_rel_sd, src=robot)
+        if cfg.probe_assay == "lab":        # step 8: bagged and sent up; the result reaches the map later
+            raw = g * np.exp(self.rng.normal(0, cfg.lab_rel_sd))
+            self.lab_queue.append((self.sim.tick + cfg.lab_delay_ticks, (r, c), max(raw, cfg.xrf_lod / 2),
+                                   cfg.probe_rel_sd, PROBE))
+        elif cfg.probe_assay == "pxrf":     # step 8: unprepared chips read on the spot
+            off = self.chip_offset[robot.id] if robot is not None else 0.0
+            raw = g * np.exp(off + self.rng.normal(0, cfg.probe_pxrf_logsd))
+            rel = float(np.hypot(cfg.probe_pxrf_logsd, cfg.probe_rel_sd))     # the map knows it's noisier
+            self._record(r, c, max(raw, cfg.xrf_lod / 2), PROBE, -1, rel, src=robot)
+        else:
+            raw = g * np.exp(self.rng.normal(0, cfg.probe_logsd))
+            self._record(r, c, max(raw, cfg.xrf_lod / 2), PROBE, -1, cfg.probe_rel_sd, src=robot)
         self.probed[r, c] = True
         self.probe_cells += 1
         if cfg.rock_field:      # drilling rate is also a measure of rock strength (measure-while-drilling)
             need = min(mine.dig_need[r, c], cfg.uncuttable_ticks_cap)
             self.sim.report(robot, self.sim.hardness.add, r, c,
                             np.log(need) + self.rng.normal(0, cfg.probe_hardness_noise), cfg.probe_hardness_noise)
+
+    # ------------------------------------------------------------------ step 8: surface drilling
+    def surface_holes(self):
+        """Before any robot goes underground, holes drilled from surface pierce the slice every
+        `surface_hole_spacing_m` along each vein's mapped trace. They are aimed at where the geologist
+        expects the vein (its trace before any fault offsets), so they land off-target by the aiming error,
+        and past a fault they can miss it entirely. Each gives a core assay of the cell it crosses, in the
+        map from day 1. Own random stream."""
+        cfg, mine = self.cfg, self.sim.mine
+        g = np.random.default_rng([cfg.seed, 12])
+        step = max(1, int(round(cfg.surface_hole_spacing_m / cfg.cell_m)))
+        holes = []
+        for v in mine.veins:
+            pts = v.get("mapped", v["points"])
+            for k in range(int(g.integers(0, step)), len(pts), step):
+                r, c = np.round(pts[k] + g.normal(0, cfg.surface_hole_aim_sd_cells, 2)).astype(int)
+                if 0 <= r < mine.h and 0 <= c < mine.w and not mine.yard[r, c]:
+                    value = mine.grade[r, c] * np.exp(g.normal(0, cfg.lab_rel_sd))
+                    self._store(r, c, max(value, cfg.xrf_lod / 2), LAB, -1, cfg.lab_rel_sd)
+                    holes.append((int(r), int(c)))
+        return holes
 
     # ------------------------------------------------------------------ lab assays
     def send_to_lab(self, cell, grade, tick):
@@ -168,7 +204,12 @@ class Sensing:
         cfg = self.cfg
         n = 0
         while self.lab_queue and self.lab_queue[0][0] <= tick:
-            _, cell, value = self.lab_queue.pop(0)
+            entry = self.lab_queue.pop(0)
+            if len(entry) == 5:     # step 8: probe-hole cuttings assayed in the lab (not a dug cell)
+                _, (r, c), value, rel, kind = entry
+                self._record(r, c, value, kind, -1, rel)
+                continue
+            _, cell, value = entry
             self.lab_value[cell] = value
             n += 1
             if cfg.lab_fusion == "off":
@@ -236,7 +277,7 @@ class Sensing:
                 m = (kind == k) & (who == rid)
                 value[m] = raw[m] * np.exp(-cal.offset(int(rid)))
                 rel[m] = np.hypot(rel[m], cal.sd(int(rid)))
-        noise = rel * np.maximum(value, cfg.xrf_lod)
+        noise = rel * np.maximum(value, max(cfg.xrf_lod, cfg.noise_floor_grade))
         belief.reset()
         belief.add(np.array(self.rows), np.array(self.cols), value, noise)
 
