@@ -1,5 +1,6 @@
 #!/bin/bash
-# Step 7 overnight batch: every realistic experiment on 20 mines x 7 days (~600 runs, ~3-4 h on 10 cores).
+# Overnight batch: every realistic experiment on 20 mines (step 7: 7 days, ~600 runs, ~3-4 h on 10 cores;
+# step 8: 14 days, 200 runs, ~3 h).
 #
 #   scripts/overnight.sh            run it plugged in, lid open; it keeps the Mac awake while it runs
 #   tail -f runs/overnight.log      watch progress (optional)
@@ -23,11 +24,12 @@ step() {
     fi
 }
 
-echo "##### step 7 overnight batch, started $(date)" | tee -a "$LOG"
+echo "##### overnight batch, started $(date)" | tee -a "$LOG"
 step step7          venv/bin/python scripts/step7.py
 step sensing        venv/bin/python scripts/sensing.py --seeds $SEEDS
 step ground_control venv/bin/python scripts/ground_control.py --seeds $SEEDS
 step radio          venv/bin/python scripts/radio.py
+step step8          venv/bin/python scripts/step8.py
 if [ -n "$failed" ]; then
     echo "##### finished $(date) with failures:$failed" | tee -a "$LOG"; exit 1
 fi
