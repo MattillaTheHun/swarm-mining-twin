@@ -24,3 +24,6 @@ runs/
 # Game demo: local high scores
 game/highscores.json
 game/highscores.json.tmp
+
+# Library PDFs and download list (licensed; never commit)
+docs/refs/
