@@ -29,6 +29,8 @@ step step7          venv/bin/python scripts/step7.py
 step sensing        venv/bin/python scripts/sensing.py --seeds $SEEDS
 step ground_control venv/bin/python scripts/ground_control.py --seeds $SEEDS
 step radio          venv/bin/python scripts/radio.py
+step step7_fleet    venv/bin/python scripts/step7.py --setups haulers_2 haulers_3 haulers_5 haulers_6 haulers_8 \
+                        diggers_1 diggers_3 scouts_1 scouts_3 bays_2 haulers_6_bays_2 no_feedback battery battery_2030 ideal_comms
 step step8          venv/bin/python scripts/step8.py
 if [ -n "$failed" ]; then
     echo "##### finished $(date) with failures:$failed" | tee -a "$LOG"; exit 1
