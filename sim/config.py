@@ -173,6 +173,13 @@ class SimConfig:
     lab_delay_ticks: int = 2160       # results come back 36 h after the cell is dug
     lab_fusion: str = "full"          # "full": labs feed the map and calibrate the XRF | "map" | "off"
     scout_probes: bool = True         # scouts drill probe holes (False: they break rock as light diggers)
+    # radio along the tunnels (step 6): a small decibel link budget instead of straight-line ranges
+    radio: str = "classic"            # "classic" (ranges through rock) | "tunnel" (link budget along drifts)
+    radio_budget_db: float = 75.0     # usable BLE path loss: 0 dBm out, -95 dBm sensitivity, antennas, fade margin
+    radio_l0_db: float = 50.0         # loss over the first metre (free space plus near-zone and floor effects)
+    radio_tunnel_db_m: float = 1.5    # loss per metre along a 0.5 x 0.7 m drift (2.4 GHz, rough walls)
+    radio_rock_db_m: float = 30.0     # loss per metre of damp hard rock on the straight line
+    radio_mesh_every: int = 30        # ticks between checks of who can reach the portal through the beacons
 
     def to_dict(self):
         return asdict(self)
@@ -186,7 +193,7 @@ class SimConfig:
         Step 3: roles (diggers, haulers, scouts) and power modes (hybrid, battery, battery_2030).
         Step 4: ground control (span limit + backfill: "none", "waste" or "cemented_waste").
         Step 5: realistic sensing and grade control (sensing="realistic"; "classic" for comparison).
-        Radio follows in step 6.
+        Step 6: radio that follows the tunnels (radio="tunnel"; "classic" for comparison).
         """
         cell_m = cls.cell_m
         speed_m_s = 0.75                  # loaded tramming speed; small loaders/robots 0.5-1.5 m/s (estimate)
@@ -217,6 +224,7 @@ class SimConfig:
             backfill="cemented_waste",    # cemented paste in primary drifts, waste rock in secondary ones
             resolve_cycles=True,          # traffic: break circular waits in the two-lane access drift
             sensing="realistic",          # step 5: surface XRF, gamma, probes, bucket XRF, 36 h lab assays
+            radio="tunnel",               # step 6: beacons link along drifts, not through rock
         )
         values.update(overrides)
         return cls(**values)

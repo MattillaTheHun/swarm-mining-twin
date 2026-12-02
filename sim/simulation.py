@@ -8,6 +8,7 @@ from .kpis import KPIRecorder
 from .mine_map import FILL_CEMENT, FILL_NONE, FILL_PENDING, FILL_WASTE, MineMap, dilate4
 from .pathfinding import UNREACHABLE, bfs_distances, descend, path_from_parents
 from .pheromones import BeaconNetwork
+from .radio import MeshMonitor
 from .processing import LeachColumn
 from .robot import STATE_CODES, Robot, State
 from .sensing import Sensing
@@ -30,7 +31,7 @@ class Simulation:
                                      cfg.hardness_length_scale, max_points=cfg.gp_max_points)
             self.expected_dig_ticks = np.full(shape, cfg.hardness_prior_ticks)
         self.sensor = GradeSensor(cfg, self.rng)
-        self.beacons = BeaconNetwork(cfg, shape)
+        self.beacons = BeaconNetwork(cfg, shape, self.mine)
         self.leach = LeachColumn(cfg, self.rng)
         self.kpi = KPIRecorder()
         n_scouts = int(round(cfg.n_robots * cfg.scout_fraction))
@@ -47,6 +48,7 @@ class Simulation:
                 r.role = "digger" if k < cfg.n_diggers else "hauler"
                 r.tethered = r.role == "digger" and cfg.power_mode == "hybrid"
         self.sensing = Sensing(self) if cfg.sensing == "realistic" else None   # step 5
+        self.mesh = MeshMonitor(len(self.robots)) if self.beacons.radio is not None else None   # step 6
         self.swarm = SwarmManager(self)
         self.tick = 0
         self.cells_dug = 0
@@ -306,6 +308,8 @@ class Simulation:
                 continue
             m.tunnel[cell] = False
             m.fill_state[cell], m.fill_kind[cell], m.fill_t[cell] = FILL_PENDING, kind, 0.0
+            if self.beacons.radio is not None:
+                self.beacons.bury(cell)         # a beacon behind the barricade is lost to the network
             room[kind] -= 1
             sealed.append(cell)
             if kind == FILL_CEMENT:
@@ -429,6 +433,8 @@ class Simulation:
             self._ground_tick()
         if self.tick % 5 == 0:
             self.beacons.gossip(self.tick)
+        if self.mesh is not None and self.tick % cfg.radio_mesh_every == 0:
+            self.mesh.record(self.beacons.radio, self.beacons, self.robots)
         self._account_energy()
         self.kpi.record(self)
         if cfg.n_diggers:
@@ -445,6 +451,7 @@ class Simulation:
         for _ in range(self.cfg.cells_per_tick):
             for r in self.robots:
                 r.moved = False
+                r.prev_pos = r.pos
             self.swarm.move_all()
             moving = False
             for r in self.robots:
@@ -455,7 +462,7 @@ class Simulation:
                 if not self.mine.is_yard(r.pos):
                     if self.ground:
                         self.mine.last_use[r.pos] = self.tick
-                    self.beacons.maybe_drop(r.pos, self.tick)
+                    self.beacons.maybe_drop(r.pos, self.tick, r.prev_pos)
                     if r.cargo:
                         r.steps_since_face += 1
                         self._lay_trail(r)

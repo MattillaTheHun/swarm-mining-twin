@@ -172,7 +172,7 @@ No real sensor reads grade through a metre of rock. The classic model let every 
 |---|---|---|---|---|---|
 | XRF | diggers, scouts | only the exposed rock face beside the robot (micrometres deep); each robot reads a face once | **22%** relative; robot offset SD 0.08 (log); reads 7% low (moisture, dust); below 0.05% TREO = "not detected" | Surface-only ([RSC AMC](https://www.rsc.org/images/portable-x-ray-fluorescence-analysis-technical-brief-41_tcm18-214830.pdf)). Mineral patchiness dominates on unprepared rock ([Ross et al. 2014](https://inrs.ca/wp-content/uploads/2020/09/ross-et-al-GEEA-pXRF1-2014-web.pdf)). Factory calibration can be more than 50% off ([Gallhofer & Lottermoser 2018](https://doaj.org/article/33b205e6db554ad08086119267d0d190)) | Measured anchors; Estimate (values) |
 | Natural gamma (thorium) | scouts | the first layer of wall within **1.25 m**, averaged | counting 5%; a hidden thorium-to-REE ratio field (log-SD 0.5, patches ~7 m) makes it a biased proxy | Th 2.61 MeV line as a monazite proxy ([USGS](https://www.usgs.gov/publications/rare-earth-mineral-potential-southeastern-us-coastal-plain-integrated-geophysical)). ~15 cm of rock gives 95% of the signal ([arXiv 1809.03413](https://arxiv.org/pdf/1809.03413)). Monazite carries ~10× the thorium of bastnäsite ([USGS MYB](https://pubs.usgs.gov/myb/vol1/2019/myb1-2019-thorium.pdf)) | Measured anchors; Estimate (model) |
-| Probe hole | scouts (instead of breaking rock) | **4 m** straight into the rock from a face; each 0.5 m interval's cuttings are read, smeared 20/60/20 with its neighbours | 10% (log); drilling rate also reads rock strength | Cuttings smear ([US Patent 9201029](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/9201029)). ~30 min and ~1 kWh per hole, sized like a small rotary-percussive drill | Estimate |
+| Probe hole | scouts (instead of breaking rock) | **4 m** straight into the rock from a face; each 0.5 m interval's cuttings are read, smeared 20/60/20 with its neighbours | 10% (log); drilling rate also reads rock strength | Cuttings smear ([US Patent 9201029](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/9201029)). Length: a hand-held jackleg drills to ~6 m with extension rods ([RMT spec](https://www.rminingtools.com/mining-tools/slim-drill/rmt-330-jld-jackleg-drill)); ESA's ExoMars rover drill joins rods to reach 2 m in rock as hard as marble on < 100 W ([ESA](https://www.esa.int/Science_Exploration/Human_and_Robotic_Exploration/Exploration/ExoMars/First_deep_drilling_success_for_ExoMars)). A 0.5 m robot with an 8-rod magazine is the assumed technology step. ~30 min and ~1 kWh per hole, sized like a small rotary-percussive drill. Portable diamond rigs that reach much further are 11–130 kW machines ([Acker Diamond ACE](https://directindustry.com/prod/acker-drill-company/product-59011-1525725.html)) | Estimate (length anchored) |
 | Bucket XRF | haulers | the broken rock in the bucket | 20% relative, own offset per hauler | Bucket XRF at Cadia reached R² 0.84 against belt samples ([Minerals 2023](https://www.mdpi.com/2075-163X/13/5/672)) | Estimate |
 | Lab assay | every dug cell | the true grade | **7%** relative; result back **36 h** after digging | KGHM face results take 36 h+ ([International Mining](https://im-mining.com/?p=64692)). Grade-control labs aim for ≤ 24 h ([Minerals 2019, sampling in underground grade control](https://www.mdpi.com/2075-163X/9/4/238)) | Measured (turnaround); Estimate (precision) |
 
@@ -225,6 +225,61 @@ No real sensor reads grade through a metre of rock. The classic model let every 
   - 2–3% of loads misrouted; ~7% of ore-grade tonnes lost to waste; ~4–5% of plant feed is waste.
   - Misrouting is below the real 5–15% because a 0.5 m cell is far more selective than a truck. Ore loss and dilution are closer to real-world levels.
 
+## Step 6: radio along the tunnels
+
+Underground, radio follows the tunnels, not the map. The classic model let a beacon reach anything within a few metres in a straight line, straight through solid rock. Real mine radio behaves like a lossy waveguide: it runs down a straight drift, dies at corners and barely crosses rock. The realistic preset judges every beacon link (read, write, gossip, relay) with a small decibel budget.
+
+| Parameter | Realistic | Basis | Flag |
+|---|---|---|---|
+| Link budget | **75 dB** (65–85) | BLE: 0 dBm out, −95 dBm sensitivity, −10 dB for small antennas near the floor, ~10 dB fade margin ([Bluetooth SIG](https://www.bluetooth.com/learn-about-bluetooth/key-attributes/range/)) | Estimate (anchors Vendor) |
+| Loss over the first metre | **50 dB** (45–55) | 40 dB free space at 2.4 GHz plus a near-zone drop, as NIOSH measured in mine tunnels ([Zhou et al. 2015](https://stacks.cdc.gov/view/cdc/228212)) | Estimate (anchored) |
+| Loss along a 0.5 × 0.7 m drift | **1.5 dB/m** (0.7–6) | NIOSH measured 2–12 dB per 100 m in 2–6 m tunnels; the waveguide formula ([Emslie et al. 1973](https://stacks.cdc.gov/view/cdc/9343)) scales that to ~0.7–1.5 dB/m in a 0.5 m drift, more with rough walls | Estimate (scaled from Measured) |
+| Loss through rock | **30 dB/m** (8 dry – 170 wet) | ITU-R P.2040 material losses at 2.4 GHz ([ITU-R P.2040-3](https://www.itu.int/dms_pubrec/itu-r/rec/p/R-REC-P.2040-3-202308-I!!PDF-E.pdf)); a damp hard-rock deposit sits between marble and concrete | Estimate (anchored) |
+| What that gives | ~**17 m** down a clear drift; through 0.5 m of rock only over a few metres; through 1 m of rock never; round a 90° corner only within ~1 m of the bend | Measured corners cost 27–58 dB at 2.4 GHz ([Jacksha & Zhou 2016](https://pmc.ncbi.nlm.nih.gov/articles/PMC5472338/)). In the model a corner needs no rule of its own: the straight line between the radios cuts the rock at the inside of the bend | Estimate |
+| Beacon spacing | a new beacon when no beacon **with a route to the portal** can be heard within 3 m | 3 m keeps pheromone "smell" continuous (read range 1.5 m, a design choice like a BLE proximity zone) | Estimate (model rule) |
+| Drop rule at corners | drop one step back, where the robot could still hear the chain | SubT teams dropped relay radios "just before" losing contact; dropping too late broke their chains ([CERBERUS](https://ar5iv.labs.arxiv.org/html/2201.07067), [ACHORD](https://arxiv.org/pdf/2206.02245), [IEEE Spectrum](https://spectrum.ieee.org/how-teams-are-solving-the-biggest-challenge-at-darpa-subt)) | Measured (practice) |
+| Beacon battery | not modelled (lasts the run) | Mine BLE tags last 1–4 years ([Epiroc](https://www.epiroc.com/en/digital-solutions/digital-transformation-zone/how-to-pick-tags-for-mining), vendor) | Vendor |
+
+**How it works in the model:**
+- **Links.** `loss = 50 dB + 1.5 dB per metre beyond the first + 30 dB per metre of rock on the straight line`. A link works if the loss is 75 dB or less. Backfill and barricaded voids block like rock.
+- **Smell.** A robot smells a beacon only if it can hear it, within 1.5 m. A face is smelled from the tunnel beside it, where the robot would stand, so pheromones no longer leak into a parallel drift through the rock.
+- **Gossip.** Beacons share pheromone only with neighbours they can actually hear.
+- **Routes.** Each beacon knows whether it has a route to the portal, hop by hop, like a mesh routing table. It updates on every drop or loss, and every 30 minutes.
+- **Self-healing.**
+  - A robot drops a new beacon whenever no beacon with a route can be heard nearby.
+  - So when backfill cuts the chain, the next robot through repairs it.
+  - A beacon in a void that gets barricaded is lost with it.
+- **The shared map is still ideal.** Every reading still reaches every robot at once. Step 6 measures what that assumes: how often each robot is really in radio contact with the portal, and how long its blackouts last. A robot keeping its own map and syncing only when in contact is the next experiment (backlog: degraded comms).
+
+**What it showed** (7 days, from `venv/bin/python scripts/radio.py`; medians; 20 mines unless noted):
+
+| | Old rule, judged by real radio | Radio along the tunnels | Weaker radio (−10 dB), wet rock (9 mines) | Beacons every 10 m (9 mines) |
+|---|---|---|---|---|
+| Robot time in contact with the portal | 72% (59–93%) | **99.7%** (worst mine 98.9%) | 99.3% | 99.6% |
+| Beacons with a route to the portal | 46% | **99%** | 98% | 99% |
+| Beacons in the mine after 7 days | 23 | **36** (42 dropped, 5 lost to fill) | 80 | 30 |
+| Longest blackout, per mine | — | **60 min** (worst 120) | 90 min (worst 180) | 60 min (worst 90) |
+| Oxide vs the old rule, same mine | — | median 0%, total −7% | median −4% | median −3% |
+
+- **The old rule was wrong about half the time.**
+  - 54% of its gossip links ran through rock that no radio could cross.
+  - Judged by real radio, fewer than half its beacons could reach the portal, and robots would have been out of contact about 30% of the time.
+  - Its pheromone smell also leaked into parallel drifts through the rock.
+- **"Drop before you lose it", plus self-repair, keeps robots in contact over 99% of the time.**
+  - The cost is about 50% more beacons: 36 instead of 23 after a week, at about 5 beacons per 100 cells dug.
+  - Blackouts are short and local. Typically a digger works a face beyond a section that backfill has just cut off, until a passing robot repairs the chain.
+  - Contact is checked every 30 minutes, so blackout lengths are coarse.
+- **Weaker radio costs beacons, not contact.** With 10 dB less budget and twice the rock loss, the network repairs itself into 80 beacons instead of 36 and keeps 99% contact. Radio quality shows up as a consumables bill.
+- **Spacing barely matters.** Allowing 10 m between beacons only cut the count from 36 to 30. In a twisting mine, corners decide where beacons go, not distance.
+- **The radio rule doesn't change how much gets mined on a typical mine.**
+  - The median mine produced the same oxide either way.
+  - 4 of 20 mines reached their ore later and lost 18–45% of a week's oxide; none gained that much. The total is −7%, which is not statistically clear (paired test p ≈ 0.17).
+  - A control run (tunnel radio, but pheromone smell computed the old way) also left the median unchanged. It too had big swings, on *different* mines (one lost 66%, another gained 25%).
+  - So the swings aren't caused by radio. Some mines are fragile: a small change in early coordination sends development down a slower path.
+  - Step 7 should treat ±20% on a single mine as noise, and compare setups on 20 or more mines.
+- **The shared map still assumes perfect comms.** At over 99% contact, that is a fair approximation *with* this beacon chain, but not without one: with the old placement judged physically, robots would be out of touch for about 7 hours a day.
+
+
 ## Steps still to come
 
-- **Step 6:** beacons that link along tunnels, fade at corners and don't pass through rock.
+- **Step 7:** tune the fleet mix, bays and run length; run ~20 mines; regenerate the GIF, charts, README and game; make realistic the default.

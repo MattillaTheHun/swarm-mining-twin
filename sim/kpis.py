@@ -103,6 +103,8 @@ class KPIRecorder:
             out["ground_control"] = ground_control_summary(sim)
         if sim.sensing:
             out["sensing"] = sensing_summary(sim)
+        if sim.mesh is not None:
+            out["comms"] = comms_summary(sim)
         if cfg.n_diggers:
             out["power_mode"] = cfg.power_mode
             out["tether_kwh"] = round(sim.tether_kwh, 1)
@@ -185,4 +187,28 @@ def sensing_summary(sim):
         "ore_loss_pct": round(100.0 * lost / (ore_to_plant + lost), 1) if ore_to_plant + lost > 0 else 0.0,
         "misclassification_dilution_pct": round(100.0 * leach.feed_waste_grade_t / leach.ore_t, 1) if leach.ore_t else 0.0,
         "calibration_error": s.calibration_error(sim.robots),
+    }
+
+
+def comms_summary(sim):
+    """Step 6: the beacon chain as a radio network back to the portal.
+
+    The shared map still assumes every reading reaches every robot at once (ideal comms). These numbers
+    measure how close that is to what the beacons could actually carry:
+    - robot_time_in_contact_pct: share of mesh checks (every few minutes) in which a robot could reach
+      the portal, directly or hop by hop through beacons.
+    - longest_blackout_min: the longest a robot went without that contact.
+    """
+    m, b, cfg = sim.mesh, sim.beacons, sim.cfg
+    every = cfg.radio_mesh_every
+    return {
+        "longest_straight_link_m": round(b.radio.max_m, 1),
+        "beacons_dropped": b.dropped,
+        "beacons_lost_to_fill": b.buried,
+        "beacons_now": len(b),
+        "beacons_with_route_pct": round(100.0 * m.beacon_connected / m.beacon_samples, 1) if m.beacon_samples else 0.0,
+        "robot_time_in_contact_pct": round(100.0 * m.robot_connected / m.robot_samples, 1) if m.robot_samples else 0.0,
+        "blackouts": len(m.blackouts) + int((m.run > 0).sum()),
+        "longest_blackout_min": int(m.longest.max()) * every if len(m.longest) else 0,
+        "most_islands": m.islands_max,
     }

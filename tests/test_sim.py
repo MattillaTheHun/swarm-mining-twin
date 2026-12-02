@@ -293,3 +293,54 @@ def test_loads_are_routed_on_measured_grade():
     assert col.ore_t == pytest.approx(0.1) and col.feed_waste_grade_t == pytest.approx(0.1)
     summary = Simulation(SimConfig.realistic(seed=3, ticks=600), record_frames=False).run()["sensing"]
     assert 0 <= summary["loads_misrouted_pct"] <= 100 and 0 <= summary["ore_loss_pct"] <= 100
+
+
+# --- realism step 6: radio along the tunnels --------------------------------------------------
+def _toy_mine(radio="tunnel"):
+    sim = Simulation(SimConfig.realistic(seed=42, ticks=1, radio=radio), record_frames=False)
+    m = sim.mine
+    m.tunnel[:] = False
+    m.tunnel[m.yard] = True
+    return sim, m
+
+
+def test_radio_follows_drifts_dies_at_corners_and_in_rock():
+    sim, m = _toy_mine()
+    radio = sim.beacons.radio
+    m.tunnel[5, 3:58] = True                               # a long straight drift
+    assert radio.linked([(5, 5)], [(5, 5 + 34)])[0]        # 17 m along a clear drift: yes
+    assert not radio.linked([(5, 5)], [(5, 5 + 36)])[0]    # 18 m: no
+    m.tunnel[5:30, 40] = True                              # a side drift at a right angle
+    assert radio.linked([(5, 38)], [(7, 40)])[0]           # 1 m either side of the corner: yes
+    assert not radio.linked([(5, 37)], [(8, 40)])[0]       # further round the bend: no
+    m.tunnel[20, 3:38] = True                              # two parallel drifts ...
+    m.tunnel[22, 3:38] = True                              # ... behind one cell (0.5 m) of rock
+    m.tunnel[25, 3:38] = True                              # ... and behind two cells (1 m)
+    assert radio.linked([(20, 10)], [(22, 10)])[0]         # 0.5 m of rock, straight across: yes
+    assert not radio.linked([(20, 10)], [(22, 20)])[0]     # at a slant the rock is thicker: no
+    assert not radio.linked([(22, 10)], [(25, 10)])[0]     # 1 m of rock: never
+
+
+def test_pheromones_do_not_leak_through_rock():
+    for radio, leaks in (("classic", True), ("tunnel", False)):
+        sim, m = _toy_mine(radio)
+        m.tunnel[10, 5:30] = True
+        m.tunnel[13, 5:30] = True                          # parallel drift behind 1 m of rock
+        b = sim.beacons                                    # one beacon in each drift
+        b.pos, b.strength, b.t_written = np.array([[10.0, 15.0], [13.0, 15.0]]), np.array([2.0, 0.0]), np.zeros(2)
+        b.route = np.zeros(2, dtype=bool)
+        b._map_cache = (None, None)
+        assert (b.field(0)[13, 15] > 0) == leaks           # smell across the rock
+        b.gossip(0)
+        assert (b.strength[1] > 0) == leaks                # gossip across the rock
+        assert b.field(0)[10, 16] > 0 and b.field(0)[9, 15] > 0   # along its own drift, and its faces
+
+
+def test_beacon_chain_keeps_robots_in_contact_with_the_portal():
+    sim = Simulation(SimConfig.realistic(seed=42, ticks=1440), record_frames=False)
+    sim.run()
+    c = sim.kpi.summary(sim)["comms"]
+    assert c["beacons_now"] >= 5
+    assert c["robot_time_in_contact_pct"] >= 95 and c["beacons_with_route_pct"] >= 90
+    sim.beacons.update_routes()
+    assert sim.beacons.route.mean() >= 0.9

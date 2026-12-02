@@ -46,6 +46,11 @@ All three use the same maths: Bayes' rule with bell curves. They differ in *what
 
 One-liner: *fusion is for one value, Kalman is for one value over time, GP is for a whole field over space. A Kalman filter is essentially a GP over time.*
 
+**Where "soft sensors" fit.** A soft sensor (or inferential sensor) is not another method. It's a *use* of these methods: estimate something slow or expensive to measure from cheap, fast signals, and keep the estimate honest with occasional lab results. Process plants do this all the time, for example inferring product moisture or purity online between lab samples, and correcting the model's offset each time a lab result comes back (a "bias update"). The realistic preset has three:
+- **Rock strength from cutting time** (measurement-while-drilling). How long a cut or a probe hole takes is a reading of how hard the rock is, fused into its own GP map.
+- **XRF calibrated by the lab.** Fast, rough XRF readings are corrected by slow, precise lab assays. Each lab result nudges that analyser's learned offset, by an amount set by how much evidence there is, and every past reading is then re-corrected. This is the bias update, done the Bayesian way.
+- **Gamma as an REE proxy.** Thorium counts stand in for rare earths, but the ratio between them varies in patches. It is not calibrated yet; learning it from lab results is on the backlog.
+
 In the GIF, the middle panel is the GP mean, faded by uncertainty ("fog"). The right panel is the GP uncertainty. Watching the fog lift is watching the GP learn.
 
 ## 4. Scouts and foragers = Bayesian optimisation's explore/exploit
@@ -81,7 +86,15 @@ Rejected alternatives:
 - **Laser/optical links:** they need line of sight and fail in dust.
 - **Long-range radio:** fades in rock.
 
-In the current version every robot shares the GP map instantly (an "ideal comms" baseline). A degraded-comms mode, where maps only sync when robots meet or return to the portal and pheromones carry the coordination, is the first stretch item.
+**Radio follows the tunnels (realistic preset).** In robot-sized drifts, radio behaves like a leaky pipe: it carries about 17 m down a straight drift, dies at corners and barely crosses rock. The realistic preset judges every link with a decibel budget:
+- start at 50 dB lost over the first metre;
+- add 1.5 dB per further metre of tunnel;
+- add 30 dB per metre of rock on the straight line;
+- the link works if the total stays within 75 dB.
+
+Corners need no special rule. The straight line between two radios around a bend cuts the rock at the inside corner, which is why measured corner losses behave like a cliff. Robots drop the next beacon while they can still hear the last one, the lesson SubT teams learned the hard way. Each beacon knows whether it has a route back to the portal, so when backfill cuts the chain, the next robot through repairs it.
+
+In the current version every robot shares the GP map instantly (an "ideal comms" baseline). The realistic preset now measures how often each robot is really in radio contact with the portal. A degraded-comms mode, where maps only sync when robots meet or return to the portal and pheromones carry the coordination, is the first stretch item.
 
 ## 6. The leach column: kinetics and the mass and energy balance
 

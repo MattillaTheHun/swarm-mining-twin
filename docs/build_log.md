@@ -1,0 +1,131 @@
+# Build log: how the twin evolved
+
+This log records what changed at each stage, why, and what each change taught us, including the predictions that turned out wrong. Numbers are medians across mines from the comparison script named in each entry. The model is illustrative throughout: it supports comparisons between variants on the same mines, not forecasts for a real deposit.
+
+Sources for every realistic value are in [scale_sheet.md](scale_sheet.md) and, collected in one place, [sources.md](sources.md).
+
+## Nov 28, 2026: the first version (now the "classic" preset)
+
+**Built:**
+- a procedural mine with hidden rare-earth veins and a hidden leachability field;
+- eight robots following ant-style rules: dig faces scored by UCB (mean + κ × uncertainty), with explorers (high κ) and foragers (low κ);
+- a Gaussian-process map fusing every noisy reading;
+- "digital pheromones" on beacons dropped in the tunnels;
+- a charger queue;
+- a leach column whose delayed batch results teach the swarm, through a second GP, which rock leaches well.
+
+**Results** (seed 42, 48 h unless noted):
+- **The fog lifts.** The swarm flagged 99% of the ore cells and knew 72% of the slice to within ±0.2% grade.
+- **Pheromones pay twice:** 5–10% more oxide *and* less waste rock, because trails pull idle foragers straight to proven ore.
+- **Plant feedback is a quality lever, not a throughput lever:** about 1 point more recovery, about 2.5% less oxide.
+- **Charger queueing** goes from 4% of fleet time at 8 robots to 30% at 14. A second bay keeps it under 2%.
+- **Energy:** heating the leach slurry is more than 90% of the energy per kg of oxide.
+
+**Known shortcuts, fixed later by the realism pass:**
+- robots moved one cell a minute and carried 1.9 t;
+- sensors saw 1 m into solid rock, and assays were perfect and instant;
+- radio passed straight through rock;
+- there was no ground support.
+
+## Nov 28–29: a playable demo
+A pygame front end (`python -m game`) drives the same simulation. A test checks that it never changes the sim's results.
+
+## Nov 30: why a realism pass
+Showing the demo raised three questions: why ore was left behind, why the chargers were so busy, and why foragers sat idle. Answering them honestly needed real-world scale.
+
+So we did three things:
+- researched a sourced scale sheet;
+- changed the model one step at a time, behind a second preset, `SimConfig.realistic()`;
+- kept the classic preset byte-identical (a test checks a fingerprint of its output), so every earlier result can still be reproduced and every step compares like with like.
+
+## Step 1 (Nov 30): real scale
+**Changed:**
+- cells weigh 0.47 t; a robot carries 0.1 t per trip;
+- travel at 0.75 m/s and 0.2 Wh/m;
+- a 100 m haul leg to the surface;
+- charging at 0.75C, stopping at 90%.
+
+**Learned:** travel inside a 30 m slice became almost free. The real work is hauling (about five trips per cell, each with the surface leg) and charging.
+
+## Step 2 (Nov 30): rock strength
+**Changed:**
+- a hidden rock-strength field tied to the veins:
+  - weak altered margins: ~3 min per cell;
+  - vein: ~20 min;
+  - host rock: ~2 h;
+  - above ~200 MPa, uncuttable.
+- Robots learn hardness from how long each cut takes, in a third GP map. This is measurement-while-drilling, and it was the twin's first *soft sensor*.
+
+**Learned:**
+- A 4 kWh battery can't break even one cell of vein rock (~5 kWh). That forced step 3.
+- Robots learned to follow the soft vein margins.
+
+## Step 3 (Dec 1): roles and power
+**Changed:** 2 scouts, 2 tethered diggers and 4 battery haulers. All-battery and "battery 2030" remain as comparisons.
+
+**Learned:**
+- **The hybrid produces 2–5× what all-battery does.**
+- **The bottleneck moved to haulage.**
+  - In weak rock a tethered digger out-breaks four haulers about 6×.
+  - Uncapped, 70–90 t of broken rock sat in piles after a week.
+  - A pull-system cap (development pauses above 3 t waiting, like a kanban limit) fixed it.
+- **Two behaviour bugs surfaced when we ran more mines:**
+  - Diggers idled 85–100% on mines whose vein isn't near the portal. Fix: a development rule that drives toward the best prospect.
+  - A ring of four robots, each waiting on the next, locked one mine up for good. Fix: rings rotate together.
+
+## Step 4 (Dec 1): ground control
+**Changed:**
+- a maximum unsupported span from mine case histories (1.75 m in weak rock, 3 m in vein, 5 m in host);
+- drift-and-fill: cemented paste in primary drifts, waste rock in captive secondary drifts, with haul-out as the comparison.
+
+**Learned** (9 mines × 7 days):
+- Fill lifts extraction where the swarm worked from 92% to 97%.
+- **A wrong prediction.** We expected no-fill to fall toward room-and-pillar's 60–75%. It lost only about 5%, because a 2 m vein mostly fits inside the span limit.
+- **Fill's bigger payoff was haulage.** Waste kept underground skips the 200 m round trip to the surface: about 20% more oxide with waste fill.
+- **Whole-slice extraction (20–99%) was limited by exploration, not ground control.** Veins behind metres of hard rock were never found.
+
+## Step 5 (Dec 1): sensing and grade control
+**Changed:**
+- XRF reads only exposed faces.
+- Scouts carry a gamma counter (thorium as a proxy for REE) and drill 4 m probe holes.
+- Haulers carry bucket XRF.
+- Every dug cell gets a lab assay, returned 36 h later.
+- All of it is fused in one GP, each reading weighted by its own noise.
+- Lab results calibrate each robot's XRF.
+- Ore and waste are routed on *measured* grade and scored against the truth.
+
+**Learned** (9 mines × 7 days):
+- **Probe holes solved exploration.** The slice's ore mined:
+  - 97% with probes;
+  - 76% with the old idealised sensing;
+  - 69% without probes.
+- **Calibration with lab results** (a soft-sensor bias update):
+  - takes out-of-the-box XRF from 25% error to 7% by day 1.5 and 2% by day 7;
+  - cuts ore lost to waste from 10% to 7%.
+- **Lab results arrive too late to route the rock they came from.** Their value is calibration and the map for the rock next door. Real mines work the same way: route on fast sensors, calibrate and reconcile with the lab.
+- **Grade control:**
+  - 2–3% of loads misrouted, about 7% ore loss, 4–5% waste in plant feed;
+  - misrouting is below the real 5–15% because a 0.5 m cell is far more selective than a truck.
+
+## Step 6 (Dec 1): radio along the tunnels
+**Changed:**
+- Every beacon link (read, write, gossip, relay) now passes a decibel link budget built from NIOSH mine-tunnel measurements: about 17 m down a clear drift, round a corner only near the bend, never through 1 m of rock.
+- Robots drop the next beacon while they can still hear the chain, as DARPA SubT teams learned to.
+- Each beacon knows whether it has a route to the portal, so backfill that cuts the chain gets repaired by the next robot through.
+- New KPIs: time in contact with the portal, blackouts, beacons used.
+
+**Learned** (20 mines × 7 days):
+- **The old beacon rule was physically wrong about half the time.** 54% of its links went through rock. Judged by real radio, robots would have been out of contact about 30% of the time.
+- **With the new rule, robots stay in contact 99.7% of the time,** for about 50% more beacons (36 vs 23 after a week).
+- **Weaker radio costs beacons, not contact.** The network repaired itself into 80 beacons and kept 99% contact.
+- **A false alarm, caught by a control.**
+  - At first, output looked 7% lower with realistic radio (worse on 7 of 9 mines).
+  - On 20 mines the median mine was unchanged. A control run that changed only the pheromone rule showed the same kind of big swings, on different mines.
+  - The real finding: a few mines are fragile. Small changes in early coordination can delay reaching the ore by days. That's a robustness question for step 7, not a radio effect.
+
+## Lessons that held across steps
+- **The bottleneck keeps moving.** It went from the charger (classic), to haulage (steps 3–4), to exploration (step 4), which probe holes then fixed (step 5). Each fix exposes the next constraint, as in any plant.
+- **Write the prediction down first.** Backfill, power mode and the value of lab assays all came out differently from what we expected. The model is useful because it can say "no".
+- **Realism mostly changed where the time goes, not the swarm's logic.** The ant rules, GP map and UCB scoring survived every step. What changed was what they had to work with.
+- **Check a surprising difference with more mines and a control before believing it.** Mine-to-mine variation is large, and a few mines are fragile. Step 6's apparent 7% loss disappeared on closer inspection.
+- **One fixed baseline.** Because the classic preset never changes, every step is a clean before/after.
