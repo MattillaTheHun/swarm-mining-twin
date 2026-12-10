@@ -1,0 +1,134 @@
+{
+  "seed": 42,
+  "robots": 8,
+  "bays": 1,
+  "feedback": true,
+  "run_hours": 168.0,
+  "kg_treo_recovered": 546.34,
+  "kg_treo_per_hour": 3.25,
+  "plant_recovery_pct": 64.8,
+  "cells_dug": 729,
+  "ore_t": 128.5,
+  "waste_t": 131.97,
+  "dilution_pct": 50.7,
+  "deposit_ore_grade_pct": 0.648,
+  "run_of_mine_grade_pct": 0.308,
+  "plant_feed_grade_pct": 0.656,
+  "ore_cells_mined_pct": 97.6,
+  "fleet_time_split_pct": {
+    "travel": 12.5,
+    "dig": 16.8,
+    "haul": 19.3,
+    "charging": 6.8,
+    "queue": 3.3,
+    "blocked": 9.9,
+    "idle": 31.3
+  },
+  "charges": 114,
+  "avg_queue_wait_min": 43.7,
+  "max_queue_len": 3,
+  "squeeze_pasts": 1530,
+  "robot_kwh": 293.4,
+  "heat_kwh": 6539.2,
+  "kwh_per_kg_treo": 15.95,
+  "beacons_dropped": 38,
+  "map_confident_pct": 68.5,
+  "ore_found_pct": 98.0,
+  "map_rmse_pct_treo": 0.053,
+  "stranded_robots": 0,
+  "rock_breaking_kwh": 1872.7,
+  "avg_break_min_per_cell": 14.3,
+  "uncuttable_cells_found": 4,
+  "ground_control": {
+    "span_rule": true,
+    "backfill": "cemented_waste",
+    "extraction_pct": 97.6,
+    "extraction_worked_area_pct": 97.6,
+    "ore_in_walls_cells": {
+      "span_limited": 0,
+      "beside_curing_fill": 5,
+      "beside_waste_fill": 2,
+      "sealed_behind_fill": 0,
+      "open_to_mine": 0
+    },
+    "max_open_span_m": 1.0,
+    "plant_feed_dilution_pct": 3.3,
+    "ore_lost_to_waste_t": 11.59,
+    "waste_to_surface_t": 131.97,
+    "waste_backfilled_t": 82.25,
+    "paste_fill_t": 6.58,
+    "binder_t": 0.329,
+    "fill_dilution_t": 0.09,
+    "cells_filled": {
+      "waste": 250,
+      "cemented": 20,
+      "waiting": 0
+    },
+    "open_void_cells": 459
+  },
+  "sensing": {
+    "readings": {
+      "xrf": 1183,
+      "bucket_xrf": 2064,
+      "gamma": 425,
+      "probe": 750,
+      "lab": 648
+    },
+    "probe_m_drilled": 375.0,
+    "probe_kwh": 90.0,
+    "lab_results_back": 648,
+    "lab_results_waiting": 81,
+    "loads_routed": 3615,
+    "loads_misrouted_pct": 2.8,
+    "ore_loss_pct": 8.5,
+    "misclassification_dilution_pct": 3.3,
+    "calibration_error": {
+      "before_lab_pct": 6.8,
+      "now_pct": 1.8,
+      "lab_pairs": 3130
+    }
+  },
+  "comms": {
+    "longest_straight_link_m": 17.7,
+    "beacons_dropped": 43,
+    "beacons_lost_to_fill": 5,
+    "beacons_now": 38,
+    "beacons_with_route_pct": 98.9,
+    "robot_time_in_contact_pct": 99.6,
+    "blackouts": 6,
+    "longest_blackout_min": 60,
+    "most_islands": 3,
+    "comms": "portal",
+    "readings_held_in_blackouts": 7,
+    "longest_hold_min": 29,
+    "decisions_on_an_old_map": 1
+  },
+  "power_mode": "hybrid",
+  "tether_kwh": 1883.6,
+  "role_time_split_pct": {
+    "scout": {
+      "blocked": 2.4,
+      "charging": 10.9,
+      "haul": 0.1,
+      "idle": 65.9,
+      "probe": 14.9,
+      "queue": 5.4,
+      "travel": 0.5
+    },
+    "digger": {
+      "blocked": 1.0,
+      "dig": 52.5,
+      "haul": 0.0,
+      "idle": 40.3,
+      "travel": 6.1
+    },
+    "hauler": {
+      "blocked": 18.1,
+      "charging": 8.2,
+      "haul": 38.6,
+      "idle": 9.5,
+      "queue": 3.9,
+      "travel": 21.7
+    }
+  }
+}
