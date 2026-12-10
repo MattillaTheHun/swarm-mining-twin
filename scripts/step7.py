@@ -212,7 +212,7 @@ def figure(res, path, days=7.0):
 
     # --- B: days to 80%, fleet levers
     ax = fig.add_subplot(gs[0, 1])
-    rows = [("haulers_2", "2 haulers", GREY), ("haulers_3", "3 haulers", PINK), ("base", "Default\n2 sc · 2 dig · 4 haul", BLUE),
+    rows = [("haulers_2", "2 haulers", GREY), ("haulers_3", "3 haulers", PINK), ("base", "4 haulers\n(default)", BLUE),
             ("haulers_5", "5 haulers", GREEN), ("haulers_6", "6 haulers", GREEN), ("haulers_8", "8 haulers", GREEN),
             ("diggers_1", "1 digger", ORANGE), ("diggers_3", "3 diggers", ORANGE),
             ("scouts_1", "1 scout", AMBER), ("scouts_3", "3 scouts", AMBER), ("bays_2", "2 charging bays", PINK)]

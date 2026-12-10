@@ -227,15 +227,15 @@ def figure(res, path, days):
     # --- D: probe metres per tonne of ore
     ax = fig.add_subplot(gs[1, 0])
     rows = [r for r in WORLDS + LEVERS[1:] if r[0] != "rough_no_probes"]
-    strip(ax, rows, probe_m_per_t, (0, 8), [0, 2, 4, 6, 8], lambda m, v: f"{m:.1f} m/t")
+    strip(ax, rows, probe_m_per_t, (0, 12), [0, 3, 6, 9, 12], lambda m, v: f"{m:.1f} m/t")
     ax.set_xlabel("probe metres per tonne of ore delivered")
-    title(ax, "EXPLORATION DRILLING PER TONNE", "what the map costs in drill metres")
+    title(ax, "EXPLORATION DRILLING PER TONNE", "what the map costs in drill metres · right edge = off scale")
 
     # --- E: waste per tonne of ore
     ax = fig.add_subplot(gs[1, 1])
-    strip(ax, WORLDS + LEVERS[1:], lambda r: waste_per_t(r, cell_t), (0, 3), [0, 1, 2, 3], lambda m, v: f"{m:.2f} t/t")
+    strip(ax, WORLDS + LEVERS[1:], lambda r: waste_per_t(r, cell_t), (0, 6), [0, 2, 4, 6], lambda m, v: f"{m:.2f} t/t")
     ax.set_xlabel("waste tonnes per tonne of ore delivered")
-    title(ax, "WASTE PER TONNE OF ORE", "access drives, crosscuts, dilution and misses")
+    title(ax, "WASTE PER TONNE OF ORE", "drives, crosscuts, dilution, misses · right edge = off scale")
 
     # --- F: fragile mines
     ax = fig.add_subplot(gs[1, 2])
