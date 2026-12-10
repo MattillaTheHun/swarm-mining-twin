@@ -123,9 +123,59 @@ So we did three things:
   - On 20 mines the median mine was unchanged. A control run that changed only the pheromone rule showed the same kind of big swings, on different mines.
   - The real finding: a few mines are fragile. Small changes in early coordination can delay reaching the ore by days. That's a robustness question for step 7, not a radio effect.
 
+## Step 7 (Dec 2–10): the map at the portal, the fleet mix, every rule re-checked
+**Changed:**
+- The fused map lives at the portal. Readings travel over the beacon mesh, and the map travels back. A robot out of contact keeps its readings and works from the last map it received.
+- Trail smell only ranks faces the map already rates worth digging. It can no longer open a face on its own.
+- New method: every setup runs on the same 20 mines for 7 days and is compared mine by mine (Wilcoxon signed-rank). New KPI: days until 80% of the slice's ore metal reaches the plant.
+
+**Learned** (20 mines × 7 days, 18 setups):
+- **Haulers are the lever.**
+  - With 2 haulers, oxide falls by a fifth and the slice never gets 80% mined within the week.
+  - Each hauler up to 6 makes the slice faster; 6 are 0.75 days faster than 4 for the same robot-days.
+  - Past 6, traffic in the drifts takes over.
+- **The charger stopped being the bottleneck.** A second bay changed nothing. In the classic model the charger queue was the headline; tethered diggers removed it.
+- **A rule that worked on soft rock broke on hard rock.** Under the old smell rule, trails could pull a digger onto a waste face beside a busy haul drift. That cost a minute in the classic model and hours on the realistic one. Fixing it the way ants do it (follow the trail *to* the food) recovered 8% of the oxide and brought 80% forward by 1.25 days.
+- **Two favourite results stopped paying.**
+  - Pheromones off scored the same as the fixed rule (p = 0.73): with probe holes, lab assays and the map at the portal, trails add little.
+  - Plant feedback off scored the same too (p = 0.12), because the fleet mines nearly everything within the week, so the feedback only changes the order.
+  - We expected both to matter. Writing the prediction down first is what made this visible.
+- **Sharing via the portal cost nothing** against instant sharing (identical on 12 of 20 mines).
+- **Power:** all-battery diggers produce 78% less, and 2030 packs 64% less. The tethers stay.
+- **About 1 mine in 7 is fragile.** The swarm stalls for days because it hasn't found part of the vein, and which mines stall shifts with small rule changes.
+
+## Step 8 (Dec 2–10): honest exploration
+**Changed** (all off by default, so the step 7 world is unchanged):
+- Rough geology:
+  - barren stretches (25% of each vein);
+  - pinch and swell;
+  - cell-to-cell grade scatter (nugget);
+  - two faults per slice that shift the veins 1–3 m;
+  - no vein guaranteed near the portal.
+- Probe chips read by pXRF, with each scout's analyser off by its own factor and never corrected. Or chips sent to the lab, 36 h.
+- Optional surface drill holes every 15 m along the veins' mapped (pre-fault) trace.
+- New KPIs: probe metres and waste tonnes per tonne of ore, and days until the first 10% of the metal arrives (how long the swarm searches).
+
+**Learned** (20 mines × 14 days, 12 setups):
+- **Honest geology is the biggest cost.**
+  - A slice holds 28% less ore.
+  - The first 10% takes about twice as long.
+  - 80% arrives at 6.5 days instead of 4.9.
+  - Waste per tonne of ore rises from 2.4 t to about 4 t.
+  - The bottleneck moved again, to finding the vein.
+- **Probe holes buy time, not metal.** Without them, 80% takes 9.1 days, but by day 14 the swarm has dug its way to the vein anyway. Surface holes every 15 m save another 0.9 days.
+- **Noisy field assays are fine; slow ones cost time.** pXRF costs under 1% against perfect readings. Lab-only assays delay the start by 0.75 days and make the swarm drill 25% more while it waits.
+- **4 m probe holes stay the default.** 2 m holes cost about half a day per slice. That is a design trade for a smaller robot drill, not a deal-breaker.
+- **Scouting capacity isn't the constraint.** One scout matched two on both worlds, and a third added nothing. The default keeps two for redundancy, because the model has no breakdowns.
+- **A bias in the map, found by asking why it read low.**
+  - With error proportional to the reading, a low reading looked precise and outvoted a high one.
+  - Giving every reading's error a floor finds more of the vein (93% vs 90%) and more oxide on 15 of 20 mines (p = 0.017).
+  - It's the one step 8 change that clearly pays, and the candidate default for the next re-baseline.
+
 ## Lessons that held across steps
-- **The bottleneck keeps moving.** It went from the charger (classic), to haulage (steps 3–4), to exploration (step 4), which probe holes then fixed (step 5). Each fix exposes the next constraint, as in any plant.
+- **The bottleneck keeps moving.** It went from the charger (classic), to haulage (steps 3–4 and 7), to exploration (step 4), which probe holes then fixed (step 5), and back to exploration once the geology got honest (step 8). Each fix exposes the next constraint, as in any plant.
 - **Write the prediction down first.** Backfill, power mode and the value of lab assays all came out differently from what we expected. The model is useful because it can say "no".
 - **Realism mostly changed where the time goes, not the swarm's logic.** The ant rules, GP map and UCB scoring survived every step. What changed was what they had to work with.
 - **Check a surprising difference with more mines and a control before believing it.** Mine-to-mine variation is large, and a few mines are fragile. Step 6's apparent 7% loss disappeared on closer inspection.
+- **A favourite mechanism can stop paying as the model gets real.** Pheromones and plant feedback both mattered in the toy model and not in the realistic one. Saying so is part of the result.
 - **One fixed baseline.** Because the classic preset never changes, every step is a clean before/after.

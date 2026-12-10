@@ -50,6 +50,7 @@ SETUPS = {   # name: (label, overrides of the realistic preset)
     "rough_no_probes": ("Rough geology, no probe holes", dict(ROUGH, scout_probes=False)),
     "rough_pxrf_holes": ("Rough, pXRF, surface holes every 15 m", dict(PXRF, surface_hole_spacing_m=15.0)),
     "rough_pxrf_scout": ("Rough, pXRF, one more scout", dict(PXRF, add_scouts=1)),
+    "rough_pxrf_1scout": ("Rough, pXRF, one scout fewer", dict(PXRF, add_scouts=-1)),
     "rough_pxrf_floor": ("Rough, pXRF, map no longer biased low", dict(PXRF, noise_floor_grade=0.15)),
 }
 
@@ -187,6 +188,7 @@ def figure(res, path, days):
     LEVERS = [("rough_pxrf", "Rough, pXRF", ORANGE), ("rough_pxrf_slow", "+ probes at\nhalf speed", ORANGE),
               ("rough_pxrf_2m", "+ 2 m probes\n(vs 4 m)", ORANGE),
               ("rough_pxrf_holes", "+ surface holes\nevery 15 m", GREEN), ("rough_pxrf_scout", "+ one more\nscout", AMBER),
+              ("rough_pxrf_1scout", "+ one scout\nfewer", AMBER),
               ("rough_pxrf_floor", "+ map not\nbiased low", BLUE)]
 
     # --- A: progress curves

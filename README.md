@@ -2,27 +2,27 @@
 
 **A decentralized robot swarm maps and mines a hidden rare-earth vein, and learns from the processing plant which rock is worth digging.**
 
-![A swarm of robots maps and mines a hidden rare-earth vein](media/swarm.gif)
+![A swarm of robots maps and mines a hidden rare-earth vein](media/realistic/swarm.gif)
 
-*48 hours compressed into 16 seconds.*
-- **Left:** the hidden ore body.
-- **Middle:** what the swarm believes, built only from noisy sensor readings. Fog means "we don't know yet". Amber halos are pheromone trails.
+*A week underground compressed into 14 seconds (realistic model, seed 42).*
+- **Left:** the hidden ore body. Light grey is tunnel the robots dug; dark squares are backfill.
+- **Middle:** what the swarm believes, built only from noisy sensor readings. Fog means "we don't know yet". Amber halos are pheromone trails; thin blue lines are the beacons' radio links back to the portal.
 - **Right:** how unsure the swarm still is.
-- **Robots:** triangles are scouts, circles are foragers. Color shows what each one is doing.
+- **Robots:** triangles are scouts that drill probe holes, diamonds are tethered diggers, circles are battery haulers. Color shows what each one is doing.
 
 ## At a glance
 
 - **The problem.** Many rare-earth deposits are narrow veins that conventional mines can't work profitably. Underground there's no GPS and almost no radio, so a central dispatcher can't run the fleet.
 - **The approach.** Small robots coordinate the way a leafcutter ant colony does: simple local rules, no robot in charge. Three ideas work together:
-  1. **Sensor fusion into a shared map.** Noisy readings become a Gaussian-process grade map plus an uncertainty map. That's the fog lifting in the GIF.
-  2. **Digital pheromones.** Robots write "this way to ore" on beacons they drop in the tunnels. The result is about 5% more oxide *and* less waste rock.
-  3. **The plant teaches the swarm, after a delay.** The robots can't sense whether rock will actually dissolve. The leach column reports each batch's recovery after a delay, and the swarm learns a map of which rock leaches well. [More below.](#the-distinctive-part-the-plant-teaches-the-swarm-after-a-delay)
-- **The operations view.** It tracks throughput, fleet time split, charger queue, dilution and energy per kg.
-  - The single charger becomes the bottleneck past about 10 robots.
-  - Heating the leach slurry is over 90% of the energy.
-- **Built like real software.** Runs are seeded and reproducible, with tests for collisions, battery limits and mass balance.
+  1. **Sensor fusion into a shared map.** Readings from face XRF, gamma counters, probe holes, bucket XRF and delayed lab assays become one Gaussian-process grade map plus an uncertainty map. That's the fog lifting in the GIF. Lab results also recalibrate the robots' sensors as the mine is dug.
+  2. **Digital pheromones on beacons.** Robots drop small beacons in the tunnels. The beacons carry "this way to ore" marks and form a radio mesh that relays the map to and from the portal.
+  3. **The plant teaches the swarm, after a delay.** The robots can't sense whether rock will actually dissolve. The leach column reports each batch's recovery, and the swarm learns a map of which rock leaches well. [More below.](#the-distinctive-part-the-plant-teaches-the-swarm-after-a-delay)
+- **Made realistic, one sourced step at a time.** Robot scale, rock strength, tethered vs. battery power, span limits and backfill, real sensors, radio that follows the tunnels, and a map that lives at the portal. Every number traces to a source in the [scale sheet](docs/scale_sheet.md). The original model is kept as a "classic" preset, so every earlier result still reproduces.
+- **The operations view.** The default fleet is 2 scouts, 2 tethered diggers, 4 battery haulers and 1 charger. It delivers 80% of a 30 m × 20 m slice's ore (100–175 t, depending on the mine) to the plant in a median of about 5 days. Haulers are the lever: with 2 the slice never gets mined out within the week, and 6 are 0.75 days faster for the same robot-days. A second charger changes nothing. The bottleneck moved as the model got more real: from the charger, to haulage, to finding the vein (step 8).
+- **What realism overturned.** Two favourite results from the first version didn't survive. Pheromone trails stopped paying once the shared map was good, and hurt until the rule was fixed the way real ants do it. The plant feedback loop stopped mattering once the fleet could mine everything. [The realism pass](#the-realism-pass-from-toy-model-to-sourced-model) has the details.
+- **Built like real software.** Runs are seeded and reproducible. 41 tests cover collisions, battery limits, mass balance, radio physics and a fingerprint of the classic model's output. Rules are judged on the same 20 mines with paired statistics, not on one showcase run.
 
-*All parameters are illustrative, not calibrated to a real mine.*
+*All parameters are illustrative. The realistic values are sourced estimates for comparing designs, not forecasts for a real mine.*
 
 ## What is this?
 
@@ -73,20 +73,63 @@ flowchart LR
 
 In mining language this is **mine-to-mill**, or **geometallurgy**. Mines normally do it with drill-core testwork before mining and reconcile against the plant later. Here the loop runs live, while the mine is being dug.
 
+**On the realistic model the loop has nothing to steer.** The fleet mines the whole slice in about 5 days, so knowing which rock leaches well doesn't change what gets dug (20 mines: no measurable effect). Geometallurgy pays when there's more ore than capacity and the mine must choose what to dig first: a bigger deposit, a smaller fleet, or a plant that limits throughput. That's where the loop goes next.
+
 ## How it works, in one minute
 
-1. **Sense.** Every robot reads the rock around it with a noisy sensor (think handheld XRF).
-2. **Fuse.** All readings go into one shared map built with a **Gaussian process**. The GP turns scattered, noisy points into a best-guess grade map *and* an uncertainty map.
-3. **Decide.** Each robot scores the rock faces it could dig. The score is *predicted grade + curiosity × uncertainty*, which is the explore/exploit trade-off from Bayesian optimisation.
-   - Scouts are curious: uncertain rock looks exciting.
-   - Foragers are greedy: they only leave the nest for faces that are worth it.
-   - Pheromone trails, travel distance, crowding and "keep tunnels narrow" also count.
-4. **Dig, haul, recharge.** Robots dig, haul full buckets to the portal, and recharge when their battery runs low. Charging bays are shared, so robots may queue.
-5. **Learn from the plant.** Ore above cut-off grade goes to the leach column (kinetics: Arrhenius temperature and pH). Its batch results train the second Gaussian process, as described above.
+1. **Sense.** Scouts drill 4 m probe holes and count natural gamma; every robot reads exposed faces with XRF; haulers scan each bucket; every dug cell goes to the lab, with results back 36 hours later.
+2. **Fuse.** All readings go into one map built with a **Gaussian process**, each weighted by its own noise. The GP turns scattered, noisy points into a best-guess grade map *and* an uncertainty map. Lab results also teach each robot's XRF its own offset.
+3. **Decide.** Each robot scores the rock faces it could dig. The score is *predicted grade + curiosity × uncertainty*, the explore/exploit trade-off from Bayesian optimisation.
+   - Scouts are curious: uncertain rock looks exciting, so that's where they drill.
+   - Diggers are greedy: they only cut faces the map rates as worth it, minus how long the rock will take to break.
+   - Pheromone trails, travel distance and crowding also count.
+4. **Dig, haul, fill, recharge.** Tethered diggers break rock; battery haulers carry it out, sorted on measured grade into ore for the plant and waste for backfill. Span limits decide how wide a drift can open. Robots recharge when their battery runs low, and may queue at the charger.
+5. **Stay in touch.** Readings hop over the beacon mesh to the portal, which fuses the map and sends it back. A robot out of radio contact holds its readings and works from its last copy of the map.
+6. **Learn from the plant.** Ore above cut-off grade goes to the leach column (kinetics: Arrhenius temperature and pH). Its batch results train a second Gaussian process, as described above.
 
-Each idea has a plain-English explainer in [docs/how_it_works.md](docs/how_it_works.md), including *"Gaussian fusion vs. Kalman filter vs. Gaussian process"*.
+Each idea has a plain-English explainer in [docs/how_it_works.md](docs/how_it_works.md), including *"Gaussian fusion vs. Kalman filter vs. Gaussian process"* and *"How a robot knows where it is"*.
 
-## What the twin shows
+## The realism pass: from toy model to sourced model
+
+The first version (below) made the swarm's logic visible but cut physical corners: robots carried 1.9 t, sensors saw through rock, and radio passed through solid granite. The realism pass replaced each shortcut with a sourced estimate, one step at a time, and re-checked the results after every step. The full story, including predictions that turned out wrong, is in the [build log](docs/build_log.md).
+
+| Step | What changed | What it taught |
+|---|---|---|
+| 1. Real scale | 0.5 m robots carrying 0.1 t, a 100 m haul to the surface, realistic charging | Travel inside the slice is almost free; hauling and charging are the real work |
+| 2. Rock strength | A hidden strength field: a few minutes per cell in weak vein margins, about 2 hours in host rock | Robots learn hardness from how long each cut takes (a soft sensor) and follow the soft margins |
+| 3. Roles and power | Scouts, tethered diggers and battery haulers | Tethered diggers produce 2–5× more than all-battery; the bottleneck moves to haulage |
+| 4. Ground control | Span limits from case histories; drift-and-fill with paste and waste backfill | Extraction rises from 92% to 97%; keeping waste underground saves haulage (+20% oxide) |
+| 5. Sensing | Face XRF, gamma, 4 m probe holes, bucket XRF, 36 h lab assays, grade control on measured grade | Probe holes solve exploration on hard mines; lab results calibrate XRF from 25% error to 2% |
+| 6. Radio | A decibel link budget from mine-tunnel measurements; beacons dropped before contact is lost | The old rule's links went through rock half the time; the new mesh keeps robots in contact 99.7% of the time |
+| 7. Fleet and rules | The map lives at the portal; the fleet mix is sized on 20 mines; every rule is re-checked | Haulers are the lever, not chargers or diggers; pheromones and plant feedback stop paying (below) |
+| 8. Honest exploration | Erratic veins with barren stretches and faults, noisy pXRF on probe chips, optional surface drill holes | Finding the vein becomes the bottleneck; probe holes save 2.6 days per slice, surface holes another 0.9 |
+
+![Step 7: sizing the fleet and re-checking the rules](media/step7.png)
+
+**What step 7 found** (20 mines × 7 days per setup, each mine compared with itself):
+- **Haulers are the lever.** With 2 haulers, oxide drops by a fifth and the slice never gets 80% mined within the week. Each hauler up to 6 makes the slice faster; 6 reach 80% in 3.9 days instead of 4.9, for the same robot-days. Beyond that, traffic in the narrow drifts takes over.
+- **Chargers and diggers aren't the limit any more.** A second charging bay changes nothing, and neither does a third digger. The classic model's charger queue disappeared once the diggers were tethered.
+- **One scout is enough in the model.** It matched two on the median mine, on smooth and rough geology alike, for 11–17% fewer robot-days. The default keeps two for now: the model has no breakdowns, and a lone scout is a single point of failure.
+- **Pheromones turned harmful, and the ants showed the fix.** A trail's smell reaches every face along the haul drift, waste faces included. Under the old rule, smell alone could make a digger cut a waste face beside a busy haul route. In the classic model that cost a minute; in hard rock it costs hours, and on the worst mine the diggers mined only a quarter of the ore. Real ants follow a trail *to* the food; they don't harvest the trail's edges. So now smell only ranks faces the map already rates worth digging. That recovered about 8% of the oxide in total over 20 mines.
+- **With a good shared map, trails add little.** The fixed rule and "pheromones off" are statistically level. Probe holes and lab assays already tell the swarm where the ore is. Pheromones should earn their keep when the map *can't* be shared, which is the next comms experiment.
+- **Sharing the map via the portal cost nothing.** Results were identical to instant sharing on 12 of 20 mines and level overall (p = 0.67), because the beacon mesh keeps robots in contact over 99% of the time.
+- **Tethers stay.** An all-battery fleet produces 78% less, and even 2030 battery packs produce 64% less, worse on every one of the 20 mines.
+- **About 1 mine in 7 is fragile.** The swarm stalls for days because it hasn't found part of the vein, and which mines stall shifts with small rule changes. That's the next robustness problem to solve.
+
+![Step 8: what exploration really costs](media/step8.png)
+
+**What step 8 found** (20 mines × 14 days per setup):
+- **Honest geology is the biggest cost.** Real narrow veins have barren stretches, pinch and swell, and faults that shift them sideways. With that, a slice holds 28% less ore, the swarm needs about twice as long to deliver its first 10%, and 80% takes 6.5 days instead of 4.9. Each tonne of ore costs about 4 t of waste instead of 2.4, because the swarm drives more tunnel to find and follow a broken vein.
+- **Probe holes buy time, not metal.** Without them, 80% takes 9.1 days instead of 6.5; by day 14 the swarm has found the vein anyway by digging for it. Surface drill holes every 15 m bring 80% forward by another 0.9 days. It's the usual exploration trade: spend early, produce sooner.
+- **Fast, noisy assays beat slow, accurate ones for decisions.** Field pXRF on probe chips costs under 1% of oxide against perfect readings. Sending chips to the lab instead (36 h) delays the start by three-quarters of a day and makes the swarm drill 25% more while it waits, though it catches up by day 14. Real mines split the work the same way: field instruments for decisions, the lab for reconciliation.
+- **4 m probe holes stay.** 2 m holes, closer to what a small robot drill has reached so far, cost about half a day per slice.
+- **The map was biased low, and fixing it helps.** A low reading looked more precise than it was. Putting a floor under every reading's error finds more of the vein (93% vs 90%) and gives more oxide on 15 of 20 mines (p = 0.02). It is the candidate default for the next re-baseline.
+
+## The first version (classic model)
+
+The original model made the swarm's logic easy to see: eight identical robots that dig and haul their own rock, sensors that see 1 m into the rock, and a 48-hour shift. It is kept as the "classic" preset (`--classic`), and a test checks that it still produces exactly the same output. Its results are below; the realism pass above shows which of them held up.
+
+![The classic model: 48 hours compressed into 16 seconds](media/swarm.gif)
 
 ### One run, by the numbers (seed 42, 8 robots, 1 charging bay, 48 hours)
 
@@ -146,12 +189,15 @@ An **ablation** switches off one part at a time and measures what's lost. Here i
 | Idea | File |
 |---|---|
 | Gaussian-process sensor fusion (grade map and leachability map) | [sim/belief.py](sim/belief.py) |
+| Sensors, lab assays, XRF calibration and grade control | [sim/sensing.py](sim/sensing.py) |
+| Radio link budget and the self-healing beacon mesh | [sim/radio.py](sim/radio.py) |
+| Every realistic parameter, with its source | [sim/config.py](sim/config.py) (`SimConfig.realistic`), [docs/scale_sheet.md](docs/scale_sheet.md) |
 | Ant rules: face scoring, nest rule, collisions, charger queue | [sim/swarm.py](sim/swarm.py), [sim/robot.py](sim/robot.py) |
 | Beacon pheromones: evaporation by time decay, diffusion by gossip | [sim/pheromones.py](sim/pheromones.py) |
 | Leach kinetics, mass and energy balance, delayed batch results | [sim/processing.py](sim/processing.py) |
 | The tick loop that ties it together, including the feedback step | [sim/simulation.py](sim/simulation.py) |
-| Procedural mine: veins, carbonate zones | [sim/mine_map.py](sim/mine_map.py) |
-| Invariants: determinism, one robot per cell, battery limits, mass balance, GP | [tests/test_sim.py](tests/test_sim.py) |
+| Procedural mine: veins, carbonate zones, rock strength, span limits, backfill | [sim/mine_map.py](sim/mine_map.py) |
+| Invariants: determinism, one robot per cell, battery limits, mass balance, GP, radio, the classic fingerprint | [tests/test_sim.py](tests/test_sim.py) |
 
 The code is plain Python classes (`MineMap`, `Robot`, `SwarmManager`, `GPBelief`, `BeaconNetwork`, `LeachColumn`, `Simulation`) on numpy and scipy. Each run also writes a per-tick replay log for a 3D viewer.
 
@@ -160,53 +206,39 @@ The code is plain Python classes (`MineMap`, `Robot`, `SwarmManager`, `GPBelief`
 ```bash
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
-venv/bin/python scripts/run_sim.py --seed 42 --classic   # the published GIF + charts into media/ (~30 s)
-venv/bin/python scripts/what_if.py               # fleet x charger sweep (~3 min, parallel)
-venv/bin/python scripts/ablation.py              # rule ablation (~2 min, parallel)
-venv/bin/python -m pytest tests/                 # invariants
+venv/bin/python scripts/run_sim.py --seed 42             # realistic model, one week: GIF + charts into media/realistic/ (~4 min)
+venv/bin/python scripts/run_sim.py --seed 42 --classic   # the first version: GIF + charts into media/ (~30 s)
+venv/bin/python scripts/step7.py --report                # re-draw the step 7 comparison from saved runs
+venv/bin/python -m pytest tests/                         # invariants (~1 min)
 ```
 
-Every run is **seeded and deterministic**: the same seed gives byte-identical results. Try `--robots 12 --bays 2`, or `--no-feedback`.
+Every run is **seeded and deterministic**: the same seed gives byte-identical results. Try `--bays 2` or `--no-feedback`. The realism comparisons (`scripts/step7.py`, `step8.py`, `sensing.py`, `ground_control.py`, `radio.py`) run hundreds of one- to two-week mines and take one to two hours each on a laptop; `scripts/overnight.sh` runs them all.
 
-**Playable demo (prototype):** `venv/bin/pip install -r requirements-game.txt`, then `venv/bin/python -m game`. You change the fleet live and watch the charger bottleneck appear. See [game/README.md](game/README.md).
+**Playable demo (prototype, classic model):** `venv/bin/pip install -r requirements-game.txt`, then `venv/bin/python -m game`. You change the fleet live and watch the charger bottleneck appear. See [game/README.md](game/README.md).
 
 ## Honest limits
 
-- **Illustrative, not calibrated.** Grades, kinetics, battery and speeds are chosen to make the dynamics visible. They aren't fitted to a real mine.
-  - The mine is a fictional 30 m × 20 m slice of a vein system.
+- **Illustrative, not calibrated.** The realistic values are sourced estimates (see the [scale sheet](docs/scale_sheet.md)), but nothing is fitted to a real mine. Use the model to compare designs on the same mines, not to forecast tonnes or costs.
+  - The mine is a fictional 30 m × 20 m horizontal slice of a vein system.
   - Grades are the same order of magnitude as real narrow-vein REE deposits (e.g. about 0.65% TREO reported at Bokan Mountain, Alaska).
+  - The robot is a research concept: no commercial machine narrower than about 1.1 m hauls rock today. It is scaled down from the smallest real machines, in the line of EU research robots such as ROBOMINERS.
 - **Optimistic plant.** Real vein minerals such as monazite and bastnäsite usually need much harsher processing than this 35 °C dilute-acid leach (e.g. concentrated acid at a few hundred °C). The leach column stands in for "the plant" so the feedback loop can be studied.
-- **Fast feedback.** Batch results come back after one hour. Real assay turnaround is usually longer.
-- **Ideal comms (for now).** Every robot shares the map instantly. A degraded-comms mode, where maps sync only when robots meet or return to the portal and the beacons carry coordination, is next.
-- **Simplified physics.** It's a 2D grid with one robot per tunnel cell. Robots stuck head-on in a single-lane drift eventually squeeze past each other, counted as congestion. There's no rock mechanics, ventilation or water.
-- **Scale and energy aren't physically consistent yet.**
-  - The robots work in 0.5 m × 0.7 m drifts, yet each one carries about 1.9 t per trip. Real loaders carry about 1 t and are at least 1.1 m wide.
-  - Breaking rock costs about 0.7 kWh per m³. Our own estimate for robot-scale hard-rock breaking is tens of kWh per m³.
-  - Robots travel only 0.5 m per minute.
-  - So the absolute kg and kWh figures aren't physically meaningful. What the model supports is comparisons between variants on the same mines.
-- **Sensing and beacons pass through rock.**
-  - Robots read grade up to 1 m into solid rock. Real XRF reads only the exposed surface; natural gamma reaches roughly the outer 15 cm.
-  - Beacons link through rock. Real short-range radio follows the tunnel and fades at corners.
-- **No grade-control error or ground support.**
-  - Loads are sorted on their true grade, so ore is never misclassified.
-  - There are no span limits, pillars or backfill.
-  - The "keep tunnels narrow" rule also leaves some known ore in the tunnel walls.
-- **A realism pass is in progress.** It works from a sourced scale sheet and adds:
-  - drift-and-fill with span limits and backfill;
-  - a hidden rock-strength field;
-  - tethered diggers with battery haulers and scouts;
-  - surface-only sensing;
-  - beacons that link along tunnels.
-
-  The current model will stay available as a "classic" setting, so these results can still be reproduced.
+- **Fast plant feedback.** Leach batch results come back after one hour. Real turnaround is usually longer. (Lab assays of the rock already take a realistic 36 hours.)
+- **Perfect positioning.** Every robot knows exactly which 0.5 m cell it's in. Real robots would fuse odometry, lidar and beacon ranging, which is plausible but not modelled; a Kalman-filter experiment is on the roadmap ([how_it_works §9](docs/how_it_works.md#9-how-a-robot-knows-where-it-is-and-where-to-go)).
+- **The map still has a home.** The realistic model fuses the map at the portal and relays it over the beacons. A true swarm, with no central map at all, is the next comms experiment.
+- **A 2D slice.** One horizontal level, one robot per tunnel cell, span limits instead of rock mechanics, and no ventilation or water.
+- **Some mines are fragile.** On about 1 mine in 7 the swarm stalls for days. Results are therefore reported over 20 mines, with paired statistics and the worst case, never a single run.
 
 ## Roadmap
 
 - [x] Python 2D twin: GP mapping, ant-rule swarm, beacons, plant feedback, KPIs, what-if, ablation
 - [x] Playable game demo (pygame prototype): live fleet controls, scoreboard, challenge mode
-- [ ] **Realism pass** (in progress): realistic robot scale and rock-breaking energy, tethered vs. battery power, drift-and-fill with span limits and backfill, surface-only sensing, grade-control error, beacons limited to line of sight
+- [x] **Realism pass** (7 steps): robot scale, rock strength, tethered vs. battery power, drift-and-fill with span limits, realistic sensing and lab assays, radio along the tunnels, the map at the portal, fleet sizing on 20 mines
 - [ ] **Godot 4 3D view**: replay the run log as a minimalist "digital factory" scene
-- [ ] Degraded-comms experiment (ideal vs. degraded vs. degraded + pheromones)
+- [ ] Swarm-only comms: no central map, robots merge what they know when they meet (does that make pheromones pay again?)
+- [ ] Fragile mines: why the swarm stalls on about 1 mine in 7, and a fix judged on the worst case
+- [ ] GPS-denied localisation with a Kalman filter
+- [ ] Playable demo on the realistic model
 - [ ] Economic objective (price oxide, acid and energy), so the feedback loop is judged on margin
 - [ ] Bayesian optimisation vs. classic DOE on leach conditions (pH, temperature, particle size)
 - [ ] Bioreactor version of the plant, with slower kinetics and longer feedback delays

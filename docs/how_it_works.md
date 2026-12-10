@@ -66,7 +66,7 @@ Each robot scores rock with an **upper confidence bound (UCB)**:
 Other terms in the score:
 - **Look-ahead:** a face is worth the best rock just *behind* it.
 - **Travel cost:** subtracted from the score.
-- **Pheromone pull:** a bonus near strong trails.
+- **Pheromone pull:** a bonus near strong trails. In the realistic model, smell can only *rank* faces the map already rates worth digging; it can't open one on its own (section 8 explains why).
 - **Crowding:** a penalty for faces other robots are already heading to.
 - **Widening:** a penalty for widening a tunnel through waste, which keeps exploration drifts narrow.
 
@@ -94,11 +94,13 @@ Rejected alternatives:
 
 Corners need no special rule. The straight line between two radios around a bend cuts the rock at the inside corner, which is why measured corner losses behave like a cliff. Robots drop the next beacon while they can still hear the last one, the lesson SubT teams learned the hard way. Each beacon knows whether it has a route back to the portal, so when backfill cuts the chain, the next robot through repairs it.
 
-**Is the map really shared instantly?** In the model, yes: every reading goes straight into one shared GP map, refit every 10 minutes, and every robot sees it. Positions and the faces robots are heading for are shared the same way. Physically, that only works if the data travels over the beacons:
+**Is the map really shared instantly?** In the classic model, yes: every reading goes straight into one shared GP map, refit every 10 minutes, and every robot sees it. Positions and the faces robots are heading for are shared the same way. Physically, that only works if the data travels over the beacons:
 - **The realistic architecture.** Readings hop over the beacon mesh to a computer at the portal, which fuses the map and sends it back down the mesh. That's how DARPA SubT teams and real mine fleet systems work: a base station merges the maps, and robots keep working on their own when they drop out of contact.
 - **Speed isn't the problem.** A reading is a few bytes, and the whole 60 × 40 map is under about 10 kB, a fraction of a second over BLE even across many hops. The 10-minute map refit is slower than the radio.
-- **Connection is the problem.** With realistic radio, robots can reach the portal 99.7% of the time. So "instant" is a fair approximation *with* this beacon chain, but the model still wrongly lets a robot in a blackout see fresh data.
-- **How swarm-like is that?** It's central knowledge with decentralised decisions: each robot still chooses for itself, but from a shared map. Real ants have no shared map at all. The backlog's comms experiment compares the two: map via the portal with blackouts, against swarm only, where each robot and beacon holds its own piece of the map and robots merge what they know when they meet. A degraded-comms mode, where maps only sync when robots meet or return to the portal and pheromones carry the coordination, is the first stretch item.
+- **Connection is the problem.** With realistic radio, robots can reach the portal 99.7% of the time.
+- **What the realistic model does (step 7).** The map lives at the portal. A robot out of radio contact holds its readings until it reconnects and keeps deciding from the last copy of the map it received. Sensor noise is drawn when the reading is taken, so only the delivery time changes.
+- **What that cost.** Nothing measurable: on 16 of 20 mines the result was identical to instant sharing, because blackouts are rare and short: a median of 11 a week across the fleet, the longest typically an hour (2.5 hours at worst), and a robot decided from an old map only once or twice a week.
+- **How swarm-like is that?** It's central knowledge with decentralised decisions: each robot still chooses for itself, but from a shared map. Real ants have no shared map at all. The next comms experiment is the other end of the ladder: swarm only, where each robot and beacon holds its own piece of the map, robots merge what they know when they meet, and pheromones carry the coordination.
 
 ## 6. The leach column: kinetics and the mass and energy balance
 
@@ -123,13 +125,20 @@ Each 48-hour run takes about 15 s, and they run in parallel, so a few hundred va
 
 ## 8. What the experiments found (so far)
 
-See the README for the charts. The honest headline:
+See the README for the charts. The honest headline, first for the classic model:
 - **Pheromone recruitment helps.** Same mines, same fleet, trails switched off: about 5–10% less oxide recovered and more dilution.
 - **The leach feedback loop is a *quality* lever, not a throughput lever.**
   - It raises plant recovery (about +1 point in the default mine, about +4 points in a mine with stronger carbonate zones).
   - The swarm then leaves some rich but poorly leaching rock in the ground, so total oxide is flat to slightly down.
   - Whether that's worth it depends on acid cost, which isn't priced yet. The next modelling step is an economic objective (margin, not kilograms).
 - **The charger is a bottleneck only past a certain fleet size.** See the what-if chart.
+
+And on the realistic model (step 7, 20 mines × 7 days, each mine compared with itself):
+- **Pheromones stopped paying, and at first they hurt.** A trail's smell reaches every face along the haul drift, waste faces included. Under the classic rule, smell alone could lift a waste face over the forager's bar. In the classic model that cost a minute; in hard rock it costs hours. On the worst mine the diggers averaged 45 minutes per cell instead of 27 and mined a quarter of the ore.
+  - **The fix comes from the ants.** Ants follow a trail *to* the food; they don't harvest the trail's edges. So smell may now rank faces the map already rates worth digging, but can't open one on its own. That recovered most of the loss (about +8% oxide in total over 20 mines).
+  - **With a good shared map, trails add little.** Pheromones off and the new rule are statistically level. Probe holes, lab assays and the map at the portal already tell the swarm where the ore is. Pheromones should earn their keep when the map *can't* be shared: the swarm-only comms experiment is the real test.
+- **The plant feedback loop stopped mattering.** A fleet that mines the whole slice in a week has nothing to choose between, so a leachability map changes nothing. Geometallurgy pays when there's more ore than capacity and the mine has to choose what to dig first.
+- **A few mines are fragile.** On about 1 mine in 7 the swarm stalls for days because it hasn't found part of the vein. Which mines stall shifts with small rule changes. Self-organising systems are like that: judge rules on many mines and on the worst cases, not one showcase run.
 
 ## 9. How a robot knows where it is, and where to go
 
@@ -160,4 +169,5 @@ To know which cell it's in, a robot needs about ±0.25 m. Lidar matching plus be
   - Decisions made by each robot from local rules.
   - Beacons dropped along the trail.
   - With realistic radio, pheromones are *more* ant-like than before: like a real trail, they can only be sensed close by, and only along the tunnels, never through rock.
-- **Not ant-like:** ants have no shared map. Our swarm shares a GP grade map and a tunnel map, which is closer to a colony with a perfect memory than to real ants. The degraded-comms experiment (backlog) tests how much of the swarm's performance survives on local information alone.
+  - A trail recruits robots *to* proven ore; it doesn't make the rock beside it look like ore (step 7).
+- **Not ant-like:** ants have no shared map. Our swarm shares a GP grade map and a tunnel map, which is closer to a colony with a perfect memory than to real ants. That's also why pheromones add little in the realistic model: the shared map already does their job. The swarm-only comms experiment (backlog) tests how much survives on local information alone, and whether the trails then matter.

@@ -3,28 +3,32 @@
 These ideas are parked for later and are not built. They're roughly ordered by how soon they'd add value.
 
 ## Next (stretch, before January)
-1. **Comms realism: who knows what, and when.** Today every reading reaches one shared map at once (how_it_works §5). Three levels to compare:
-   - **Ideal:** today's model.
-   - **Via the portal:** readings travel over the beacon mesh to the portal, which fuses the map and sends it back. A robot in a blackout keeps its last copy and buffers its readings until it reconnects (a "data mule"). The physics supports this as the realistic default, because the mesh reaches the portal over 99% of the time.
-   - **Swarm only:** no portal brain.
+1. **Comms realism: who knows what, and when.** Three levels to compare (how_it_works §5):
+   - **Ideal:** the classic model; every reading reaches one shared map at once.
+   - ~~**Via the portal**~~ (built in realism step 7, now the realistic default): readings travel over the beacon mesh to the portal, which fuses the map and sends it back. A robot in a blackout keeps its last copy and holds its readings until it reconnects. Result: identical to ideal on 16 of 20 mines, because the mesh reaches the portal over 99% of the time.
+   - **Swarm only:** no portal brain. This is the rung where pheromones should earn their keep: on the realistic mine with a shared map they add nothing measurable (step 7).
      - Each robot keeps its own map.
      - Beacons store the readings made near them, so the tunnel itself holds the memory, like pheromones.
      - Robots merge what they know when they meet.
      - Every reading has an ID, so merging is a set union and nothing is double-counted.
      - Merging is the same Gaussian fusion maths as the GP (in "information form", the Kalman filter's twin).
    - The question: how much does the shared map matter vs. pheromones, *ideal* vs. *swarm only, no pheromones* vs. *swarm only + pheromones*?
-2. **GPS-denied localisation with a Kalman filter** (a hands-on Kalman filter build). Today every robot knows its cell exactly (how_it_works §9).
+2. **Fragile mines: why the swarm stalls on about 1 mine in 7.** On those mines it hasn't found part of the vein, diggers sit idle 12–25% of the time, and which mines stall shifts with small rule changes (step 7).
+   - Find the mechanism: development rule, haulage backlog pausing development, scouts' probe choice, or traffic.
+   - Candidate fixes: a scout rule that probes toward the largest unexplored area, or development that keeps going while the map has big unknown zones.
+   - Judge any fix on 20+ mines and the worst-mine outcome, not the median.
+3. **GPS-denied localisation with a Kalman filter** (a hands-on Kalman filter build). Today every robot knows its cell exactly (how_it_works §9).
    - Give each robot drifting dead reckoning (odometry and gyroscope).
    - Correct it with lidar scan-matching against the tunnel map, UWB ranging to beacons, and a reset at the portal, in a Kalman filter.
    - Measure when position error starts costing ore: overbreak, or digging the wrong cell.
-3. **Learn the gamma proxy (a calibrated soft sensor).** Pairs of gamma readings and lab assays at the same cells teach the swarm the local thorium-to-REE ratio, as a second GP map (regression kriging / co-kriging). Gamma then goes from a biased proxy to a calibrated soft sensor, the same move the lab already makes for XRF. The ratio map is useful on its own: it separates monazite-rich from bastnäsite-rich zones, which matters to the plant (thorium handling, leach behaviour).
-4. **Process track: the leach column as a ChemE/biotech plant** (highlight).
+4. **Learn the gamma proxy (a calibrated soft sensor).** Pairs of gamma readings and lab assays at the same cells teach the swarm the local thorium-to-REE ratio, as a second GP map (regression kriging / co-kriging). Gamma then goes from a biased proxy to a calibrated soft sensor, the same move the lab already makes for XRF. The ratio map is useful on its own: it separates monazite-rich from bastnäsite-rich zones, which matters to the plant (thorium handling, leach behaviour).
+5. **Process track: the leach column as a ChemE/biotech plant** (highlight).
    - **Leach soft sensor:** estimate dissolved REE in real time from pH, ORP and conductivity, corrected by delayed solution assays (the process-plant "bias update", the same idea as the lab-calibrated XRF).
    - **Then optimise the column:** BO vs. DOE (next item), and a bioleach option (Monod growth, organic-acid production) with its longer feedback delay.
    - Together these bring classic process optimisation into the twin.
-5. **BO vs. DOE on the leach column.** Find the best pH, temperature and particle size with Bayesian optimisation, and compare it with a full-factorial DOE on how many experiments each needs.
-6. **Genetic algorithm ("directed evolution of the swarm").** Evolve κ, the scout fraction, pheromone deposit and evaporation, battery threshold, bucket size, fleet size and number of bays. Fitness is a weighted score of mission success, map quality, energy and failures.
-7. **Economic objective.** Price the oxide ($/kg), acid consumption (rising with carbonate content), heating energy and robot capex. Then the feedback loop and the fleet sizing are judged on margin, not kilograms.
+6. **BO vs. DOE on the leach column.** Find the best pH, temperature and particle size with Bayesian optimisation, and compare it with a full-factorial DOE on how many experiments each needs.
+7. **Genetic algorithm ("directed evolution of the swarm").** Evolve κ, the scout fraction, pheromone deposit and evaporation, battery threshold, bucket size, fleet size and number of bays. Fitness is a weighted score of mission success, map quality, energy and failures.
+8. **Economic objective.** Price the oxide ($/kg), acid consumption (rising with carbonate content), heating energy and robot capex. Then the feedback loop and the fleet sizing are judged on margin, not kilograms.
 
 ## Later
 - **3D "factory game" view (Godot, then Unreal).** The full art direction is in [game_vision.md](game_vision.md): hidden fields as visuals, three distinct robots, beacons and radio links, dust, sparks, the bubbling leach column. Effects are cosmetic only.
@@ -38,7 +42,7 @@ These ideas are parked for later and are not built. They're roughly ordered by h
 - **Leach kinetics:** a shrinking-core model with mass-transfer limits. States: [C_REE_liquid, C_REE_solid, biomass, pH]. Arrhenius kinetics and Langmuir uptake.
 - **Bioreactor instead of an acid leach (the "fungus garden" made literal).** Organic-acid-producing microbes (e.g. *Gluconobacter oxydans*) leach the ore, and lanmodulin-style proteins could capture REE selectively. Model Monod growth, acid production and leach kinetics. Compare acid leach vs. bioleach on kWh/kg, reagent per kg, residence time and recovery. Bioleaching is slower, so batch results come back later: test how a longer feedback delay slows the swarm's learning.
 - **Other feedstocks:** copper mine waste, tailings, coal ash.
-- **Heterogeneous swarm (castes):** separate scout, digger and hauler morphologies, possibly evolved per mine. In bigger mines, haul distance grows, so a dedicated hauler caste (no cutter, bigger bucket) should pay off.
+- **Heterogeneous swarm (castes):** scouts, diggers and haulers are separate roles since realism step 3. Still open: evolving their designs per mine, and bigger mines where haul distance grows.
 - **"Replete" robots:** honeypot ants have repletes, workers that store food in their own bodies for the colony. The robot version is a mobile battery and ore buffer parked at a tunnel junction. It tops up passing robots, so the charger comes to the swarm. It's a direct attack on the charger bottleneck.
 - **Colony growth and scale-up:** reinvest output into new robots and new leach capacity (e.g. containerised fabrication at the mine). Find when growth pays back. Extend the mass and energy balance to a full-size mine to test feasibility.
 - **Central dispatcher comparison:** a central auction-based dispatcher vs. the decentralised ant rules, under good and bad comms.
@@ -47,4 +51,4 @@ These ideas are parked for later and are not built. They're roughly ordered by h
 ## Open questions
 - Which real sensor can tell economically useful REE mineralisation apart in a dusty tunnel, rather than just picking up indirect proxies?
 - Should mining and hauling be separate robot types?
-- Do pheromone rules still earn their place once the sim gets more serious, or do task allocation, model-predictive control (MPC) or reinforcement learning (RL) take over?
+- Do pheromone rules still earn their place once the sim gets more serious, or do task allocation, model-predictive control (MPC) or reinforcement learning (RL) take over? Step 7's partial answer: with a shared map, trails add little; the test that matters is swarm-only comms.
