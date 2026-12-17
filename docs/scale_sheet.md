@@ -435,7 +435,7 @@ Other default-world numbers: ore in the slice 98 t (median; 38–145 t), probe m
 ## Steps still to come
 
 - **Fix the head-on deadlock** between tethered diggers (step 9), then re-run the fragile mines and judge the fix on the worst case.
-- **A stopping rule.** On the GIF's mine, oxide stops rising around day 5, but the swarm keeps driving barren exploration drifts for the rest of the fortnight. Stop exploring when the expected ore behind the next face no longer pays for breaking it.
+- **A stopping rule.** On the GIF's mine, oxide stops rising around day 5, but the swarm keeps driving barren exploration drifts for the rest of the fortnight. Stop exploring when the expected ore behind the next face no longer pays for breaking it. One framing: a newsvendor trade-off between the cost of stopping too early (ore left behind) and of mining too long (waste broken, robot-days).
 - **Swarm-only comms:** no portal brain; robots merge maps when they meet. The rung where pheromones should matter again.
 - **Firm up step 8's estimates** (drill spacing, fault offsets, vein continuity, field pXRF precision) from library sources.
 - **Playable demo on the realistic model.**

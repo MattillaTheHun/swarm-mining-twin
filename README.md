@@ -4,7 +4,7 @@
 
 ![A swarm of robots maps and mines a hidden rare-earth vein](media/realistic/swarm.gif)
 
-*Two weeks underground compressed into 14 seconds (realistic model, honest geology, seed 42).*
+*A week underground compressed into 14 seconds (realistic model, honest geology, seed 42). The full two-week run is [further down](#honest-limits).*
 - **Left:** the hidden ore body. Light grey is tunnel the robots dug; dark squares are backfill.
 - **Middle:** what the swarm believes, built only from noisy sensor readings. Fog means "we don't know yet". Amber halos are pheromone trails; thin blue lines are the beacons' radio links back to the portal.
 - **Right:** how unsure the swarm still is.
@@ -219,6 +219,7 @@ The code is plain Python classes (`MineMap`, `Robot`, `SwarmManager`, `GPBelief`
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
 venv/bin/python scripts/run_sim.py --seed 42             # realistic model, two weeks: GIF + charts into media/realistic/ (~6 min)
+venv/bin/python scripts/run_sim.py --seed 42 --ticks 10080 --frame-every 60   # the one-week GIF at the top of this page
 venv/bin/python scripts/run_sim.py --seed 42 --classic   # the first version: GIF + charts into media/ (~30 s)
 venv/bin/python scripts/step7.py --report                # re-draw the step 7 comparison from saved runs
 venv/bin/python -m pytest tests/                         # invariants (~1 min)
@@ -240,7 +241,11 @@ Every run is **seeded and deterministic**: the same seed gives byte-identical re
 - **The map still has a home.** The realistic model fuses the map at the portal and relays it over the beacons. A true swarm, with no central map at all, is the next comms experiment.
 - **A 2D slice.** One horizontal level, one robot per tunnel cell, span limits instead of rock mechanics, and no ventilation or water.
 - **Some mines are fragile, and part of the reason is a known bug.** In step 9, three runs out of 360 froze for good, none of them on the default fleet. In the one traced tick by tick, two tethered diggers met head-on in a one-lane drift, and the squeeze-past rule never fired because both kept re-choosing their route. The haulers queued behind them for the rest of the run. The other two show the same signature. Results are reported over 20 mines, with paired statistics and the worst case, never a single run, and the fix is next on the roadmap.
-- **No stopping rule.** The swarm keeps exploring after the vein is mined out. On the GIF's mine, oxide stops rising around day 5, but the swarm digs barren drifts for the rest of the fortnight, so 73% of all the rock it breaks is waste. A real mine would stop when more exploration no longer pays.
+- **No stopping rule.** The swarm keeps exploring after the vein is mined out. On the GIF's mine, oxide stops rising around day 5, but the swarm digs barren drifts for the rest of the fortnight, so 73% of all the rock it breaks is waste. A real mine would stop when more exploration no longer pays. The full two-week run shows it:
+
+  ![The same mine over two weeks: output flattens by day 5 while the swarm keeps digging](media/realistic_14d/swarm.gif)
+
+  *The same mine over the full two weeks (frame every 2 hours). Its KPI chart: [media/realistic_14d/kpis.png](media/realistic_14d/kpis.png).*
 
 ## Roadmap
 
@@ -250,7 +255,7 @@ Every run is **seeded and deterministic**: the same seed gives byte-identical re
 - [ ] **Godot 4 3D view**: replay the run log as a minimalist "digital factory" scene
 - [ ] Swarm-only comms: no central map, robots merge what they know when they meet (does that make pheromones pay again?)
 - [ ] Fragile mines: fix the head-on deadlock between tethered diggers, and judge the fix on the worst case
-- [ ] A stopping rule: stop exploring when the expected ore behind the next face no longer pays for breaking it
+- [ ] A stopping rule: when is a slice "done"? Frame it like the newsvendor problem, with the cost of stopping too early (ore left in the ground) against the cost of mining too long (waste broken, robot-days), and run the trade-off as scenarios
 - [ ] GPS-denied localisation with a Kalman filter
 - [ ] Playable demo on the realistic model
 - [ ] Economic objective (price oxide, acid and energy), so the feedback loop is judged on margin
