@@ -334,8 +334,12 @@ def render_kpis(sim, path, summary):
     found = k.series("ore_found_pct")
     ax.plot(h, known, color=S.STATE_COLORS["travel"], label="Mine area known (std < 0.2% TREO)")
     ax.plot(h, found, color=S.STATE_COLORS["dig"], label="Ore cells correctly flagged")
-    for y_, lab in ((known, "area known"), (found, "ore found")):
-        ax.annotate(f"{lab} {y_[-1]:.0f}%", (h[-1], y_[-1]), xytext=(-4, -12 if y_[-1] > 85 else 6),
+    # end labels: the higher line's label above it (below if there is no room), the lower one beneath
+    top, bot = sorted(((known, "area known"), (found, "ore found")), key=lambda p: -p[0][-1])
+    room = top[0][-1] <= 95
+    close = top[0][-1] - bot[0][-1] < 8
+    for (y_, lab), dy in ((top, 6 if room else -12), (bot, -24 if close and not room else -12)):
+        ax.annotate(f"{lab} {y_[-1]:.0f}%", (h[-1], y_[-1]), xytext=(-4, dy),
                     textcoords="offset points", ha="right", fontsize=8, color=S.INK)
     ax.set_ylim(0, 105)
     ax.set_title("The fog lifting: map confidence (%)")

@@ -333,7 +333,7 @@ Robot-days per slice = robots × median days to 80%, a rough capital measure tha
 
 ## Step 8: honest exploration
 
-Steps 1–7 gave the swarm a kind world. Its veins were smooth and continuous, one always started near the portal, and a probe hole's reading came back at once with no bias. Real narrow veins are erratic, and real probe cuttings are a poor sample. Step 8 removes both kindnesses and measures what exploration costs. Every new setting defaults to off, so the step 7 world is unchanged.
+Steps 1–7 gave the swarm a kind world. Its veins were smooth and continuous, one always started near the portal, and a probe hole's reading came back at once with no bias. Real narrow veins are erratic, and real probe cuttings are a poor sample. Step 8 removes both kindnesses and measures what exploration costs. Every new setting defaulted to off, so the step 7 world was unchanged. Since step 9, rough geology, pXRF probe chips and the map-bias fix are the realistic default; `KIND_WORLD` in `sim/config.py` restores the step 7 world.
 
 | Parameter | Step 8 setting | Basis | Flag |
 |---|---|---|---|
@@ -380,12 +380,62 @@ Steps 1–7 gave the swarm a kind world. Its veins were smooth and continuous, o
   - 2 m holes instead of 4 m cost about 0.6 days and slightly less oxide: lower on 15 of 20 mines, −2.7% on the median, not significant (p = 0.17). One mine stays under 80% mined.
   - **4 m stays the default.** A 2 m drill is a real design option for a smaller robot, at a cost of about half a day per slice.
 - **Scouting capacity isn't the constraint; the geology is.** A third scout added nothing (80% at 7.25 days, p = 0.60). Dropping to one held level: oxide on par (p = 0.90), 80% at 6.6 days instead of 6.5, and 36% fewer probe metres per tonne. One mine stayed under 80% mined, against none with two scouts, a hint that the second scout is insurance on fragile mines.
-- **The map was biased low, and the fix helps.** With error proportional to the reading, a low reading looked precise and outvoted a high one. A floor of ±15% of 0.15% TREO on every reading's error fixes this. It finds more of the vein (93% vs 90%), lowers waste to 3.9 t/t, and gives more oxide on 15 of 20 mines (p = 0.017). It is the only step 8 change that pays off clearly. It is a candidate default for the next re-baseline: it changes every realistic result and the GIF, so it waits for review.
+- **The map was biased low, and the fix helps.** With error proportional to the reading, a low reading looked precise and outvoted a high one. A floor of ±15% of 0.15% TREO on every reading's error fixes this. It finds more of the vein (93% vs 90%), lowers waste to 3.9 t/t, and gives more oxide on 15 of 20 mines (p = 0.017). It is the only step 8 change that pays off clearly. It became the default in step 9.
+
+## Step 9: the re-baseline (the honest world becomes the default)
+
+Step 8 showed that steps 1–7 ran in a kind world. Step 9 makes the honest one the default and re-checks the main lessons of steps 7 and 8 in it.
+
+| Setting | Before (steps 1–8) | Default from step 9 | Why |
+|---|---|---|---|
+| Geology | smooth veins, one beside the portal | **rough**: barren stretches, pinch and swell, nugget scatter, 2 faults; no vein placed at the portal | step 8 sources; real narrow veins are erratic |
+| Probe chip assay | instant, unbiased | **pXRF on the spot**, each scout's analyser off by its own factor | step 8 sources; how field crews read chips |
+| Map error model | error proportional to the reading | **with a floor** (±15% of 0.15% TREO) | step 8: removes a low bias, +oxide on 15 of 20 mines |
+| Fleet | 2 scouts · 2 diggers · 4 haulers · 1 bay | unchanged | one scout matched two, but two is insurance against a breakdown the model doesn't simulate |
+| Default run | 7 days, GIF frame every hour | **14 days**, GIF frame every 2 hours | rough slices take about twice as long to mine out |
+
+The new default is exactly step 8's "rough geology, pXRF, map no longer biased low" setup: its 20 runs came out byte-identical in both batches.
+
+**The experiment** (`venv/bin/python scripts/step9.py`, 20 mines × 14 days, 18 setups): the default; 3 or 6 haulers, 3 diggers, 1 or 3 scouts, 2 charging bays; pheromones off, the old smell rule, plant feedback off, ideal comms; all-battery and 2030 battery packs; no probes, probe chips to the lab, 2 m probes, surface holes every 15 m, and the old error model. Final oxide saturates in two weeks, so the main test is now paired on **days to 80%**: a Wilcoxon signed-rank test per mine, with a mine that never reaches 80% counted as just past the end.
+
+**What it showed** (from `venv/bin/python scripts/step9.py --report`; medians over 20 mines; each mine compared with itself under the default):
+
+| Setup | Robots | Days to 10% | Days to 80% | Change in days, median mine | Slower / faster mines | p (days) | Oxide vs default | p (oxide) | Robot-days per slice |
+|---|---|---|---|---|---|---|---|---|---|
+| **Default (honest world)** | 8 | **2.25** | **6.4** | — | — | — | **413 kg** | — | **51** |
+| 3 haulers | 7 | 2.25 | 7.6 | **+0.6** | 17 / 2 | **0.001** | +0.4% | 0.22 | 53 |
+| 6 haulers | 10 | 2.0 | 5.6 | −0.25 | 6 / 12 | 0.34 | +0.9% | 0.08 | 56 |
+| 3 diggers | 9 | 2.0 | 6.25 | 0 | 8 / 7 | 0.59 | +0.4% | 0.22 | 56 |
+| 1 scout | 7 | 2.0 | 7.1 | 0 | 9 / 6 | 0.30 | +0.8% | 0.17 | 50 |
+| 3 scouts | 9 | 1.9 | 6.1 | +0.1 | 10 / 6 | 0.29 | −0.5% | 0.60 | 55 |
+| 2 charging bays | 8 | 2.0 | 6.6 | 0 | 9 / 8 | 0.23 | +0.8% | 0.25 | 53 |
+| Pheromones off | 8 | 1.6 | 5.9 | 0 | 8 / 8 | 0.62 | +0.4% | 0.22 | — |
+| Old smell rule | 8 | 2.75 | 7.25 | **+1.75** | 19 / 0 | **< 0.001** | −0.6% | 0.25 | — |
+| Plant feedback off | 8 | 2.1 | 6.1 | +0.1 | 10 / 3 | 0.08 | +0.9% | 0.13 | — |
+| Ideal comms | 8 | 2.25 | 6.4 | 0 | 0 / 1 | 0.32 | 0% | 0.35 | — |
+| All battery | 8 | 8.5 | never (19 of 20) | — | 19 / 0 | **< 0.001** | **−67%** | **< 0.001** | — |
+| All battery, 2030 packs | 8 | 5.9 | never (13 of 20) | — | 19 / 0 | **< 0.001** | **−17%** | **< 0.001** | — |
+| No probe holes | 8 | 3.0 | 8.9 | **+2.75** | 18 / 1 | **< 0.001** | −0.2% | 0.43 | — |
+| Probe chips to the lab (36 h) | 8 | 3.25 | 7.25 | **+1.0** | 17 / 2 | **0.001** | −0.1% | 0.99 | — |
+| 2 m probe holes | 8 | 2.5 | 7.25 | **+0.4** | 14 / 2 | **0.009** | +0.1% | 0.62 | — |
+| Surface holes every 15 m | 8 | 2.1 | 6.4 | 0 | 9 / 7 | 0.19 | +0.8% | **0.04** | — |
+| Old error model (map biased low) | 8 | 2.0 | 6.5 | +0.1 | 10 / 7 | 0.14 | −1.7% | **0.017** | — |
+
+Other default-world numbers: ore in the slice 98 t (median; 38–145 t), probe metres per tonne of ore 5.6, waste per tonne of ore 3.9 t, ore found 93%, ore mined 97% (worst mine 84%).
+
+- **Exploration lessons got stronger.** Probe holes are worth 2.75 days per slice, field pXRF beats lab assays by a day, and 4 m holes beat 2 m holes by 0.4 days, each on most of the 20 mines. In step 8 these differences showed up on medians but not on the oxide test; the paired test on days makes them clear.
+- **Fleet lessons got weaker.** Haulers still matter on the way down (3 haulers: +0.6 days on 17 of 20 mines), but extra haulers no longer clearly help: 6 haulers were 0.75 days faster on the kind world and are not significantly faster now. A third digger, a third scout, one scout fewer and a second bay all made no clear difference. The swarm is limited by finding the vein, not by moving rock.
+- **The default fleet is still the right size.** At 51 robot-days per slice, only one scout fewer was cheaper (50, no slower on the median mine). Two scouts stay for redundancy against breakdowns, which the model doesn't simulate. (The one-scout run that stalled was the traffic bug below, not a scouting failure.)
+- **Tethers still decide it.** All-battery fleets produce 67% less oxide in two weeks; with 2030 packs, 17% less, and 13 of 20 mines never reach 80%.
+- **The smell-rule fix matters more than before.** The old rule is 1.75 days slower, on 19 of 20 mines. On honest geology, a waste face beside a busy haul route costs more.
+- **Pheromones, plant feedback and instant comms: still no payoff.** All three are level with the default.
+- **The map-bias fix holds.** The old error model gives less oxide on 15 of 20 mines (p = 0.017), as in step 8.
+- **A traffic bug, found by chasing the stalls.** Three of the 360 runs froze for good (none on the default fleet): digging stopped within 3.5 days and never restarted, with haulers blocked 69–87% of the time. Traced tick by tick on one of them: two tethered diggers met head-on in a one-lane drift. Each one's "blocked" count kept resetting as it replanned or re-routed its cable, so the squeeze-past rule, which needs both counts high at once, never fired. The other two runs show the same signature. Physically, two tethered machines can't pass each other anyway, so the fix is for one to back out to a side drift.
 
 ## Steps still to come
 
+- **Fix the head-on deadlock** between tethered diggers (step 9), then re-run the fragile mines and judge the fix on the worst case.
+- **A stopping rule.** On the GIF's mine, oxide stops rising around day 5, but the swarm keeps driving barren exploration drifts for the rest of the fortnight. Stop exploring when the expected ore behind the next face no longer pays for breaking it.
 - **Swarm-only comms:** no portal brain; robots merge maps when they meet. The rung where pheromones should matter again.
-- **Fragile mines:** find why the swarm stalls on about 1 mine in 7, and judge any fix on the worst case.
-- **Re-baseline the realistic preset** with the map-bias fix (step 8). Decide whether rough geology becomes the default world and whether the fleet drops to one scout.
 - **Firm up step 8's estimates** (drill spacing, fault offsets, vein continuity, field pXRF precision) from library sources.
 - **Playable demo on the realistic model.**

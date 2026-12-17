@@ -4,7 +4,7 @@
 
 ![A swarm of robots maps and mines a hidden rare-earth vein](media/realistic/swarm.gif)
 
-*A week underground compressed into 14 seconds (realistic model, seed 42).*
+*Two weeks underground compressed into 14 seconds (realistic model, honest geology, seed 42).*
 - **Left:** the hidden ore body. Light grey is tunnel the robots dug; dark squares are backfill.
 - **Middle:** what the swarm believes, built only from noisy sensor readings. Fog means "we don't know yet". Amber halos are pheromone trails; thin blue lines are the beacons' radio links back to the portal.
 - **Right:** how unsure the swarm still is.
@@ -17,10 +17,10 @@
   1. **Sensor fusion into a shared map.** Readings from face XRF, gamma counters, probe holes, bucket XRF and delayed lab assays become one Gaussian-process grade map plus an uncertainty map. That's the fog lifting in the GIF. Lab results also recalibrate the robots' sensors as the mine is dug.
   2. **Digital pheromones on beacons.** Robots drop small beacons in the tunnels. The beacons carry "this way to ore" marks and form a radio mesh that relays the map to and from the portal.
   3. **The plant teaches the swarm, after a delay.** The robots can't sense whether rock will actually dissolve. The leach column reports each batch's recovery, and the swarm learns a map of which rock leaches well. [More below.](#the-distinctive-part-the-plant-teaches-the-swarm-after-a-delay)
-- **Made realistic, one sourced step at a time.** Robot scale, rock strength, tethered vs. battery power, span limits and backfill, real sensors, radio that follows the tunnels, and a map that lives at the portal. Every number traces to a source in the [scale sheet](docs/scale_sheet.md). The original model is kept as a "classic" preset, so every earlier result still reproduces.
-- **The operations view.** The default fleet is 2 scouts, 2 tethered diggers, 4 battery haulers and 1 charger. It delivers 80% of a 30 m × 20 m slice's ore (100–175 t, depending on the mine) to the plant in a median of about 5 days. Haulers are the lever: with 2 the slice never gets mined out within the week, and 6 are 0.75 days faster for the same robot-days. A second charger changes nothing. The bottleneck moved as the model got more real: from the charger, to haulage, to finding the vein (step 8).
+- **Made realistic, one sourced step at a time.** Robot scale, rock strength, tethered vs. battery power, span limits and backfill, real sensors, radio that follows the tunnels, a map that lives at the portal, and erratic, faulted veins that have to be found. Every number traces to a source in the [scale sheet](docs/scale_sheet.md). The original model is kept as a "classic" preset, so every earlier result still reproduces.
+- **The operations view.** The default fleet is 2 scouts, 2 tethered diggers, 4 battery haulers and 1 charger. On honest geology it delivers 80% of a 30 m × 20 m slice's ore (40–145 t, depending on the mine) to the plant in a median of about 6.4 days. The bottleneck moved as the model got more real: from the charger, to haulage, to finding the vein. Now probe holes are worth almost 3 days per slice, while a fifth and sixth hauler no longer clearly help, and a second charger changes nothing.
 - **What realism overturned.** Two favourite results from the first version didn't survive. Pheromone trails stopped paying once the shared map was good, and hurt until the rule was fixed the way real ants do it. The plant feedback loop stopped mattering once the fleet could mine everything. [The realism pass](#the-realism-pass-from-toy-model-to-sourced-model) has the details.
-- **Built like real software.** Runs are seeded and reproducible. 41 tests cover collisions, battery limits, mass balance, radio physics and a fingerprint of the classic model's output. Rules are judged on the same 20 mines with paired statistics, not on one showcase run.
+- **Built like real software.** Runs are seeded and reproducible. 42 tests cover collisions, battery limits, mass balance, radio physics and a fingerprint of the classic model's output. Rules are judged on the same 20 mines with paired statistics, not on one showcase run.
 
 *All parameters are illustrative. The realistic values are sourced estimates for comparing designs, not forecasts for a real mine.*
 
@@ -103,6 +103,7 @@ The first version (below) made the swarm's logic visible but cut physical corner
 | 6. Radio | A decibel link budget from mine-tunnel measurements; beacons dropped before contact is lost | The old rule's links went through rock half the time; the new mesh keeps robots in contact 99.7% of the time |
 | 7. Fleet and rules | The map lives at the portal; the fleet mix is sized on 20 mines; every rule is re-checked | Haulers are the lever, not chargers or diggers; pheromones and plant feedback stop paying (below) |
 | 8. Honest exploration | Erratic veins with barren stretches and faults, noisy pXRF on probe chips, optional surface drill holes | Finding the vein becomes the bottleneck; probe holes save 2.6 days per slice, surface holes another 0.9 |
+| 9. Re-baseline | Step 8's honest world becomes the default, with the map-bias fix; the main lessons re-checked | Exploration lessons get stronger, fleet lessons get weaker; tethers and the fixed smell rule still hold |
 
 ![Step 7: sizing the fleet and re-checking the rules](media/step7.png)
 
@@ -123,7 +124,18 @@ The first version (below) made the swarm's logic visible but cut physical corner
 - **Probe holes buy time, not metal.** Without them, 80% takes 9.1 days instead of 6.5; by day 14 the swarm has found the vein anyway by digging for it. Surface drill holes every 15 m bring 80% forward by another 0.9 days. It's the usual exploration trade: spend early, produce sooner.
 - **Fast, noisy assays beat slow, accurate ones for decisions.** Field pXRF on probe chips costs under 1% of oxide against perfect readings. Sending chips to the lab instead (36 h) delays the start by three-quarters of a day and makes the swarm drill 25% more while it waits, though it catches up by day 14. Real mines split the work the same way: field instruments for decisions, the lab for reconciliation.
 - **4 m probe holes stay.** 2 m holes, closer to what a small robot drill has reached so far, cost about half a day per slice.
-- **The map was biased low, and fixing it helps.** A low reading looked more precise than it was. Putting a floor under every reading's error finds more of the vein (93% vs 90%) and gives more oxide on 15 of 20 mines (p = 0.02). It is the candidate default for the next re-baseline.
+- **The map was biased low, and fixing it helps.** A low reading looked more precise than it was. Putting a floor under every reading's error finds more of the vein (93% vs 90%) and gives more oxide on 15 of 20 mines (p = 0.02). It became the default in step 9.
+
+![Step 9: the honest world becomes the default](media/step9.png)
+
+**What step 9 found** (20 mines × 14 days per setup, on the new default; each mine compared with itself, and "p" is a paired test on days to 80%):
+- **The honest world is slower and leaner.** A slice holds a median 98 t of ore instead of 136. The first 10% reaches the plant after 2.25 days instead of 1.1, and 80% after 6.4 days instead of 4.9. Each tonne of ore costs 3.9 t of waste instead of 2.4.
+- **Exploration lessons got stronger.** Without probe holes, 80% takes 2.75 days longer, slower on 18 of 20 mines (p < 0.001). Sending probe chips to the lab instead of reading them on the spot costs a day (17 of 20 mines, p = 0.001). 2 m probe holes cost 0.4 days (14 of 20, p = 0.009). Fast, noisy field readings beat slow, accurate ones for steering the swarm.
+- **Fleet lessons got weaker.** Dropping to 3 haulers still costs 0.6 days (17 of 20 mines, p = 0.001), but 6 haulers are no longer clearly faster (p = 0.34). A third digger, a third scout, one scout fewer and a second charger all made no clear difference. When finding the vein is the limit, extra hands mostly wait.
+- **Tethers and the ant-style smell rule still hold.** All-battery fleets produce 67% less oxide in two weeks and 19 of 20 mines never reach 80%; even 2030 packs leave 13 of 20 short. The old smell rule is 1.75 days slower, slower on 19 of 20 mines (p < 0.001).
+- **Still no payoff from pheromones, plant feedback or instant comms.** Each is level with the default (p = 0.62, 0.08 and 0.32). The map does the steering.
+- **The map-bias fix stays.** Without it the swarm gets less oxide on 15 of 20 mines (p = 0.017 on oxide).
+- **Robot-days per slice:** 51 for the default fleet (8 robots × 6.4 days), the lowest of the fleets tested apart from one scout fewer (50). The default keeps two scouts as insurance against a breakdown, which the model doesn't simulate yet.
 
 ## The first version (classic model)
 
@@ -206,13 +218,13 @@ The code is plain Python classes (`MineMap`, `Robot`, `SwarmManager`, `GPBelief`
 ```bash
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt
-venv/bin/python scripts/run_sim.py --seed 42             # realistic model, one week: GIF + charts into media/realistic/ (~4 min)
+venv/bin/python scripts/run_sim.py --seed 42             # realistic model, two weeks: GIF + charts into media/realistic/ (~6 min)
 venv/bin/python scripts/run_sim.py --seed 42 --classic   # the first version: GIF + charts into media/ (~30 s)
 venv/bin/python scripts/step7.py --report                # re-draw the step 7 comparison from saved runs
 venv/bin/python -m pytest tests/                         # invariants (~1 min)
 ```
 
-Every run is **seeded and deterministic**: the same seed gives byte-identical results. Try `--bays 2` or `--no-feedback`. The realism comparisons (`scripts/step7.py`, `step8.py`, `sensing.py`, `ground_control.py`, `radio.py`) run hundreds of one- to two-week mines and take one to two hours each on a laptop; `scripts/overnight.sh` runs them all.
+Every run is **seeded and deterministic**: the same seed gives byte-identical results. Try `--bays 2` or `--no-feedback`. The realism comparisons (`scripts/step7.py`, `step8.py`, `step9.py`, `sensing.py`, `ground_control.py`, `radio.py`) run hundreds of one- to two-week mines and take one to six hours each on a laptop; `scripts/overnight.sh` runs them all. Steps 5–8 keep the kinder world they were published in (`KIND_WORLD` in `sim/config.py`), so their numbers still reproduce.
 
 **Playable demo (prototype, classic model):** `venv/bin/pip install -r requirements-game.txt`, then `venv/bin/python -m game`. You change the fleet live and watch the charger bottleneck appear. See [game/README.md](game/README.md).
 
@@ -227,16 +239,18 @@ Every run is **seeded and deterministic**: the same seed gives byte-identical re
 - **Perfect positioning.** Every robot knows exactly which 0.5 m cell it's in. Real robots would fuse odometry, lidar and beacon ranging, which is plausible but not modelled; a Kalman-filter experiment is on the roadmap ([how_it_works §9](docs/how_it_works.md#9-how-a-robot-knows-where-it-is-and-where-to-go)).
 - **The map still has a home.** The realistic model fuses the map at the portal and relays it over the beacons. A true swarm, with no central map at all, is the next comms experiment.
 - **A 2D slice.** One horizontal level, one robot per tunnel cell, span limits instead of rock mechanics, and no ventilation or water.
-- **Some mines are fragile.** On about 1 mine in 7 the swarm stalls for days. Results are therefore reported over 20 mines, with paired statistics and the worst case, never a single run.
+- **Some mines are fragile, and part of the reason is a known bug.** In step 9, three runs out of 360 froze for good, none of them on the default fleet. In the one traced tick by tick, two tethered diggers met head-on in a one-lane drift, and the squeeze-past rule never fired because both kept re-choosing their route. The haulers queued behind them for the rest of the run. The other two show the same signature. Results are reported over 20 mines, with paired statistics and the worst case, never a single run, and the fix is next on the roadmap.
+- **No stopping rule.** The swarm keeps exploring after the vein is mined out. On the GIF's mine, oxide stops rising around day 5, but the swarm digs barren drifts for the rest of the fortnight, so 73% of all the rock it breaks is waste. A real mine would stop when more exploration no longer pays.
 
 ## Roadmap
 
 - [x] Python 2D twin: GP mapping, ant-rule swarm, beacons, plant feedback, KPIs, what-if, ablation
 - [x] Playable game demo (pygame prototype): live fleet controls, scoreboard, challenge mode
-- [x] **Realism pass** (7 steps): robot scale, rock strength, tethered vs. battery power, drift-and-fill with span limits, realistic sensing and lab assays, radio along the tunnels, the map at the portal, fleet sizing on 20 mines
+- [x] **Realism pass** (9 steps): robot scale, rock strength, tethered vs. battery power, drift-and-fill with span limits, realistic sensing and lab assays, radio along the tunnels, the map at the portal, fleet sizing on 20 mines, honest geology and exploration, then a re-baseline on the honest world
 - [ ] **Godot 4 3D view**: replay the run log as a minimalist "digital factory" scene
 - [ ] Swarm-only comms: no central map, robots merge what they know when they meet (does that make pheromones pay again?)
-- [ ] Fragile mines: why the swarm stalls on about 1 mine in 7, and a fix judged on the worst case
+- [ ] Fragile mines: fix the head-on deadlock between tethered diggers, and judge the fix on the worst case
+- [ ] A stopping rule: stop exploring when the expected ore behind the next face no longer pays for breaking it
 - [ ] GPS-denied localisation with a Kalman filter
 - [ ] Playable demo on the realistic model
 - [ ] Economic objective (price oxide, acid and energy), so the feedback loop is judged on margin

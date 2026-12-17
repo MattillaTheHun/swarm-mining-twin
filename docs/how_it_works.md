@@ -138,7 +138,12 @@ And on the realistic model (step 7, 20 mines × 7 days, each mine compared with 
   - **The fix comes from the ants.** Ants follow a trail *to* the food; they don't harvest the trail's edges. So smell may now rank faces the map already rates worth digging, but can't open one on its own. That recovered most of the loss (about +8% oxide in total over 20 mines).
   - **With a good shared map, trails add little.** Pheromones off and the new rule are statistically level. Probe holes, lab assays and the map at the portal already tell the swarm where the ore is. Pheromones should earn their keep when the map *can't* be shared: the swarm-only comms experiment is the real test.
 - **The plant feedback loop stopped mattering.** A fleet that mines the whole slice in a week has nothing to choose between, so a leachability map changes nothing. Geometallurgy pays when there's more ore than capacity and the mine has to choose what to dig first.
-- **A few mines are fragile.** On about 1 mine in 7 the swarm stalls for days because it hasn't found part of the vein. Which mines stall shifts with small rule changes. Self-organising systems are like that: judge rules on many mines and on the worst cases, not one showcase run.
+- **A few mines are fragile.** On about 1 mine in 7 the swarm stalls for days. Which mines stall shifts with small rule changes. Self-organising systems are like that: judge rules on many mines and on the worst cases, not one showcase run. Step 9 traced one cause to a bug: two tethered diggers meeting head-on in a one-lane drift each kept re-choosing their route, so the squeeze-past rule never fired and the whole fleet froze behind them.
+
+And on honest geology (steps 8 and 9, 20 mines × 14 days): veins with barren stretches and faults, probe chips read by a noisy field analyser, and since step 9 that's the default world.
+- **Finding the vein becomes the bottleneck.** 80% of a slice's ore metal reaches the plant after 6.4 days instead of 4.9, and each tonne of ore costs 3.9 t of waste instead of 2.4.
+- **Exploration is where the time goes, so exploration choices matter most.** Probe holes save almost 3 days per slice. Fast, noisy field readings beat 36-hour lab results by a day, because the swarm steers on whatever it knows *now*. This is the explore/exploit trade from §4 with a real price on information that arrives late.
+- **Extra hands mostly wait.** Beyond 4 haulers, a third digger or scout, or a second charger: no clear gain. Removing a hauler still costs 0.6 days.
 
 ## 9. How a robot knows where it is, and where to go
 

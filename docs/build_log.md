@@ -172,10 +172,27 @@ So we did three things:
   - Giving every reading's error a floor finds more of the vein (93% vs 90%) and more oxide on 15 of 20 mines (p = 0.017).
   - It's the one step 8 change that clearly pays, and the candidate default for the next re-baseline.
 
+## Step 9 (Dec 16–17): the re-baseline
+**Changed:**
+- Step 8's honest world became the realistic default: rough geology with no vein placed at the portal, probe chips read by pXRF, and the map-bias fix. Matt chose rough geology as the default; I had suggested keeping it as a stress test.
+- The default run went from 7 to 14 days, because rough slices take about twice as long.
+- The kind world is kept as `KIND_WORLD`. The scripts for steps 5–8 pin it, so their published numbers still reproduce.
+- The new default is exactly step 8's "rough + pXRF + map fix" setup, and its 20 runs came out byte-identical. A free determinism check.
+- New method: final oxide saturates in two weeks, so the main paired test is now on days to 80%.
+
+**Learned** (20 mines × 14 days, 18 setups):
+- **Exploration lessons got stronger.** Probe holes are worth 2.75 days per slice, and field pXRF beats lab assays by a day. Both are clear on 17–18 of 20 mines. In step 8 they only showed on medians.
+- **Fleet lessons got weaker.** A sixth hauler was 0.75 days faster on the kind world and is not clearly faster now. When finding the vein is the limit, extra hands wait. Haulers now only matter on the way down (3 haulers: +0.6 days).
+- **Tethers and the smell-rule fix held**, and the fix matters more on rough geology (+1.75 days without it, on 19 of 20 mines).
+- **A bug behind the "fragile mines".** Three runs froze for good. Tracing one tick by tick: two tethered diggers met head-on in a one-lane drift, and each one's "blocked" count kept resetting as it replanned, so the squeeze-past rule never fired. Step 7 had blamed fragile mines on undiscovered ore. At least some stalls are this bug instead.
+- **The GIF exposed a missing rule.** On seed 42, oxide stops rising by day 5, and the swarm then digs barren drifts for 9 more days. Nothing tells it when exploring stops paying.
+
 ## Lessons that held across steps
-- **The bottleneck keeps moving.** It went from the charger (classic), to haulage (steps 3–4 and 7), to exploration (step 4), which probe holes then fixed (step 5), and back to exploration once the geology got honest (step 8). Each fix exposes the next constraint, as in any plant.
+- **The bottleneck keeps moving.** It went from the charger (classic), to haulage (steps 3–4 and 7), to exploration (step 4), which probe holes then fixed (step 5), and back to exploration once the geology got honest (step 8). On the honest default (step 9), adding haulers no longer clearly helps. Each fix exposes the next constraint, as in any plant.
 - **Write the prediction down first.** Backfill, power mode and the value of lab assays all came out differently from what we expected. The model is useful because it can say "no".
 - **Realism mostly changed where the time goes, not the swarm's logic.** The ant rules, GP map and UCB scoring survived every step. What changed was what they had to work with.
 - **Check a surprising difference with more mines and a control before believing it.** Mine-to-mine variation is large, and a few mines are fragile. Step 6's apparent 7% loss disappeared on closer inspection.
 - **A favourite mechanism can stop paying as the model gets real.** Pheromones and plant feedback both mattered in the toy model and not in the realistic one. Saying so is part of the result.
 - **One fixed baseline.** Because the classic preset never changes, every step is a clean before/after.
+- **When the baseline changes, re-check the lessons.** Step 9 kept some (tethers, the smell rule), strengthened some (probes, fast assays) and weakened one (more haulers).
+- **A stall that never ends is a bug until proven otherwise.** "Fragile mines" read as a geology story for a week; one tick-by-tick trace showed a deadlock.

@@ -13,7 +13,8 @@ These ideas are parked for later and are not built. They're roughly ordered by h
      - Every reading has an ID, so merging is a set union and nothing is double-counted.
      - Merging is the same Gaussian fusion maths as the GP (in "information form", the Kalman filter's twin).
    - The question: how much does the shared map matter vs. pheromones, *ideal* vs. *swarm only, no pheromones* vs. *swarm only + pheromones*?
-2. **Fragile mines: why the swarm stalls on about 1 mine in 7.** On those mines it hasn't found part of the vein, diggers sit idle 12–25% of the time, and which mines stall shifts with small rule changes (step 7).
+2. **Fragile mines: why the swarm stalls on about 1 mine in 7.** On those mines it hasn't found part of the vein, diggers sit idle 12–25% of the time, and which mines stall shifts with small rule changes (step 7). Step 9 found one cause: two tethered diggers head-on in a one-lane drift, whose "blocked" counts keep resetting as they replan, so the squeeze-past rule never fires and the fleet freezes behind them. Fix: one digger backs out to the nearest side drift (tethered machines can't pass each other anyway), then re-run the stalled mines.
+   - **A stopping rule.** On honest geology the swarm keeps driving barren drifts after the vein is mined out (seed 42: oxide flat from day 5 to day 14). Stop exploring when the expected ore behind the next face no longer pays for breaking it. This is an optimal-stopping / value-of-information question, and a good ops talking point.
    - Find the mechanism: development rule, haulage backlog pausing development, scouts' probe choice, or traffic.
    - Candidate fixes: a scout rule that probes toward the largest unexplored area, or development that keeps going while the map has big unknown zones.
    - Judge any fix on 20+ mines and the worst-mine outcome, not the median.

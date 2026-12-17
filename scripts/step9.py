@@ -90,7 +90,7 @@ def report(out):
     base = res["base"]
     rows = {}
     print(f"{'setup':15s} {'mines':>5s} {'ore t':>5s} {'oxide':>6s} {'Δoxide':>7s} {'won/lost':>8s} {'p':>6s} "
-          f"{'d→10%':>6s} {'d→80%':>6s} {'Δd80':>6s} {'>end':>4s} {'probe m/t':>9s} {'waste t/t':>9s} "
+          f"{'d→10%':>6s} {'d→80%':>6s} {'Δd80':>6s} {'slow/fast':>9s} {'p days':>6s} {'>end':>4s} {'probe m/t':>9s} {'waste t/t':>9s} "
           f"{'found':>6s} {'mined':>6s} {'<80%':>4s} {'worst':>6s}")
     for name in SETUPS:
         runs = res.get(name, {})
@@ -108,6 +108,13 @@ def report(out):
         d10, d80, d80_0 = g(lambda r: days_to(r, 10)), g(lambda r: days_to(r, 80)), g(lambda r: days_to(r, 80), base)
         with np.errstate(invalid="ignore"):   # both never at 80%: no change
             dd = np.where(np.isinf(d80) & np.isinf(d80_0), 0.0, d80 - d80_0)
+        # paired test on days to 80% too (oxide after two weeks saturates); a mine not at 80% counts as just past the end
+        last = max(len(r["series"]["metal_fed_kg"]) for r in runs.values()) * SERIES_EVERY / 1440
+        a80, b80 = np.where(np.isinf(d80), last + 0.25, d80), np.where(np.isinf(d80_0), last + 0.25, d80_0)
+        try:
+            p_days = float(wilcoxon(a80, b80).pvalue) if name != "base" and np.any(a80 != b80) else 1.0
+        except ValueError:
+            p_days = 1.0
         mined = g(lambda r: r["summary"]["ore_cells_mined_pct"])
         med = lambda v: float(np.nanmedian(v)) if np.isfinite(v).any() or np.isinf(v).any() else float("nan")  # noqa: E731
         row = dict(label=SETUPS[name][0], mines=len(seeds), robots=runs[seeds[0]]["summary"]["robots"],
@@ -115,7 +122,8 @@ def report(out):
                    oxide_median_kg=float(np.median(kg)), oxide_change_median_pct=float(np.nanmedian(ch)) if np.isfinite(ch).any() else 0.0,
                    oxide_change_total_pct=float(100 * (kg.sum() / max(kg0.sum(), 1e-9) - 1)),
                    won=int((kg > kg0).sum()), lost=int((kg < kg0).sum()), p=p,
-                   days_to_10_median=med(d10), days_to_80_median=med(d80), days_change_median=med(dd),
+                   days_to_10_median=med(d10), days_to_80_median=med(d80), days_change_median=med(dd), p_days=p_days,
+                   slower_faster_days=(int((a80 > b80).sum()), int((a80 < b80).sum())),
                    mines_not_at_80=int(np.isinf(d80).sum()),
                    probe_m_per_t_median=float(np.nanmedian(g(probe_m_per_t))),
                    waste_t_per_t_median=float(np.nanmedian(g(lambda r: waste_per_t(r, cell_t)))),
@@ -127,6 +135,7 @@ def report(out):
         print(f"{name:15s} {len(seeds):5d} {row['slice_ore_t_median']:5.0f} {row['oxide_median_kg']:6.0f} "
               f"{row['oxide_change_median_pct']:+6.1f}% {row['won']:3d}/{row['lost']:<4d} {p:6.3f} "
               f"{row['days_to_10_median']:6.2f} {row['days_to_80_median']:6.2f} {row['days_change_median']:+6.2f} "
+              f"{row['slower_faster_days'][0]:4d}/{row['slower_faster_days'][1]:<4d} {p_days:6.3f} "
               f"{row['mines_not_at_80']:4d} {row['probe_m_per_t_median']:9.2f} {row['waste_t_per_t_median']:9.2f} "
               f"{row['ore_found_median_pct']:5.0f}% {row['ore_mined_median_pct']:5.0f}% "
               f"{row['mines_under_80_pct_mined']:4d} {row['worst_mine_mined_pct']:5.0f}%")
@@ -262,7 +271,7 @@ def figure(res, path, days, kind=None):
     strip(ax, [("battery", "All battery\n(today's packs)", ORANGE), ("battery_2030", "All battery,\n2030 packs", AMBER)],
           pct, (-100, 0), [-100, -75, -50, -25, 0], lambda m, v: f"median {m:+.0f}%", zero=0)
     ax.set_xlabel("% change in oxide vs tethered diggers")
-    title(ax, "POWER: WHY THE DIGGERS ARE TETHERED", f"each mine vs itself with the hybrid fleet, after {days:g} days")
+    title(ax, "POWER: WHY THE DIGGERS ARE TETHERED", "each mine vs itself with the hybrid fleet")
     fig.savefig(path, facecolor=S.PAGE)
     plt.close(fig)
 
