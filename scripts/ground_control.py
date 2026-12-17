@@ -22,10 +22,10 @@ MODES = ["none", "waste", "cemented_waste"]
 
 def one(args):
     seed, mode, ticks = args
-    from sim.config import SimConfig
+    from sim.config import KIND_WORLD, SimConfig
     from sim.simulation import Simulation
     t0 = time.time()
-    s = Simulation(SimConfig.realistic(seed=seed, ticks=ticks, backfill=mode), record_frames=False)
+    s = Simulation(SimConfig.realistic(seed=seed, ticks=ticks, **KIND_WORLD, backfill=mode), record_frames=False)
     summ = s.run()
     m = s.mine
     ore = m.ore_mask() & ~m.yard

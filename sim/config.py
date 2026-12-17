@@ -14,6 +14,12 @@ Units are noted next to each field. Time: 1 tick = 1 minute. The default run is
 from dataclasses import dataclass, asdict
 
 
+# The kinder world that steps 1-8 of the realism pass ran in: smooth veins with one beside the portal,
+# probe results that came back instantly and unbiased, and the old error model that biased the map low.
+# Scripts that reproduce those steps' published numbers pass it on top of the realistic preset.
+KIND_WORLD = dict(geology="smooth", vein_near_portal=True, probe_assay="instant", noise_floor_grade=0.0)
+
+
 @dataclass
 class SimConfig:
     # --- run -------------------------------------------------------------
@@ -219,6 +225,9 @@ class SimConfig:
         Step 6: radio that follows the tunnels (radio="tunnel"; "classic" for comparison).
         Step 7: the map lives at the portal and reaches robots over the beacons (comms="portal"; "ideal"),
         and trail smell only ranks faces the map already rates worth digging (pheromone_opens_faces=False).
+        Step 9 (the re-baseline): step 8's honest world is the default. Rough geology with no vein placed
+        beside the portal, probe chips read by portable XRF, and the map no longer biased low. Steps 1-8
+        ran in the kinder world; pass **KIND_WORLD to get it back.
         """
         cell_m = cls.cell_m
         speed_m_s = 0.75                  # loaded tramming speed; small loaders/robots 0.5-1.5 m/s (estimate)
@@ -252,6 +261,10 @@ class SimConfig:
             radio="tunnel",               # step 6: beacons link along drifts, not through rock
             comms="portal",               # step 7: the map lives at the portal; blackouts delay readings
             pheromone_opens_faces=False,  # step 7: trail smell ranks faces but can't open a waste face alone
+            geology="rough",              # step 9: faults, barren gaps, pinch-and-swell, nugget scatter
+            vein_near_portal=False,       # step 9: no vein is placed beside the access drift
+            probe_assay="pxrf",           # step 9: probe chips read on the spot by portable XRF (noisy, biased)
+            noise_floor_grade=0.15,       # step 9: a low reading no longer counts as precise (map not biased low)
         )
         values.update(overrides)
         return cls(**values)

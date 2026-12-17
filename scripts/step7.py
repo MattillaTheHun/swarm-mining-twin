@@ -57,10 +57,11 @@ SETUPS = {   # name: (label, overrides of the realistic preset)
 
 def one(args):
     seed, name, ticks, out = args
-    from sim.config import SimConfig
+    from sim.config import KIND_WORLD, SimConfig
     from sim.simulation import Simulation
     t0 = time.time()
-    sim = Simulation(SimConfig.realistic(seed=seed, ticks=ticks, **SETUPS[name][1]), record_frames=False)
+    sim = Simulation(SimConfig.realistic(seed=seed, ticks=ticks, **{**KIND_WORLD, **SETUPS[name][1]}),
+                     record_frames=False)
     summary = sim.run()
     m = sim.mine
     ore = m.ore_mask() & ~m.yard

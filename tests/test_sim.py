@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sim.belief import GPBelief  # noqa: E402
-from sim.config import SimConfig  # noqa: E402
+from sim.config import KIND_WORLD, SimConfig  # noqa: E402
 from sim.pheromones import BeaconNetwork  # noqa: E402
 from sim.processing import kinetic_fraction  # noqa: E402
 from sim.simulation import Simulation  # noqa: E402
@@ -132,9 +132,9 @@ def test_realistic_invariants_and_mass_balance(seed):
 
 
 def test_rock_field_is_tied_to_the_veins_and_keeps_the_same_mine():
-    real = Simulation(SimConfig.realistic(seed=42, ticks=1), record_frames=False).mine
+    real = Simulation(SimConfig.realistic(seed=42, ticks=1, **KIND_WORLD), record_frames=False).mine
     classic = Simulation(SimConfig(seed=42, ticks=1), record_frames=False).mine
-    assert np.array_equal(real.grade, classic.grade)              # same geology in both presets
+    assert np.array_equal(real.grade, classic.grade)              # same geology in both presets (kind world)
     ore = real.grade >= 0.30
     assert np.median(real.ucs[ore]) < np.median(real.ucs[~ore])  # veins + altered margins are softer
     fin = np.isfinite(real.dig_need)
@@ -247,8 +247,9 @@ def test_ground_control_invariants(mode):
 @pytest.mark.parametrize("seed", [2, 3])
 def test_realistic_swarm_makes_progress_on_other_mines(seed):
     """Regression: diggers must develop toward ore that isn't next to the portal (seed 2), and robots
-    must never lock up in a ring in the two-lane access drift (seed 3 did at tick ~250)."""
-    sim = Simulation(SimConfig.realistic(seed=seed, ticks=1200), record_frames=False)
+    must never lock up in a ring in the two-lane access drift (seed 3 did at tick ~250). The stalls were
+    found on these kind-world mines, so the test keeps them."""
+    sim = Simulation(SimConfig.realistic(seed=seed, ticks=1200, **KIND_WORLD), record_frames=False)
     out = sim.run()
     assert out["cells_dug"] >= 40          # the stalls this guards against dug 7-28 cells by now
     assert out["role_time_split_pct"]["digger"]["dig"] > 50
@@ -407,9 +408,9 @@ from sim.sensing import PROBE  # noqa: E402
 
 
 def test_rough_geology_is_seeded_and_leaves_smooth_mines_alone():
-    smooth = Simulation(SimConfig.realistic(seed=42, ticks=1), record_frames=False).mine
-    rough = [Simulation(SimConfig.realistic(seed=42, ticks=1, geology="rough", vein_near_portal=False),
-                        record_frames=False).mine for _ in range(2)]
+    smooth = Simulation(SimConfig.realistic(seed=42, ticks=1, **KIND_WORLD), record_frames=False).mine
+    rough = [Simulation(SimConfig.realistic(seed=42, ticks=1), record_frames=False).mine   # step 9: rough by default
+             for _ in range(2)]
     assert np.array_equal(rough[0].grade, rough[1].grade)            # same seed, same rough mine
     assert len(rough[0].faults) == SimConfig.realistic().n_faults
     assert not np.array_equal(smooth.grade, rough[0].grade)
@@ -444,3 +445,15 @@ def test_surface_holes_are_in_the_map_from_day_one():
     s = a.sensing
     labs = {(r, c) for r, c, k in zip(s.rows, s.cols, s.kind) if k == LAB}
     assert set(a.surface_holes) <= labs and a.tick == 0
+
+
+# --- realism step 9: the honest world is the default -------------------------------------------
+def test_realistic_default_is_the_honest_world_and_kind_world_restores_step_7():
+    d = SimConfig.realistic()
+    assert (d.geology, d.vein_near_portal, d.probe_assay, d.noise_floor_grade) == ("rough", False, "pxrf", 0.15)
+    k = SimConfig.realistic(**KIND_WORLD)
+    assert all(getattr(k, f) == getattr(SimConfig(), f) for f in KIND_WORLD)   # the old defaults, field by field
+    # step 8's "rough geology, pXRF, map not biased low" setup is exactly the new default
+    step8 = SimConfig.realistic(**{**KIND_WORLD, "geology": "rough", "vein_near_portal": False,
+                                   "probe_assay": "pxrf", "noise_floor_grade": 0.15})
+    assert step8 == d

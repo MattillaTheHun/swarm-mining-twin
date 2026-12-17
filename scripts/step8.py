@@ -57,7 +57,7 @@ SETUPS = {   # name: (label, overrides of the realistic preset)
 
 def one(args):
     seed, name, ticks, out = args
-    from sim.config import SimConfig
+    from sim.config import KIND_WORLD, SimConfig
     from sim.simulation import Simulation
     t0 = time.time()
     over = dict(SETUPS[name][1])
@@ -66,7 +66,7 @@ def one(args):
         d = SimConfig.realistic()
         sc = int(round(d.n_robots * d.scout_fraction))
         over.update(fleet(sc + add, d.n_diggers, d.n_robots - sc - d.n_diggers, d.n_bays))
-    cfg = SimConfig.realistic(seed=seed, ticks=ticks, **over)
+    cfg = SimConfig.realistic(seed=seed, ticks=ticks, **{**KIND_WORLD, **over})
     sim = Simulation(cfg, record_frames=False)
     summary = sim.run()
     m = sim.mine

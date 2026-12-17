@@ -70,9 +70,10 @@ def _physical_check(sim):
 
 def one(args):
     seed, name, ticks = args
-    from sim.config import SimConfig
+    from sim.config import KIND_WORLD, SimConfig
     from sim.simulation import Simulation
-    sim = Simulation(SimConfig.realistic(seed=seed, ticks=ticks, **SETUPS[name][1]), record_frames=False)
+    sim = Simulation(SimConfig.realistic(seed=seed, ticks=ticks, **{**KIND_WORLD, **SETUPS[name][1]}),
+                     record_frames=False)
     if name == "tunnel_old_smell":
         import types
         sim.beacons._field_tunnel = types.MethodType(_old_smell, sim.beacons)
