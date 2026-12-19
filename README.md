@@ -24,6 +24,24 @@
 
 *All parameters are illustrative. The realistic values are sourced estimates for comparing designs, not forecasts for a real mine.*
 
+## The 3D replay (Godot)
+
+![3D replay: a digger cutting the face, a hauler loading, the swarm's belief map and the hidden vein](media/godot/swarm_3d.webp)
+
+*The same one-week run in 3D. Python is the source of truth: the Godot view replays the run's log minute by minute. The rock chunks, sparks and dust are cosmetic effects on top of it.*
+
+- **What you see.** The mine is carved out of a 30 m × 20 m slab exactly as the swarm dug it.
+  - **Robots:** scouts drill probe holes, tethered diggers trail their power cables back to the portal, and battery haulers carry the broken rock to the leach column.
+  - **Effects:** rock breaks off the face with sparks and dust, and the chunks are loaded into the haulers' buckets.
+- **Game-style map layers.** Toggle the true veins (hidden from the robots), the swarm's belief map, uncertainty fog, beacons and pheromone glow, the radio mesh, probe holes, tether cables, x-ray rock and backfill.
+- **Controls.** A timeline, playback speed and a chase camera that follows any robot. The operations KPIs update live. Sound and music are synthesized.
+
+| | |
+|---|---|
+| ![A tethered digger cuts the face while a hauler waits at the muck pile](media/godot/closeup.jpg) | ![Map layers: swarm belief, uncertainty fog, beacon radio mesh, and the hidden vein](media/godot/layers.jpg) |
+
+Prototyped in Python, visualized in Godot 4 for speed; Unreal Engine is the next step for a photoreal version. How to run it, the controls and how each piece is built: [godot/README.md](godot/README.md).
+
 ## What is this?
 
 It's a **digital twin of a robot swarm mining a narrow rare-earth vein underground.** "Digital twin" means it's a simulation you can rewind, rerun and stress-test before building anything.
@@ -210,8 +228,10 @@ An **ablation** switches off one part at a time and measures what's lost. Here i
 | The tick loop that ties it together, including the feedback step | [sim/simulation.py](sim/simulation.py) |
 | Procedural mine: veins, carbonate zones, rock strength, span limits, backfill | [sim/mine_map.py](sim/mine_map.py) |
 | Invariants: determinism, one robot per cell, battery limits, mass balance, GP, radio, the classic fingerprint | [tests/test_sim.py](tests/test_sim.py) |
+| The run as a replay file for the 3D view | [scripts/export_replay.py](scripts/export_replay.py) |
+| The 3D replay: carved rock, robots, map layers, cosmetic physics, HUD | [godot/](godot/README.md) |
 
-The code is plain Python classes (`MineMap`, `Robot`, `SwarmManager`, `GPBelief`, `BeaconNetwork`, `LeachColumn`, `Simulation`) on numpy and scipy. Each run also writes a per-tick replay log for a 3D viewer.
+The code is plain Python classes (`MineMap`, `Robot`, `SwarmManager`, `GPBelief`, `BeaconNetwork`, `LeachColumn`, `Simulation`) on numpy and scipy. `scripts/export_replay.py` turns a run into a compact replay file that the Godot project plays back.
 
 ## Run it yourself
 
@@ -226,6 +246,8 @@ venv/bin/python -m pytest tests/                         # invariants (~1 min)
 ```
 
 Every run is **seeded and deterministic**: the same seed gives byte-identical results. Try `--bays 2` or `--no-feedback`. The realism comparisons (`scripts/step7.py`, `step8.py`, `step9.py`, `sensing.py`, `ground_control.py`, `radio.py`) run hundreds of one- to two-week mines and take one to six hours each on a laptop; `scripts/overnight.sh` runs them all. Steps 5–8 keep the kinder world they were published in (`KIND_WORLD` in `sim/config.py`), so their numbers still reproduce.
+
+**3D replay:** install [Godot 4](https://godotengine.org/download), then open `godot/project.godot` and press Play, or run `/Applications/Godot.app/Contents/MacOS/Godot --path godot`. See [godot/README.md](godot/README.md).
 
 **Playable demo (prototype, classic model):** `venv/bin/pip install -r requirements-game.txt`, then `venv/bin/python -m game`. You change the fleet live and watch the charger bottleneck appear. See [game/README.md](game/README.md).
 
@@ -252,7 +274,7 @@ Every run is **seeded and deterministic**: the same seed gives byte-identical re
 - [x] Python 2D twin: GP mapping, ant-rule swarm, beacons, plant feedback, KPIs, what-if, ablation
 - [x] Playable game demo (pygame prototype): live fleet controls, scoreboard, challenge mode
 - [x] **Realism pass** (9 steps): robot scale, rock strength, tethered vs. battery power, drift-and-fill with span limits, realistic sensing and lab assays, radio along the tunnels, the map at the portal, fleet sizing on 20 mines, honest geology and exploration, then a re-baseline on the honest world
-- [ ] **Godot 4 3D view**: replay the run log as a minimalist "digital factory" scene
+- [x] **Godot 4 3D replay**: the run carved in 3D, with map layers, a chase camera, cosmetic physics and sound ([godot/README.md](godot/README.md))
 - [ ] Swarm-only comms: no central map, robots merge what they know when they meet (does that make pheromones pay again?)
 - [ ] Fragile mines: fix the head-on deadlock between tethered diggers, and judge the fix on the worst case
 - [ ] A stopping rule: when is a slice "done"? Frame it like the newsvendor problem, with the cost of stopping too early (ore left in the ground) against the cost of mining too long (waste broken, robot-days), and run the trade-off as scenarios

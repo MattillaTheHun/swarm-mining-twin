@@ -38,6 +38,8 @@ var play_btn: Button
 var layer_btns := {}
 var hint_lbl: Label
 var timeline_box: VBoxContainer
+var caption_lbl: Label
+var _cap_tw: Tween
 var follow_lbl: Label
 var _dragging := false
 var _spark: Array = []
@@ -82,6 +84,20 @@ func build(replay: Replay, layers: Dictionary) -> void:
 	_build_layers(layers)
 	_build_timeline()
 	_build_legend()
+	caption_lbl = Label.new()
+	caption_lbl.add_theme_font_size_override("font_size", 20)
+	caption_lbl.add_theme_color_override("font_color", Color(1, 1, 1))
+	caption_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	caption_lbl.add_theme_constant_override("outline_size", 8)
+	caption_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root.add_child(caption_lbl)
+	caption_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	caption_lbl.offset_left = -520
+	caption_lbl.offset_right = 520
+	caption_lbl.offset_top = -170
+	caption_lbl.offset_bottom = -110
+	caption_lbl.modulate.a = 0.0
 
 
 func _panel(anchor: int, off: Vector2, min_size := Vector2.ZERO) -> PanelContainer:
@@ -277,8 +293,10 @@ func _build_legend() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(sp)
-	_label(row, "S scout · D digger (cable) · H hauler", 11, MUTED)
-	_label(timeline_box, "Space play · ←/→ ±1 h · [ ] speed · F/Tab follow · Esc overview · C cinematic · M music · N sound · H hide HUD · right-drag orbit · shift-drag pan · wheel zoom", 10, MUTED)
+	_label(row, "S/D/H = scout/digger/hauler", 11, MUTED)
+	var help := _label(timeline_box, "Space play · ←/→ ±1 h · [ ] speed · F/Tab follow · Esc overview · C cinematic · M music · N sound · H hide HUD · right-drag orbit · shift-drag pan · wheel zoom", 10, MUTED)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help.custom_minimum_size = Vector2(200, 0)
 
 
 func show_layer(name: String, on: bool) -> void:
@@ -343,3 +361,12 @@ func fleet_name(i: int) -> String:
 
 func _kv(k: String, v: String, col := "#dcdcd6") -> String:
 	return "[color=#8c8d90]%s[/color]%s[color=%s]%s[/color]" % [k, " ".repeat(maxi(1, 19 - k.length())), col, v]
+
+
+func caption(text: String) -> void:
+	caption_lbl.text = text
+	if _cap_tw:
+		_cap_tw.kill()
+	caption_lbl.modulate.a = 0.0
+	_cap_tw = create_tween()
+	_cap_tw.tween_property(caption_lbl, "modulate:a", 1.0, 0.4)

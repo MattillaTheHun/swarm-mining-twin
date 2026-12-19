@@ -48,8 +48,8 @@ func overview() -> void:
 
 func follow_node(n: Node3D) -> void:
 	follow = n
-	dist = 5.0
-	pitch = deg_to_rad(-62.0)
+	dist = 2.9
+	pitch = deg_to_rad(-72.0)
 
 
 func _unhandled_input(ev: InputEvent) -> void:

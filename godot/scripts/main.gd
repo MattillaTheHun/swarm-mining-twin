@@ -99,6 +99,9 @@ func _ready() -> void:
 	_apply(int(clock_t))
 	if args.has("cam"):
 		_apply_cam_arg(args.cam)
+	if args.has("reel"):
+		reel_t = 0.0
+		_run_reel(0.0)
 	if args.has("shot"):
 		playing = args.has("play")
 		shot_frames = int(args.get("frames", "12"))
@@ -248,7 +251,66 @@ func _apply(t: int) -> void:
 	robots.show_labels = layers.labels
 
 
+# ------------------------------------------------------------------ demo reel (--reel)
+# [seconds, {action: value}] ; actions: seek, speed, cam, layers, caption, cinematic, play
+const REEL := [
+	[0.0, {"seek": 30, "speed": 90, "cam": "overview", "layers": "beacons,cables,fill,labels", "cinematic": true,
+		"caption": "A swarm of small robots mines a hidden rare-earth vein · replayed from the Python simulation"}],
+	[6.5, {"seek": 2653, "speed": 0.4, "cam": "follow:1", "cinematic": false,
+		"caption": "A tethered digger cuts the face: sparks, dust, rock breaking off (cosmetic physics)"}],
+	[13.5, {"seek": 2661.7, "speed": 0.25, "cam": "follow:3",
+		"caption": "A battery hauler pulls up to the muck pile and loads the broken rock for the portal"}],
+	[19.0, {"seek": 2700, "speed": 75, "cam": "overview", "layers": "beacons,cables,fill,links",
+		"caption": "Beacons dropped in the drifts: amber glow = pheromone trail to ore · cyan = radio mesh to the portal"}],
+	[26.0, {"seek": 1200, "speed": 600, "layers": "map,cables,fill",
+		"caption": "What the swarm believes: a shared grade map fused from noisy sensor readings"}],
+	[32.0, {"layers": "fog,cables,fill", "caption": "Uncertainty fog lifts as scouts probe and diggers cut"}],
+	[37.0, {"seek": 6000, "speed": 120, "layers": "veins,xray,holes",
+		"caption": "The truth it was hunting: the real vein (x-ray), with scout probe holes (gold = hit ore)"}],
+	[43.0, {"seek": 9300, "speed": 240, "layers": "beacons,cables,fill,labels", "cinematic": true,
+		"caption": "One week: the swarm found most of the vein · illustrative model, not fitted to a real mine"}],
+	[49.0, {"end": true}],
+]
+var reel_t := -1.0
+var _reel_i := 0
+
+
+func _run_reel(delta: float) -> void:
+	reel_t += delta
+	while _reel_i < REEL.size() and reel_t >= float(REEL[_reel_i][0]):
+		var act: Dictionary = REEL[_reel_i][1]
+		_reel_i += 1
+		if act.has("end"):
+			get_tree().quit()
+			return
+		if act.has("seek"):
+			_seek(float(act.seek))
+		if act.has("speed"):
+			speed = float(act.speed)
+		if act.has("layers"):
+			for k in layers:
+				layers[k] = false
+			for item in str(act.layers).split(","):
+				layers[item] = true
+			for k in layers:
+				hud.show_layer(k, layers[k])
+		if act.has("cinematic"):
+			rig.cinematic = act.cinematic
+		if act.has("cam"):
+			var c: String = act.cam
+			if c == "overview":
+				_follow(-1)
+			elif c.begins_with("follow:"):
+				follow_i = int(c.substr(7))
+				rig.follow_node(robots.views[follow_i].root)
+		if act.has("caption"):
+			hud.caption(act.caption)
+	playing = true
+
+
 func _process(delta: float) -> void:
+	if reel_t >= 0.0:
+		_run_reel(delta)
 	if shot_frames >= 0:
 		var step := 1.0 / 30.0
 		if playing:

@@ -49,7 +49,7 @@ vec3 triplanar(sampler2D tex, vec3 p, vec3 n) {
 
 vec3 ore_ramp(float x) {
 	// same ramp as the 2D GIF: rock -> dark amber -> amber -> safety yellow -> pale gold
-	vec3 c0 = vec3(0.17, 0.17, 0.18);
+	vec3 c0 = vec3(0.13, 0.15, 0.19);
 	vec3 c1 = vec3(0.353, 0.239, 0.039);
 	vec3 c2 = vec3(0.788, 0.522, 0.0);
 	vec3 c3 = vec3(0.98, 0.698, 0.098);
@@ -85,7 +85,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 margin = vec3(0.40, 0.32, 0.19);   // weak altered vein margin: crumbly ochre
+	vec3 margin = vec3(0.35, 0.32, 0.28);   // weak altered vein margin: crumbly, browner (amber is kept for ore)
 	vec3 vein = vec3(0.29, 0.27, 0.24);     // jointed vein rock
 	vec3 host = vec3(0.21, 0.23, 0.26);     // massive host granite: blue-grey
 	vec3 hard = vec3(0.10, 0.105, 0.12);    // too strong to cut
@@ -98,18 +98,24 @@ void fragment() {
 	}
 	vec3 col = base * (0.45 + 1.1 * detail) * (0.92 + 0.16 * v_rand);
 	col *= mix(1.0, 1.12, v_top);   // tops catch a little more light
-	float g = smoothstep(cutoff * 0.7, grade_max * 0.75, v_grade);
-	col = mix(col, vec3(0.62, 0.42, 0.08), g * 0.45);
+	// grade is hidden from the robots, so it only shows on the "true veins" layer
+	float is_ore = step(cutoff, v_grade);
+	float g = smoothstep(cutoff, 1.2, v_grade);
+	col = mix(col, mix(vec3(0.55, 0.36, 0.06), vec3(0.95, 0.70, 0.22), g), is_ore * show_grade * 0.85);
+	col *= mix(1.0, 0.6, show_grade * (1.0 - is_ore));
 	// swarm belief painted on the slab top; uncertainty as a pale fog over everything
 	vec2 muv = clamp(v_wpos.xz / map_size, vec2(0.001), vec2(0.999));
 	vec4 bm = texture(belief_tex, muv);
-	vec3 bcol = ore_ramp(bm.r);
-	col = mix(col, bcol, belief_amt * mix(0.55, 1.0, v_top));
-	col = mix(col, vec3(0.80, 0.84, 0.90), fog_amt * smoothstep(0.1, 0.9, bm.g) * 0.85);
+	float bx = clamp((bm.r * grade_max - 0.1) / 1.1, 0.0, 1.0);   // believed grade, 0.1-1.2 % (prior 0.15 % stays dark)
+	vec3 bcol = ore_ramp(bx);
+	col = mix(col, bcol, belief_amt * mix(0.7, 1.0, v_top));
+	float doubt = smoothstep(0.15, 0.85, bm.g);
+	col = mix(col, vec3(0.36, 0.44, 0.56), fog_amt * doubt * 0.45);
 	NORMAL = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));   // flat facets (low-poly rock)
 	ALBEDO = pow(col, vec3(2.2));   // the palette above is sRGB; the renderer works in linear light
 	ROUGHNESS = 0.88;
 	METALLIC = 0.0;
-	EMISSION = vec3(1.0, 0.5, 0.06) * (g * g) * show_grade * 4.0
-		+ pow(bcol, vec3(2.2)) * belief_amt * smoothstep(0.35, 0.8, bm.r) * 0.8;
+	EMISSION = vec3(1.0, 0.55, 0.08) * is_ore * (0.25 + 1.6 * g * g) * show_grade
+		+ pow(bcol, vec3(2.2)) * belief_amt * smoothstep(0.35, 0.8, bx) * 1.2
+		+ vec3(0.06, 0.08, 0.12) * fog_amt * doubt;
 }

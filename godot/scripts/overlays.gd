@@ -182,12 +182,12 @@ func _update_links(t: int) -> void:
 	links_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	for l in ls:
 		links_mesh.surface_set_color(Color(LINK_COL, 0.75))
-		links_mesh.surface_add_vertex(world.cell_pos(float(l[1]), float(l[0]), 0.55))
+		links_mesh.surface_add_vertex(world.cell_pos(float(l[1]), float(l[0]), 1.05))
 		links_mesh.surface_set_color(Color(LINK_COL, 0.75))
-		links_mesh.surface_add_vertex(world.cell_pos(float(l[3]), float(l[2]), 0.55))
+		links_mesh.surface_add_vertex(world.cell_pos(float(l[3]), float(l[2]), 1.05))
 	# beacons that cannot reach the portal: a red X
 	for c in cut:
-		var p := world.cell_pos(float(c[1]), float(c[0]), 0.55)
+		var p := world.cell_pos(float(c[1]), float(c[0]), 1.05)
 		for dd in [Vector3(0.12, 0, 0.12), Vector3(0.12, 0, -0.12)]:
 			links_mesh.surface_set_color(Color(1, 0.25, 0.2, 0.9))
 			links_mesh.surface_add_vertex(p - dd)
@@ -223,7 +223,7 @@ func _update_holes(t: int) -> void:
 			var c := clampi(int(mid.x / rp.cell), 0, rp.w - 1)
 			var r := clampi(int(mid.z / rp.cell), 0, rp.h - 1)
 			var g := rp.grade[rp.idx(c, r)]
-			var col := Color(0.45, 0.9, 1.0, 0.8) if g < rp.cutoff else Color(1.0, 0.8, 0.2, 1.0)
+			var col := Color(0.78, 0.7, 1.0, 0.55) if g < rp.cutoff else Color(1.0, 0.78, 0.15, 1.0)
 			holes_mesh.surface_set_color(col)
 			holes_mesh.surface_add_vertex(p0)
 			holes_mesh.surface_set_color(col)

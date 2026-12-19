@@ -187,6 +187,25 @@ So we did three things:
 - **A bug behind the "fragile mines".** Three runs froze for good. Tracing one tick by tick: two tethered diggers met head-on in a one-lane drift, and each one's "blocked" count kept resetting as it replanned, so the squeeze-past rule never fired. Step 7 had blamed fragile mines on undiscovered ore. At least some stalls are this bug instead.
 - **The GIF exposed a missing rule.** On seed 42, oxide stops rising by day 5, and the swarm then digs barren drifts for 9 more days. Nothing tells it when exploring stops paying.
 
+## The 3D replay (Dec 19): the run in Godot
+**Built:**
+- `scripts/export_replay.py` writes one run as a 0.3 MB replay file: robot rows every minute, dig, fill, muck and beacon events, pheromones, radio links, belief maps every hour, and the KPIs.
+- A Godot 4 project plays it back:
+  - faceted rock carved as the log says;
+  - scouts, tethered diggers and haulers modelled in Blender by script;
+  - tether cables, beacons with pheromone glow, the radio mesh and probe holes;
+  - the belief map and uncertainty fog painted onto the rock;
+  - a HUD with timeline, KPIs and fleet list;
+  - a chase camera;
+  - cosmetic physics: rock chunks, sparks, dust, loading, dumping;
+  - synthesized sound and music.
+- A scripted 49-second tour (`--reel`) is recorded with Godot's Movie Maker and encoded to MP4 by a small AVFoundation script, so no ffmpeg is needed.
+
+**Learned:**
+- **Keep one source of truth.** Because the 3D view only replays the log, its numbers match the Python run exactly (333.17 kg of oxide on seed 42), and none of the visual work can change a result.
+- **The data shapes the shots.** Haulers move about 45 m a minute (realistic), so a whole trip takes about a minute of mine time. Watching one needs slow playback and a chase camera.
+- **The 3D view shows what charts hide.** Flying over the replay makes the drift-and-fill pattern, the narrow one-lane drifts behind the deadlock bug, and the late barren digging visible at a glance.
+
 ## Lessons that held across steps
 - **The bottleneck keeps moving.** It went from the charger (classic), to haulage (steps 3–4 and 7), to exploration (step 4), which probe holes then fixed (step 5), and back to exploration once the geology got honest (step 8). On the honest default (step 9), adding haulers no longer clearly helps. Each fix exposes the next constraint, as in any plant.
 - **Write the prediction down first.** Backfill, power mode and the value of lab assays all came out differently from what we expected. The model is useful because it can say "no".

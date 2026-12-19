@@ -80,7 +80,27 @@ func _make_robot(role: String, id: int) -> Dictionary:
 	var v := {"root": root, "body": body, "role": role, "id": id, "heading": 0.0, "seg_t": -999,
 		"pts": [], "lens": [], "total": 0.0, "last_pos": Vector3.ZERO}
 	var light_y := 0.3
+	var model_path := "res://assets/models/%s.glb" % role
+	if ResourceLoader.exists(model_path):
+		var inst: Node3D = load(model_path).instantiate()
+		body.add_child(inst)
+		v["drum"] = inst.find_child("drum", true, false)
+		v["drill"] = inst.find_child("drill", true, false)
+		v["bucket"] = inst.find_child("bucket", true, false)
+		v["load"] = inst.find_child("load", true, false)
+		for k in ["drum", "drill", "bucket", "load"]:
+			if v[k] == null:
+				v.erase(k)
+		if v.has("load"):
+			var lm := StandardMaterial3D.new()
+			lm.roughness = 0.95
+			(v.load as MeshInstance3D).material_override = lm
+			v["load_mat"] = lm
+		light_y = {"scout": 0.39, "digger": 0.25, "hauler": 0.215}.get(role, 0.3)
+		role = "_model"   # skip the primitive build below
 	match role:
+		"_model":
+			pass
 		"scout":
 			_box(body, Vector3(0.26, 0.10, 0.34), Vector3(0, 0.11, 0), yellow)
 			_box(body, Vector3(0.20, 0.03, 0.26), Vector3(0, 0.175, 0.02), dark)
@@ -132,15 +152,18 @@ func _make_robot(role: String, id: int) -> Dictionary:
 			var ld := _box(bucket, Vector3(0.24, 0.08, 0.24), Vector3(0, 0.04, 0), _mat(Color(0.5, 0.48, 0.45), 0, 0.95))
 			v["bucket"] = bucket
 			v["load"] = ld
+			v["load_mat"] = (ld.mesh as BoxMesh).material
 			light_y = 0.33
 	# state light on a short stalk
-	var lamp_mat := _mat(Color.WHITE, 0.0, 0.3, 3.0)
-	var lamp := _box(body, Vector3(0.05, 0.05, 0.05), Vector3(0, light_y, 0.05), lamp_mat)
+	var lamp_mat := _mat(Color.WHITE, 0.0, 0.3, 1.4)
+	var lamp := _box(body, Vector3(0.03, 0.03, 0.03), Vector3(0, light_y, 0.06), lamp_mat)
 	v["lamp_mat"] = lamp_mat
+	# a faint pool of status colour on the floor around the robot (kept above it so it doesn't paint the body)
 	var glow := OmniLight3D.new()
-	glow.position = Vector3(0, light_y + 0.05, 0.05)
-	glow.omni_range = 0.9
-	glow.light_energy = 0.6
+	glow.position = Vector3(0, light_y + 0.45, 0.0)
+	glow.omni_range = 1.1
+	glow.omni_attenuation = 1.5
+	glow.light_energy = 0.1
 	body.add_child(glow)
 	v["glow"] = glow
 	# headlamp
@@ -257,16 +280,15 @@ func update(t: float, speed: float, delta: float) -> void:
 		if v.has("drum"):
 			(v.drum as Node3D).rotate_x(-delta * (25.0 if working else 0.0))
 		if v.has("drill"):
-			(v.drill as Node3D).rotate_y(delta * (30.0 if working else 0.0))
+			(v.drill as Node3D).rotate_object_local(Vector3(0, 0, 1), delta * (30.0 if working else 0.0))
 		if v.has("load"):
 			var pct := float(b[5]) / 100.0
 			var ld: MeshInstance3D = v.load
 			ld.visible = pct > 0.01
-			ld.scale = Vector3(1, maxf(pct, 0.05), 1)
-			ld.position.y = 0.04 * maxf(pct, 0.05)
+			ld.scale = Vector3(1, maxf(pct, 0.15), 1)
 			var ore := float(b[6]) / 100.0 >= rp.cutoff
-			var lm := (ld.mesh as BoxMesh).material as StandardMaterial3D
-			lm.albedo_color = Color(0.78, 0.55, 0.12) if ore else Color(0.42, 0.41, 0.39)
+			var lm: StandardMaterial3D = v.load_mat
+			lm.albedo_color = Color(0.62, 0.43, 0.12) if ore else Color(0.3, 0.3, 0.31)
 		v["act"] = act
 		v["cell"] = cb
 		v["load_pct"] = float(b[5])

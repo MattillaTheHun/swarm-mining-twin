@@ -176,3 +176,43 @@ To know which cell it's in, a robot needs about ±0.25 m. Lidar matching plus be
   - With realistic radio, pheromones are *more* ant-like than before: like a real trail, they can only be sensed close by, and only along the tunnels, never through rock.
   - A trail recruits robots *to* proven ore; it doesn't make the rock beside it look like ore (step 7).
 - **Not ant-like:** ants have no shared map. Our swarm shares a GP grade map and a tunnel map, which is closer to a colony with a perfect memory than to real ants. That's also why pheromones add little in the realistic model: the shared map already does their job. The swarm-only comms experiment (backlog) tests how much survives on local information alone, and whether the trails then matter.
+
+## 10. The 3D replay: how the Godot view stays honest
+
+**What it is.** A 3D replay of one Python run, built in Godot 4 (a free, lightweight game engine). It turns the week underground into something you can fly around, follow a robot through, and peel apart layer by layer.
+
+**Why a replay and not a second simulation.** There's one source of truth. `scripts/export_replay.py` runs the simulation and writes what happened as a compact file. The file holds:
+- each robot's cell and activity every minute;
+- the moment every cell was dug or backfilled;
+- every change to a muck pile, and every beacon dropped or buried;
+- pheromone strengths and radio links;
+- the swarm's belief map every hour;
+- the KPIs.
+
+The 3D view only answers "what was true at minute *t*?" That means the numbers on screen are exactly the Python numbers, the same seed gives the same replay, and the 3D work can never quietly change a result.
+
+**What's real and what's decoration.**
+- **From the log:**
+  - where the tunnels are;
+  - where each robot is and what it's doing (the status lamp colours match the 2D GIF);
+  - how much broken rock sits in each muck pile and how full each bucket is;
+  - which beacons exist and how strong their trails are;
+  - the radio mesh, the probe holes;
+  - the belief and uncertainty maps, and every KPI.
+- **Decoration:**
+  - the rock chunks that tumble off the face;
+  - the sparks and dust;
+  - chunks flying into a hauler's bucket;
+  - the bucket tipping at the portal, and the bubbling leach column.
+
+  They're triggered by events in the log (a cell dug, a muck pile shrinking, a bucket emptied), so they happen at the right place and time, but they're physics-engine eye candy, not part of the model.
+- **Interpolated:** robot motion between logged minutes. A robot follows the shortest open route between its two logged cells. That's a fair guess, because it's how the simulation routes robots too.
+
+**What each layer means.**
+- **True veins** is the hidden answer key: the robots never see it.
+- **Swarm belief** is the Gaussian-process map from section 3: what the swarm *thinks* is there, from noisy readings.
+- **Uncertainty fog** is that map's standard deviation, the part the swarm knows it doesn't know.
+
+Toggling between belief and truth is the quickest way to see sensor fusion working: the amber the swarm believes in should sit on top of the amber that's really there, and the fog should lift first where the robots have been.
+
+**Why Godot, and what about Unreal?** Godot scenes and scripts are plain text, it runs well on a laptop, and it was the fastest way to a working 3D proof of concept. Unreal Engine is the planned next step for a photoreal, "digital factory" version. It hasn't been built yet.
