@@ -803,10 +803,17 @@ func _load_chunks(cell: Vector2i, frac: float, rows: Array) -> void:
 func _spill(v: Dictionary, pct: float, grade: float) -> void:
 	var bucket: Node3D = v.get("bucket", v.root)
 	var start: Vector3 = bucket.global_position + Vector3(0, 0.1, 0)
+	# The log says the hauler emptied at the dump this minute, but at high replay speed the drawn hauler
+	# can still be metres up the drift. Throwing from there launched stones down the drift toward the
+	# portal, so only tip from the bucket when it is beside the hopper; otherwise drop into the hopper.
+	if Vector2(start.x - hopper_pos.x, start.z - hopper_pos.z).length() > 0.9:
+		start = hopper_pos + Vector3(0, 0.45, 0)
 	var n := clampi(int(pct / 10.0), 3, 10)
+	var t := 0.4   # flight time of a short arc into the hopper
 	for k in n:
 		var body_pos := start + Vector3(rng.randf_range(-0.08, 0.08), rng.randf_range(0, 0.06), rng.randf_range(-0.08, 0.08))
-		var vel := (hopper_pos - start) * 1.6 + Vector3(0, 0.8, 0)
+		var aim := hopper_pos + Vector3(rng.randf_range(-0.1, 0.1), 0.12, rng.randf_range(-0.1, 0.1))
+		var vel := (aim - body_pos) / t + Vector3(0, 4.9 * t, 0)
 		_spawn_chunk(body_pos, vel, grade, Vector2i(-1, -1))
 	dumped.emit(hopper_pos)
 	# the hopper swallows them after they land
