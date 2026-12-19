@@ -55,7 +55,7 @@ The replay file `godot/data/seed42_7d.json.gz` (0.3 MB) is committed, so it runs
 | 6 | Probe holes | The scouts' drill holes, gold where they crossed ore. |
 | 7 | Tether cables | The diggers run on cable power. Each cable follows the drifts back to the portal, the same path length the simulation limits. |
 | 8 | X-ray rock | Sinks barren rock so the ore stands up in 3D. |
-| 9 | Backfill | Mined-out drifts filled with waste rock (dark) or cemented paste (light). |
+| 9 | Backfill | Mined-out drifts refilled: loose waste rock (most of it), or cemented paste held by a hazard-striped bulkhead. Fill sits lower than the rock so a filled drift reads at a glance. |
 | 0 | Robot tags | Id and battery for each robot. |
 
 ## What's on screen
@@ -65,13 +65,18 @@ The replay file `godot/data/seed42_7d.json.gz` (0.3 MB) is committed, so it runs
 - **Rock.** One block per 0.5 m cell, carved as the log says.
   - **Colour shows rock strength,** from the simulation's hidden strength field: crumbly brown vein margins, jointed vein rock, blue-grey granite, and darker granite too strong to cut. Boundaries between rock types blend naturally instead of following the 0.5 m grid.
   - **Surface detail is procedural:** mineral grain, fractures (dense in weak rock, sparse in strong rock), horizontal grooves left by the cutter drum, and damp walls near the floor.
-  - **Walls break back into the rock, never into the drift,** so every drift keeps the simulation's full 0.5 m width.
+  - **From above, the slab reads as jointed bedrock:** three sets of straight joints (more of them in weak rock), blocks between them that differ slightly in tone and tilt, and thin pale veinlets.
+  - **Walls break back into the rock, never into the drift,** so every drift keeps the simulation's full 0.5 m width. Corners are rounded off instead of stepping in 0.5 m squares.
   - **Grade stays hidden** unless a layer shows it. The one exception is honey-brown glints of ore mineral on walls the swarm has already exposed, which is what the robots' face XRF reads.
+- **Backfill.** Mined-out drifts are refilled, as in drift-and-fill mining.
+  - **Waste rock** (210 of the 220 filled cells): loose, angular broken rock with fines and loose stones on top, slumping into a rubble face where it meets an open drift.
+  - **Cemented paste** (10 cells): flat poured fill held by a shotcrete bulkhead with a hazard band.
+  - The fill meets the broken rock walls exactly (both shaders share one wall function) and sits at 60% of drift height.
 - **Broken rock.**
   - Loose gravel lies along the walls of every drift, more of it in crumbly rock.
   - Muck piles are heaps of stones sized by the tonnes in the log, and they shrink as haulers load them.
   - When a cell breaks, crumbly rock comes off in many small pieces with a spill of gravel, while strong rock breaks into a few blocks and throws more sparks.
-- **Robots.** Original industrial designs, sized to the simulation:
+- **Robots.** Original industrial designs, sized to the simulation: gunmetal armour, blackened-steel plates, hazard-striped trim, brass hubs and rams, light bars and status strips.
 
   ![Meet the fleet: hauler, digger and scout](../media/godot/fleet.jpg)
 
@@ -82,7 +87,7 @@ The replay file `godot/data/seed42_7d.json.gz` (0.3 MB) is committed, so it runs
   | Hauler | 0.35 × 0.56 × 0.41 m | Six wheels on a battery chassis, and a tipping ore hold (~0.035 m³ level, ~0.085 t heaped; the simulation's haul is 0.1 t) |
 
   The drifts are 0.5 m wide and 0.7 m tall, so each machine has a few centimetres of clearance each side and about 0.3 m of headroom. The glowing strips on the hull show each robot's state, in the same colours as the 2D GIF. Between logged minutes, robots move along the open drifts (A* on the tunnel grid).
-- **Portal.** The yard with its charging bays (the charger strip turns green while a robot charges), the decline up to the surface pad, a hopper, and the leach column (the "fungus garden"). The column's liquid level rises with oxide recovered.
+- **Portal.** The yard with painted safety lines, its charging bays (the charger strip turns green while a robot charges) and a hatched no-go zone under the dump hopper. The decline climbs to the surface between hazard-striped curbs under steel arch sets with lamps, with a yellow ventilation duct, to a concrete portal headwall. On the surface pad stands the leach column (the "fungus garden"); its liquid level rises with oxide recovered.
 - **HUD.**
   - Clock and speed.
   - The operations KPIs: oxide, ore and waste with dilution, plant recovery, map known, ore found, charger queue, beacons.
@@ -118,7 +123,8 @@ render/encode_mp4 render/frames 30 render/out/swarm_3d_demo.mp4 render/frames/f.
 | [scripts/replay.gd](scripts/replay.gd) | Loads the replay; answers "what was true at minute t?" |
 | [scripts/world.gd](scripts/world.gd) | Rock and backfill blocks carved as the log says, the pedestal, the portal and decline |
 | [shaders/rock.gdshader](shaders/rock.gdshader) | Rock: walls broken back from open drifts, strength colours, grain, fractures, ore glints, and the vein, belief and fog layers |
-| [shaders/drift_floor.gdshader](shaders/drift_floor.gdshader), [shaders/fill.gdshader](shaders/fill.gdshader) | Wet drift floor; backfill (packed waste rock or cemented paste) |
+| [shaders/mine_common.gdshaderinc](shaders/mine_common.gdshaderinc) | Shared by rock and fill: noise, and where a drift wall ends up (rounded corners, broken back into the rock) |
+| [shaders/drift_floor.gdshader](shaders/drift_floor.gdshader), [shaders/fill.gdshader](shaders/fill.gdshader) | Wet drift floor; backfill (loose waste rock, or cemented paste behind a bulkhead) |
 | [scripts/robots.gd](scripts/robots.gd) | Robot models, motion along the drifts, status lamps, moving parts |
 | [scripts/overlays.gd](scripts/overlays.gd) | Beacons and pheromone glow, radio links, probe holes, tether cables, the belief texture |
 | [scripts/effects.gd](scripts/effects.gd) | Cosmetic physics: rock chunks, gravel spills, stone heaps, sparks, dust, loading, dumping, the leach column |
