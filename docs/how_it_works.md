@@ -208,6 +208,11 @@ The 3D view only answers "what was true at minute *t*?" That means the numbers o
   They're triggered by events in the log (a cell dug, a muck pile shrinking, a bucket emptied), so they happen at the right place and time, but they're physics-engine eye candy, not part of the model.
 - **Interpolated:** robot motion between logged minutes. A robot follows the shortest open route between its two logged cells. That's a fair guess, because it's how the simulation routes robots too.
 
+**What the look encodes.** The visuals carry data where they can, not just decoration:
+- **Rock strength** (the simulation's hidden strength field) sets the rock's colour, how densely it is fractured, how it breaks (many small pieces and a spill of gravel in crumbly rock, a few blocks and more sparks in hard rock) and how much loose gravel lines the drift.
+- **Ore stays hidden,** except as glints of ore mineral on walls the swarm has already exposed. That is what the robots' face XRF reads, so the view never shows the swarm something it couldn't know.
+- **Sizes match the simulation.** Drifts are 0.5 m wide and 0.7 m tall; the robots are 0.31–0.37 m wide and about 0.4 m tall. The hauler's ore hold holds about 0.085 t heaped, close to the simulation's 0.1 t per haul. The first models had a bucket a sixth that size, which is the kind of mismatch a 3D model makes obvious.
+
 **What each layer means.**
 - **True veins** is the hidden answer key: the robots never see it.
 - **Swarm belief** is the Gaussian-process map from section 3: what the swarm *thinks* is there, from noisy readings.

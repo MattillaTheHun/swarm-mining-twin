@@ -25,6 +25,14 @@ var chunks: Array = []                 # [{body, pile: Vector2i}]
 var piles := {}                        # Vector2i -> [tonnes, grade] (from the log)
 var mound_mm: MultiMesh
 var mound_index := {}                  # Vector2i -> instance id
+const HEAP_N := 40                     # stones in a full muck heap
+const MAX_HEAPS := 48
+var heap_mm: MultiMesh
+var heap_local: Array = []             # per stone: Transform3D relative to the pile centre
+var heap_slot := {}                    # Vector2i -> slot
+var heap_free: Array = []
+var gravel: Array = []                 # pool of one-shot gravel spills
+var _gravel_i := 0
 var sparks := {}                       # robot index -> GPUParticles3D
 var dust := {}
 var bursts: Array = []                 # pool of one-shot debris emitters
@@ -46,6 +54,7 @@ func build(replay: Replay, w: World, r: RobotViews) -> void:
 	_make_rock_meshes()
 	_make_materials()
 	_build_mounds()
+	_build_heaps()
 	for i in robots.views.size():
 		var v: Dictionary = robots.views[i]
 		if v.role == "digger" or v.role == "scout":
@@ -53,6 +62,8 @@ func build(replay: Replay, w: World, r: RobotViews) -> void:
 			dust[i] = _make_dust()
 	for k in 8:
 		bursts.append(_make_burst())
+	for k in 6:
+		gravel.append(_make_gravel())
 	_build_plant()
 	# sparks bounce off the drift floor
 	var floor_col := GPUParticlesCollisionBox3D.new()
@@ -151,13 +162,134 @@ func _set_mound(cell: Vector2i, tonnes: float, grade: float) -> void:
 	var i := rp.idx(cell.x, cell.y)
 	if tonnes <= 0.0:
 		mound_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
+		_set_heap(cell, 0.0, 0.0)
 		return
-	var s := clampf(0.18 + 0.22 * sqrt(tonnes), 0.18, 0.46)
-	var h := clampf(0.06 + 0.12 * sqrt(tonnes), 0.06, 0.22)
+	var s := clampf(0.16 + 0.2 * sqrt(tonnes), 0.16, 0.42)
+	var h := clampf(0.03 + 0.07 * sqrt(tonnes), 0.03, 0.12)
 	var b := Basis(Vector3.UP, float(i % 7)).scaled(Vector3(s, h, s * 0.9))
 	mound_mm.set_instance_transform(i, Transform3D(b, world.cell_pos(cell.x, cell.y, 0.0)))
 	var col: Color = (mats.rich if grade >= rp.cutoff * 3.0 else (mats.ore if grade >= rp.cutoff else mats.waste)).albedo_color
-	mound_mm.set_instance_color(i, col.darkened(0.15))
+	mound_mm.set_instance_color(i, col.darkened(0.35))
+	_set_heap(cell, tonnes, grade)
+
+
+func _build_heaps() -> void:
+	# each muck pile is a heap of real stones on a low mound; the heap shrinks as haulers load it
+	var hr := RandomNumberGenerator.new()
+	hr.seed = 77
+	var mesh := World.make_pebble_mesh(hr, 7, 4)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 0.9
+	mesh.surface_set_material(0, m)
+	for j in HEAP_N:
+		var u := float(j) / HEAP_N
+		var rmax := 0.2 * pow(1.0 - u, 0.8)
+		var a := hr.randf() * TAU
+		var rr := rmax * sqrt(hr.randf())
+		var s := hr.randf_range(0.035, 0.075) * (1.0 - 0.35 * u)
+		var b := Basis(Vector3(hr.randf(), hr.randf(), hr.randf()).normalized(), hr.randf() * TAU)
+		b = b.scaled(Vector3(s, s * hr.randf_range(0.6, 0.9), s * hr.randf_range(0.8, 1.1)))
+		heap_local.append(Transform3D(b, Vector3(cos(a) * rr, 0.015 + 0.15 * u, sin(a) * rr)))
+	heap_mm = MultiMesh.new()
+	heap_mm.transform_format = MultiMesh.TRANSFORM_3D
+	heap_mm.use_colors = true
+	heap_mm.mesh = mesh
+	heap_mm.instance_count = MAX_HEAPS * HEAP_N
+	for k in MAX_HEAPS * HEAP_N:
+		heap_mm.set_instance_transform(k, world.HIDDEN)
+	for k in MAX_HEAPS:
+		heap_free.append(MAX_HEAPS - 1 - k)
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "MuckHeaps"
+	mi.multimesh = heap_mm
+	add_child(mi)
+
+
+func _set_heap(cell: Vector2i, tonnes: float, grade: float) -> void:
+	if tonnes <= 0.0:
+		if heap_slot.has(cell):
+			var k: int = heap_slot[cell]
+			for j in HEAP_N:
+				heap_mm.set_instance_transform(k * HEAP_N + j, world.HIDDEN)
+			heap_slot.erase(cell)
+			heap_free.append(k)
+		return
+	if not heap_slot.has(cell):
+		if heap_free.is_empty():
+			return
+		heap_slot[cell] = heap_free.pop_back()
+	var slot: int = heap_slot[cell]
+	var shown := int(ceil(HEAP_N * clampf(tonnes / 0.47, 0.12, 1.0)))
+	var ctr := world.cell_pos(cell.x, cell.y, 0.0)
+	var base: Color = (mats.rich if grade >= rp.cutoff * 3.0 else (mats.ore if grade >= rp.cutoff else mats.waste)).albedo_color
+	var cr := RandomNumberGenerator.new()
+	cr.seed = cell.x * 977 + cell.y
+	for j in HEAP_N:
+		var xf: Transform3D = heap_local[j]
+		heap_mm.set_instance_transform(slot * HEAP_N + j, Transform3D(xf.basis, ctr + xf.origin) if j < shown else world.HIDDEN)
+		var k := cr.randf_range(0.7, 1.2)
+		heap_mm.set_instance_color(slot * HEAP_N + j, Color(base.r * k, base.g * k, base.b * k))
+
+
+func _make_gravel() -> GPUParticles3D:
+	# a one-shot spill of small stones that tumble off the face and settle on the floor
+	var p := GPUParticles3D.new()
+	p.amount = 46
+	p.lifetime = 3.2
+	p.one_shot = true
+	p.explosiveness = 0.85
+	p.local_coords = false
+	p.emitting = false
+	p.visibility_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 3, 4))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.16, 0.22, 0.16)
+	pm.direction = Vector3(0, 0.3, 1)
+	pm.spread = 35.0
+	pm.initial_velocity_min = 0.25
+	pm.initial_velocity_max = 1.1
+	pm.gravity = Vector3(0, -9.8, 0)
+	pm.angular_velocity_min = -360.0
+	pm.angular_velocity_max = 360.0
+	pm.scale_min = 0.012
+	pm.scale_max = 0.034
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 1))
+	sc.add_point(Vector2(0.8, 1))
+	sc.add_point(Vector2(1, 0))
+	var sct := CurveTexture.new()
+	sct.curve = sc
+	pm.scale_curve = sct
+	pm.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+	pm.collision_bounce = 0.18
+	pm.collision_friction = 0.85
+	pm.particle_flag_rotate_y = true
+	p.process_material = pm
+	var gr := RandomNumberGenerator.new()
+	gr.seed = 5
+	var mesh := World.make_pebble_mesh(gr, 6, 3)
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.9
+	mesh.surface_set_material(0, m)
+	p.draw_pass_1 = mesh
+	add_child(p)
+	return p
+
+
+func _spill_gravel(from: Vector3, to: Vector3, grade: float, weak: float) -> void:
+	var p: GPUParticles3D = gravel[_gravel_i]
+	_gravel_i = (_gravel_i + 1) % gravel.size()
+	var pm: ParticleProcessMaterial = p.process_material
+	var d := to - from
+	d.y = 0.0
+	pm.direction = (d.normalized() if d.length() > 0.01 else Vector3.FORWARD) + Vector3(0, 0.35, 0)
+	pm.color = _mat_for(grade).albedo_color.srgb_to_linear()
+	p.amount_ratio = lerpf(0.25, 1.0, weak)
+	p.global_position = from + Vector3(0, -0.1, 0)
+	p.restart()
 
 
 func _spark_shader() -> Shader:
@@ -270,8 +402,8 @@ func _make_dust() -> GPUParticles3D:
 	pm.gravity = Vector3(0, 0.03, 0)
 	pm.damping_min = 0.3
 	pm.damping_max = 0.6
-	pm.scale_min = 0.12
-	pm.scale_max = 0.3
+	pm.scale_min = 0.08
+	pm.scale_max = 0.2
 	var sc := Curve.new()
 	sc.add_point(Vector2(0, 0.4))
 	sc.add_point(Vector2(1, 1.6))
@@ -314,17 +446,17 @@ func _make_burst() -> GPUParticles3D:
 	pm.gravity = Vector3(0, -0.4, 0)
 	pm.damping_min = 0.8
 	pm.damping_max = 1.4
-	pm.scale_min = 0.15
-	pm.scale_max = 0.45
+	pm.scale_min = 0.07
+	pm.scale_max = 0.2
 	var sc := Curve.new()
 	sc.add_point(Vector2(0, 0.5))
-	sc.add_point(Vector2(1, 1.8))
+	sc.add_point(Vector2(1, 1.6))
 	var sct := CurveTexture.new()
 	sct.curve = sc
 	pm.scale_curve = sct
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.42, 0.39, 0.35, 0.4))
-	grad.set_color(1, Color(0.3, 0.29, 0.27, 0.0))
+	grad.set_color(0, Color(0.33, 0.31, 0.28, 0.22))
+	grad.set_color(1, Color(0.24, 0.23, 0.22, 0.0))
 	var gt := GradientTexture1D.new()
 	gt.gradient = grad
 	pm.color_ramp = gt
@@ -558,11 +690,18 @@ func _break_cell(face: Vector2i, pile: Vector2i, recent: bool) -> void:
 		b.global_position = center
 		b.restart()
 		rock_broken.emit(center, g >= rp.cutoff)
-	var n := CHUNKS_PER_CELL
+	var weak := 1.0 - smoothstep(40.0, 190.0, rp.ucs[rp.idx(face.x, face.y)])
+	if recent:
+		_spill_gravel(center, target, g, weak)
+	var n := int(round(lerpf(4.0, 10.0, weak)))
+	_chunk_size = Vector2(lerpf(0.075, 0.04, weak), lerpf(0.13, 0.085, weak))
 	for k in n:
 		_spawn_chunk(center + Vector3(rng.randf_range(-0.18, 0.18), rng.randf_range(-0.2, 0.25), rng.randf_range(-0.18, 0.18)),
 			(target - center) * rng.randf_range(0.9, 1.8) + Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(0.3, 1.2), rng.randf_range(-0.4, 0.4)),
 			g, pile)
+
+
+var _chunk_size := Vector2(0.05, 0.11)
 
 
 func _spawn_chunk(pos: Vector3, vel: Vector3, grade: float, pile: Vector2i) -> void:
@@ -572,7 +711,7 @@ func _spawn_chunk(pos: Vector3, vel: Vector3, grade: float, pile: Vector2i) -> v
 			old.body.queue_free()
 	var body := RigidBody3D.new()
 	var k := rng.randi() % rock_meshes.size()
-	var s := rng.randf_range(0.05, 0.11)
+	var s := rng.randf_range(_chunk_size.x, _chunk_size.y)
 	var mi := MeshInstance3D.new()
 	mi.mesh = rock_meshes[k]
 	mi.material_override = _mat_for(grade)
@@ -688,6 +827,9 @@ func _update_tools(t: float, speed: float) -> void:
 		var sp: GPUParticles3D = sparks[i]
 		sp.global_transform = Transform3D(root.global_transform.basis, tip)
 		sp.emitting = working
+		var face: Vector2i = v.get("face", Vector2i(-1, -1))
+		if working and face.x >= 0:
+			sp.amount_ratio = lerpf(0.2, 1.0, smoothstep(50.0, 190.0, rp.ucs[rp.idx(face.x, face.y)]))
 		var du: GPUParticles3D = dust[i]
 		du.global_position = tip
 		du.emitting = working and v.role == "digger"

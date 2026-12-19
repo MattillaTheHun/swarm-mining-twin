@@ -10,6 +10,7 @@ extends Node3D
 ##   --shot=/abs/path.png                   render one frame to a PNG and quit (with --cam, --layers)
 ##   --frames=12                            frames to run before the shot (effects need a few)
 ##   --cam=overview|follow:3|orbit:yaw,pitch,dist,col,row
+##   --showroom          the three robot models on a lit pad (camera: --cam=orbit:yaw,pitch,dist,99.5,19.5)
 ##   --layers=veins,map,...                 exact set; or +name,-name to change the defaults
 ##   --nohud  --mute  --cinematic
 
@@ -96,6 +97,10 @@ func _ready() -> void:
 				node.visible = false
 			if off.contains("lamp") and node is OmniLight3D:
 				node.visible = false
+	if args.has("showroom"):
+		var room := Showroom.new()
+		add_child(room)
+		room.build(robots.mono)
 	_apply(int(clock_t))
 	if args.has("cam"):
 		_apply_cam_arg(args.cam)
@@ -125,6 +130,9 @@ func _setup_environment() -> void:
 	e.ssao_enabled = true
 	e.ssao_radius = 0.6
 	e.ssao_intensity = 1.6
+	e.ssr_enabled = true
+	e.ssr_max_steps = 48
+	e.ssr_depth_tolerance = 0.3
 	e.adjustment_enabled = true
 	e.adjustment_contrast = 1.06
 	e.adjustment_saturation = 1.05

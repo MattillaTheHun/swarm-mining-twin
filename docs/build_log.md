@@ -206,6 +206,13 @@ So we did three things:
 - **The data shapes the shots.** Haulers move about 45 m a minute (realistic), so a whole trip takes about a minute of mine time. Watching one needs slow playback and a chase camera.
 - **The 3D view shows what charts hide.** Flying over the replay makes the drift-and-fill pattern, the narrow one-lane drifts behind the deadlock bug, and the late barren digging visible at a glance.
 
+**Visual pass (Dec 19, Matt's review: "the rocks all look the same... like Play-Doh", "the robots feel a little big in the tunnels"):**
+- **Rock.** Rock-type colours now blend naturally instead of in 0.5 m squares. Grain, fractures (denser in weak rock), cutter grooves, damp walls, a wet drift floor, packed-stone backfill, loose gravel along the walls, and muck piles built from stones.
+- **Rock physics tied to rock strength.** Crumbly rock breaks into many small pieces with a gravel spill; hard rock breaks into a few blocks and throws more sparks.
+- **Robots.** New original designs in an industrial sci-fi style (armoured plates, gunmetal with safety yellow, hazard chevrons, light bars, status strips), plus a `--showroom` "meet the fleet" still.
+- **Why the robots looked big.** They were already about right (0.31–0.37 m wide in a 0.5 m drift). The rock shader was pushing each wall up to 8 cm into the drift, narrowing it to about 0.34 m, and the slab was 0.85 m tall instead of the 0.7 m drift height. Walls now only break back into the rock, and the slab matches the drift.
+- **A mismatch only the 3D model showed.** The hauler's bucket held about 0.016 t of broken rock, a sixth of the simulation's 0.1 t haul. The new ore hold takes about 0.085 t heaped.
+
 ## Lessons that held across steps
 - **The bottleneck keeps moving.** It went from the charger (classic), to haulage (steps 3–4 and 7), to exploration (step 4), which probe holes then fixed (step 5), and back to exploration once the geology got honest (step 8). On the honest default (step 9), adding haulers no longer clearly helps. Each fix exposes the next constraint, as in any plant.
 - **Write the prediction down first.** Backfill, power mode and the value of lab assays all came out differently from what we expected. The model is useful because it can say "no".

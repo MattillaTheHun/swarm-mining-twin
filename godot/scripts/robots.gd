@@ -80,6 +80,8 @@ func _make_robot(role: String, id: int) -> Dictionary:
 	var v := {"root": root, "body": body, "role": role, "id": id, "heading": 0.0, "seg_t": -999,
 		"pts": [], "lens": [], "total": 0.0, "last_pos": Vector3.ZERO}
 	var light_y := 0.3
+	var lamp_mat := _mat(Color.WHITE, 0.0, 0.3, 1.4)
+	var has_strips := false
 	var model_path := "res://assets/models/%s.glb" % role
 	if ResourceLoader.exists(model_path):
 		var inst: Node3D = load(model_path).instantiate()
@@ -96,6 +98,10 @@ func _make_robot(role: String, id: int) -> Dictionary:
 			lm.roughness = 0.95
 			(v.load as MeshInstance3D).material_override = lm
 			v["load_mat"] = lm
+		# status strips on the hull glow in the robot's state colour
+		for n in inst.find_children("status*", "MeshInstance3D", true, false):
+			(n as MeshInstance3D).material_override = lamp_mat
+			has_strips = true
 		light_y = {"scout": 0.39, "digger": 0.25, "hauler": 0.215}.get(role, 0.3)
 		role = "_model"   # skip the primitive build below
 	match role:
@@ -155,15 +161,15 @@ func _make_robot(role: String, id: int) -> Dictionary:
 			v["load_mat"] = (ld.mesh as BoxMesh).material
 			light_y = 0.33
 	# state light on a short stalk
-	var lamp_mat := _mat(Color.WHITE, 0.0, 0.3, 1.4)
-	var lamp := _box(body, Vector3(0.03, 0.03, 0.03), Vector3(0, light_y, 0.06), lamp_mat)
+	if not has_strips:
+		_box(body, Vector3(0.03, 0.03, 0.03), Vector3(0, light_y, 0.06), lamp_mat)
 	v["lamp_mat"] = lamp_mat
 	# a faint pool of status colour on the floor around the robot (kept above it so it doesn't paint the body)
 	var glow := OmniLight3D.new()
 	glow.position = Vector3(0, light_y + 0.45, 0.0)
 	glow.omni_range = 1.1
 	glow.omni_attenuation = 1.5
-	glow.light_energy = 0.1
+	glow.light_energy = 0.04
 	body.add_child(glow)
 	v["glow"] = glow
 	# headlamp
@@ -257,6 +263,7 @@ func update(t: float, speed: float, delta: float) -> void:
 		var want: float = v.heading
 		if act in ["dig", "probe"]:
 			var face := _work_face(cb, t0)
+			v["face"] = face
 			if face != Vector2i(-1, -1):
 				var dv := world.cell_pos(face.x, face.y) - world.cell_pos(cb.x, cb.y)
 				want = atan2(-dv.x, -dv.z)

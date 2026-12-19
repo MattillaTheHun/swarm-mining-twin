@@ -62,13 +62,26 @@ The replay file `godot/data/seed42_7d.json.gz` (0.3 MB) is committed, so it runs
 
 ![The full view: clock and speed, map layers, operations KPIs, fleet list and the timeline](../media/godot/overview.png)
 
-- **Rock.** One block per 0.5 m cell, with walls faceted by a world-space noise so they read as broken rock. Colour shows rock strength, from crumbly brown vein margins through jointed vein rock and blue-grey granite to near-black rock too strong to cut. Grade is hidden unless a layer shows it.
-- **Robots.**
-  - **Scouts:** wheeled, with a probe-drill mast.
-  - **Tethered diggers:** tracked, with a cutter drum and a cable reel.
-  - **Battery haulers:** with a dump bucket.
+- **Rock.** One block per 0.5 m cell, carved as the log says.
+  - **Colour shows rock strength,** from the simulation's hidden strength field: crumbly brown vein margins, jointed vein rock, blue-grey granite, and darker granite too strong to cut. Boundaries between rock types blend naturally instead of following the 0.5 m grid.
+  - **Surface detail is procedural:** mineral grain, fractures (dense in weak rock, sparse in strong rock), horizontal grooves left by the cutter drum, and damp walls near the floor.
+  - **Walls break back into the rock, never into the drift,** so every drift keeps the simulation's full 0.5 m width.
+  - **Grade stays hidden** unless a layer shows it. The one exception is honey-brown glints of ore mineral on walls the swarm has already exposed, which is what the robots' face XRF reads.
+- **Broken rock.**
+  - Loose gravel lies along the walls of every drift, more of it in crumbly rock.
+  - Muck piles are heaps of stones sized by the tonnes in the log, and they shrink as haulers load them.
+  - When a cell breaks, crumbly rock comes off in many small pieces with a spill of gravel, while strong rock breaks into a few blocks and throws more sparks.
+- **Robots.** Original industrial designs, sized to the simulation:
 
-  The small lamp and the floor glow show each robot's state, in the same colours as the 2D GIF. Between logged minutes, robots move along the open drifts (A* on the tunnel grid).
+  ![Meet the fleet: hauler, digger and scout](../media/godot/fleet.jpg)
+
+  | Robot | Size (W × L × H) | Design |
+  |---|---|---|
+  | Scout | 0.31 × 0.42 × 0.42 m | Four wheels, a gamma-sensor mast, and a probe drill on a side rail |
+  | Digger | 0.37 × 0.74 × 0.37 m | Tracks under armoured skirts, a cutter drum on a boom, a face-XRF sensor turret, and the reel for its power cable |
+  | Hauler | 0.35 × 0.56 × 0.41 m | Six wheels on a battery chassis, and a tipping ore hold (~0.035 m³ level, ~0.085 t heaped; the simulation's haul is 0.1 t) |
+
+  The drifts are 0.5 m wide and 0.7 m tall, so each machine has a few centimetres of clearance each side and about 0.3 m of headroom. The glowing strips on the hull show each robot's state, in the same colours as the 2D GIF. Between logged minutes, robots move along the open drifts (A* on the tunnel grid).
 - **Portal.** The yard with its charging bays (the charger strip turns green while a robot charges), the decline up to the surface pad, a hopper, and the leach column (the "fungus garden"). The column's liquid level rises with oxide recovered.
 - **HUD.**
   - Clock and speed.
@@ -85,6 +98,7 @@ venv/bin/python scripts/export_replay.py --seed 42 --days 7                 # th
 venv/bin/python godot/tools/make_audio.py                                   # sound effects + music loop (numpy synthesis)
 /Applications/Blender.app/Contents/MacOS/Blender -b -P godot/tools/make_robots.py   # robot models (.glb)
 godot/tools/shot.sh /abs/path/out.png --tick=2655 --cam=follow:1 --layers=+veins   # one screenshot
+godot/tools/shot.sh /abs/path/fleet.png --showroom --nohud --cam=orbit:-168,-18,2.0,99.5,19.0   # "meet the fleet" still
 /Applications/Godot.app/Contents/MacOS/Godot --path godot -- --smoke --mute       # click through 150 random seeks, speeds, layers and follows, then quit
 ```
 
@@ -103,10 +117,12 @@ render/encode_mp4 render/frames 30 render/out/swarm_3d_demo.mp4 render/frames/f.
 |---|---|
 | [scripts/replay.gd](scripts/replay.gd) | Loads the replay; answers "what was true at minute t?" |
 | [scripts/world.gd](scripts/world.gd) | Rock and backfill blocks carved as the log says, the pedestal, the portal and decline |
-| [shaders/rock.gdshader](shaders/rock.gdshader) | Faceted rock, strength colours, and the vein, belief and fog layers |
+| [shaders/rock.gdshader](shaders/rock.gdshader) | Rock: walls broken back from open drifts, strength colours, grain, fractures, ore glints, and the vein, belief and fog layers |
+| [shaders/drift_floor.gdshader](shaders/drift_floor.gdshader), [shaders/fill.gdshader](shaders/fill.gdshader) | Wet drift floor; backfill (packed waste rock or cemented paste) |
 | [scripts/robots.gd](scripts/robots.gd) | Robot models, motion along the drifts, status lamps, moving parts |
 | [scripts/overlays.gd](scripts/overlays.gd) | Beacons and pheromone glow, radio links, probe holes, tether cables, the belief texture |
-| [scripts/effects.gd](scripts/effects.gd) | Cosmetic physics: rock chunks, sparks, dust, loading, dumping, the leach column |
+| [scripts/effects.gd](scripts/effects.gd) | Cosmetic physics: rock chunks, gravel spills, stone heaps, sparks, dust, loading, dumping, the leach column |
+| [scripts/showroom.gd](scripts/showroom.gd) | `--showroom`: the three robot models on a lit pad |
 | [scripts/audio.gd](scripts/audio.gd) | Music, room tone, cutter and drill loops on the machines, impacts |
 | [scripts/hud.gd](scripts/hud.gd) | Clock, KPIs, fleet list, layer toggles, timeline, captions |
 | [scripts/main.gd](scripts/main.gd) | Wires it together; keys, command-line options, the demo reel |
@@ -115,5 +131,6 @@ render/encode_mp4 render/frames 30 render/out/swarm_3d_demo.mp4 render/frames/f.
 
 - **This is a Godot proof of concept for speed, not Unreal.** Unreal Engine is the planned next step for a photoreal version.
 - **Same model, same limits.** The numbers are the realistic model's, so its [honest limits](../README.md#honest-limits) apply: illustrative values, a 2D slice shown as a diorama, perfect positioning.
-- **Diorama view.** The drift roof is cut away so you can see into the 0.5 m × 0.7 m drifts, and the robot models are sized to fit them.
+- **Diorama view.** The drift roof is cut away so you can see into the 0.5 m × 0.7 m drifts, and the robot models are sized to fit them (table above).
+- **The robot designs are concepts.** No machine this small exists yet (see the [scale sheet](../docs/scale_sheet.md)). The models show what each role needs (tracks and a cutter, a cable reel, an ore hold, sensors), not an engineered design.
 - **Hauler moves are realistic and therefore fast.** At about 45 m a minute a hauler crosses the slice in under a minute of mine time, so slow the replay down (`[`) and follow one (`F`) to watch a trip.

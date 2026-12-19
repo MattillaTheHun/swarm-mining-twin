@@ -3,7 +3,7 @@ extends Node3D
 ## The mine slice as a diorama: one rock block per 0.5 m cell, carved away as the swarm digs,
 ## backfill blocks where drifts were filled, the yard with charging bays, and the decline to the surface.
 
-const BLOCK_H := 0.85         # metres: the slab is cut away just above the 0.7 m drift roof (diorama)
+var BLOCK_H := 0.72           # metres: the slab is cut away just above the drift roof (set from the replay)
 var HIDDEN := Transform3D(Basis().scaled(Vector3(0.001, 0.001, 0.001)), Vector3(0, -50, 0))
 
 var rp: Replay
@@ -13,6 +13,11 @@ var fill_mi: MultiMeshInstance3D
 var rock_mat: ShaderMaterial
 var astar := AStarGrid2D.new()
 var open_now := PackedByteArray()    # what is applied right now: 0 rock, 1 open, 2 filled
+var open_img: Image                  # 1 where a cell is open drift: rock walls break back away from it
+var open_tex: ImageTexture
+var rubble_mm: MultiMesh             # loose gravel on the drift floors
+var rubble_slots := {}               # cell index -> [first instance, transforms]
+var floor_mat: ShaderMaterial
 var applied_t := -1
 
 
@@ -26,7 +31,12 @@ func build(replay: Replay) -> void:
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
 	astar.update()
+	BLOCK_H = rp.drift_h + 0.02
+	open_img = Image.create(rp.w, rp.h, false, Image.FORMAT_R8)
+	open_img.fill(Color(0, 0, 0))
+	open_tex = ImageTexture.create_from_image(open_img)
 	_build_rock()
+	_build_rubble()
 	_build_fill()
 	_build_floor_and_base()
 	_build_portal()
@@ -45,14 +55,24 @@ func center() -> Vector3:
 func _build_rock() -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3(rp.cell, BLOCK_H, rp.cell)
-	box.subdivide_width = 2
-	box.subdivide_depth = 2
-	box.subdivide_height = 2
+	box.subdivide_width = 4
+	box.subdivide_depth = 4
+	box.subdivide_height = 4
 	rock_mat = ShaderMaterial.new()
 	rock_mat.shader = load("res://shaders/rock.gdshader")
 	rock_mat.set_shader_parameter("grade_max", rp.grade_max)
 	rock_mat.set_shader_parameter("cutoff", rp.cutoff)
 	rock_mat.set_shader_parameter("block_h", BLOCK_H)
+	rock_mat.set_shader_parameter("grid", Vector2(rp.w, rp.h))
+	rock_mat.set_shader_parameter("cell", rp.cell)
+	rock_mat.set_shader_parameter("open_tex", open_tex)
+	# rock properties as a smooth field, so rock types blend with natural boundaries instead of 0.5 m squares
+	var props := Image.create(rp.w, rp.h, false, Image.FORMAT_RGBA8)
+	for r in rp.h:
+		for c in rp.w:
+			var i := rp.idx(c, r)
+			props.set_pixel(c, r, Color(clampf(rp.ucs[i] / 250.0, 0, 1), clampf(rp.grade[i] / rp.grade_max, 0, 1), rp.leach[i], 1.0))
+	rock_mat.set_shader_parameter("rock_tex", ImageTexture.create_from_image(props))
 	var tex_path := "res://assets/textures/rock_diff.jpg"
 	if ResourceLoader.exists(tex_path):
 		rock_mat.set_shader_parameter("rock_albedo", load(tex_path))
@@ -77,13 +97,109 @@ func _build_rock() -> void:
 	add_child(mmi)
 
 
-func _build_fill() -> void:
-	var box := BoxMesh.new()
-	box.size = Vector3(rp.cell * 0.98, rp.drift_h, rp.cell * 0.98)   # a filled drift, roof-high
+static func make_pebble_mesh(rng: RandomNumberGenerator, segs := 6, rings := 3) -> ArrayMesh:
+	## A small faceted stone: a coarse sphere, squashed and jittered (flat-shaded).
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = segs
+	sm.rings = rings
+	var arr := sm.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var stretch := Vector3(rng.randf_range(0.85, 1.25), rng.randf_range(0.55, 0.8), rng.randf_range(0.8, 1.15))
+	var jit := {}
+	for vi in verts.size():
+		var key := Vector3i(roundi(verts[vi].x * 1000), roundi(verts[vi].y * 1000), roundi(verts[vi].z * 1000))
+		if not jit.has(key):
+			jit[key] = Vector3(rng.randf_range(-0.14, 0.14), rng.randf_range(-0.12, 0.12), rng.randf_range(-0.14, 0.14))
+		verts[vi] = verts[vi] * stretch + jit[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ii in idx:
+		st.add_vertex(verts[ii])
+	st.generate_normals()
+	return st.commit()
+
+
+func rock_color(i: int, rng: RandomNumberGenerator) -> Color:
+	## The colour of broken rock from cell i (sRGB), matching the rock shader's palette.
+	var u := rp.ucs[i]
+	var c := Color(0.40, 0.35, 0.28).lerp(Color(0.33, 0.31, 0.28), smoothstep(35.0, 100.0, u))
+	c = c.lerp(Color(0.27, 0.285, 0.31), smoothstep(100.0, 165.0, u))
+	c = c.lerp(Color(0.15, 0.155, 0.17), smoothstep(190.0, 215.0, u))
+	if rp.grade[i] >= rp.cutoff:
+		c = c.lerp(Color(0.50, 0.36, 0.18), 0.35)
+	var k := rng.randf_range(0.75, 1.25)
+	return Color(c.r * k, c.g * k, c.b * k)
+
+
+func _build_rubble() -> void:
+	# loose gravel along the walls of every drift ever dug; more of it in crumbly rock
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var mesh := make_pebble_mesh(rng, 6, 3)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
-	mat.roughness = 0.95
+	mat.roughness = 0.92
+	mesh.surface_set_material(0, mat)
+	var plan := {}
+	var total := 0
+	for i in rp.w * rp.h:
+		if rp.yard[i] == 1 or (rp.dug_tick[i] < 0 and rp.initial[i] == 0):
+			continue
+		rng.seed = 1000 + i
+		var weak := 1.0 - smoothstep(40.0, 190.0, rp.ucs[i])
+		var n := int(round(lerpf(7.0, 24.0, weak)))
+		var xf: Array = []
+		var cols: Array = []
+		var ctr := cell_pos(i % rp.w, i / rp.w, 0.0)
+		for k in n:
+			var s: float
+			var pos: Vector2
+			if rng.randf() < 0.7:
+				# against a wall
+				var side := rng.randi() % 4
+				var along := rng.randf_range(-0.23, 0.23)
+				var off := rp.cell * 0.5 - rng.randf_range(0.0, 0.07)
+				pos = [Vector2(off, along), Vector2(-off, along), Vector2(along, off), Vector2(along, -off)][side]
+				s = rng.randf_range(0.015, 0.05)
+				if rng.randf() < 0.06 * (0.3 + weak):
+					s = rng.randf_range(0.05, 0.085)   # a spalled slab
+			else:
+				pos = Vector2(rng.randf_range(-0.22, 0.22), rng.randf_range(-0.22, 0.22))
+				s = rng.randf_range(0.008, 0.022)
+			var b := Basis(Vector3(rng.randf(), rng.randf(), rng.randf()).normalized(), rng.randf() * TAU)
+			b = b.scaled(Vector3(s, s * rng.randf_range(0.55, 0.9), s * rng.randf_range(0.8, 1.1)))
+			xf.append(Transform3D(b, ctr + Vector3(pos.x, s * 0.22, pos.y)))
+			cols.append(rock_color(i, rng))
+		plan[i] = [total, xf, cols]
+		total += n
+	rubble_mm = MultiMesh.new()
+	rubble_mm.transform_format = MultiMesh.TRANSFORM_3D
+	rubble_mm.use_colors = true
+	rubble_mm.mesh = mesh
+	rubble_mm.instance_count = total
+	for i in plan:
+		var slot: Array = plan[i]
+		for k in slot[1].size():
+			rubble_mm.set_instance_transform(slot[0] + k, HIDDEN)
+			rubble_mm.set_instance_color(slot[0] + k, slot[2][k])
+		rubble_slots[i] = [slot[0], slot[1]]
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Rubble"
+	mmi.multimesh = rubble_mm
+	add_child(mmi)
+
+
+func _build_fill() -> void:
+	var box := BoxMesh.new()
+	box.size = Vector3(rp.cell, rp.drift_h - 0.04, rp.cell)   # a filled drift, a little below the cut-away top
+	box.subdivide_width = 2
+	box.subdivide_depth = 2
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/fill.gdshader")
 	box.material = mat
 	fill_mm = MultiMesh.new()
 	fill_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -105,16 +221,9 @@ func _build_floor_and_base() -> void:
 	var size := Vector2(rp.w * rp.cell, rp.h * rp.cell)
 	var floor_mesh := PlaneMesh.new()
 	floor_mesh.size = size
-	var fm := StandardMaterial3D.new()
-	fm.albedo_color = Color(0.16, 0.155, 0.15)
-	fm.roughness = 0.95
-	var ftex := "res://assets/textures/floor_diff.jpg"
-	if ResourceLoader.exists(ftex):
-		fm.albedo_texture = load(ftex)
-		fm.uv1_triplanar = true
-		fm.uv1_scale = Vector3(0.6, 0.6, 0.6)
-		fm.albedo_color = Color(0.45, 0.44, 0.42)
-	floor_mesh.material = fm
+	floor_mat = ShaderMaterial.new()
+	floor_mat.shader = load("res://shaders/drift_floor.gdshader")
+	floor_mesh.material = floor_mat
 	var floor_mi := MeshInstance3D.new()
 	floor_mi.name = "DriftFloor"
 	floor_mi.mesh = floor_mesh
@@ -336,10 +445,17 @@ func apply(t: int) -> void:
 			changed = true
 			var p := cell_pos(c, r, BLOCK_H * 0.5)
 			rock_mm.set_instance_transform(i, Transform3D(Basis(), p) if s == 0 and rp.yard[i] == 0 else HIDDEN)
-			fill_mm.set_instance_transform(i, Transform3D(Basis(), cell_pos(c, r, rp.drift_h * 0.5)) if s == 2 else HIDDEN)
+			fill_mm.set_instance_transform(i, Transform3D(Basis(), cell_pos(c, r, (rp.drift_h - 0.04) * 0.5)) if s == 2 else HIDDEN)
 			astar.set_point_solid(Vector2i(c, r), s != 1)
+			open_img.set_pixel(c, r, Color(1, 0, 0) if s == 1 else Color(0, 0, 0))
+			if rubble_slots.has(i):
+				var slot: Array = rubble_slots[i]
+				var xf: Array = slot[1]
+				for k in xf.size():
+					rubble_mm.set_instance_transform(slot[0] + k, xf[k] if s == 1 else HIDDEN)
 	applied_t = t
 	if changed:
+		open_tex.update(open_img)
 		emit_signal("cells_changed")
 
 

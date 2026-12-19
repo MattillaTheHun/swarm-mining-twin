@@ -31,14 +31,17 @@
 *The same one-week run in 3D. Python is the source of truth: the Godot view replays the run's log minute by minute. The rock chunks, sparks and dust are cosmetic effects on top of it.*
 
 - **What you see.** The mine is carved out of a 30 m × 20 m slab exactly as the swarm dug it.
-  - **Robots:** scouts drill probe holes, tethered diggers trail their power cables back to the portal, and battery haulers carry the broken rock to the leach column.
-  - **Effects:** rock breaks off the face with sparks and dust, and the chunks are loaded into the haulers' buckets.
+  - **Rock:** colour, fractures and how the rock breaks follow the simulation's hidden rock-strength field. Crumbly vein margins shed gravel; hard granite throws sparks.
+  - **Robots:** original industrial designs sized to the simulation's 0.5 m drifts. Scouts drill probe holes, tethered diggers trail their power cables back to the portal, and battery haulers carry the broken rock to the leach column.
+  - **Effects:** rock breaks off the face with sparks and dust, gravel spills onto the floor, and haulers load the muck heaps into their ore holds.
 - **Game-style map layers.** Toggle the true veins (hidden from the robots), the swarm's belief map, uncertainty fog, beacons and pheromone glow, the radio mesh, probe holes, tether cables, x-ray rock and backfill.
 - **Controls.** A timeline, playback speed and a chase camera that follows any robot. The operations KPIs update live. Sound and music are synthesized.
 
 | | |
 |---|---|
 | ![A tethered digger cuts the face while a hauler waits at the muck pile](media/godot/closeup.jpg) | ![Map layers: swarm belief, uncertainty fog, beacon radio mesh, and the hidden vein](media/godot/layers.jpg) |
+
+![Meet the fleet: a battery hauler, a tethered digger and a scout](media/godot/fleet.jpg)
 
 Prototyped in Python, visualized in Godot 4 for speed; Unreal Engine is the next step for a photoreal version. How to run it, the controls and how each piece is built: [godot/README.md](godot/README.md).
 
