@@ -149,20 +149,29 @@ void fragment() {
 	col *= mix(1.0, 0.88 + 0.24 * vnoise(r_a * wp * 30.0), mid);
 	// fractures: weak rock is broken into small blocks, strong rock is massive
 	float fscale = 6.0;   // constant: a scale that varied with strength drew contour-like rings
-	float fr = fracture(wp * fscale + vec3(0.0, 0.0, 3.3));
-	float fwid = 0.018 + fw * fscale * 0.8;
-	float crack = (1.0 - smoothstep(0.0, fwid, fr)) * smoothstep(0.35, 0.9, weak) * 0.4 * (1.0 - smoothstep(0.004, 0.014, fw));
+	float crack = 0.0;
+	if (weak > 0.35 && fw < 0.014) {   // only where it shows: skip the 27-cell search elsewhere
+		float fr = fracture(wp * fscale + vec3(0.0, 0.0, 3.3));
+		float fwid = 0.018 + fw * fscale * 0.8;
+		crack = (1.0 - smoothstep(0.0, fwid, fr)) * smoothstep(0.35, 0.9, weak) * 0.4 * (1.0 - smoothstep(0.004, 0.014, fw));
+	}
 	col *= 1.0 - 0.6 * crack;
 	// plan-view geology, so the slab reads as fractured rock from above too: an irregular crack network at
 	// three scales (denser in weak rock), blocks that differ slightly in tone and tilt, thin pale veinlets
 	vec2 tr = vec2(0.94, 0.34);                                      // vein trend: blocks are a little elongated along it
 	vec2 q = vec2(dot(wp.xz, tr) / 1.45, dot(wp.xz, vec2(-tr.y, tr.x)));
-	q += (vec2(fbm(vec3(q * 0.42, 11.0)), fbm(vec3(q * 0.42, 17.3))) - 0.5) * 1.1;   // broad bends
+	q += (vec2(vnoise(vec3(q * 0.42, 11.0)) + 0.5 * vnoise(vec3(q * 0.9, 13.0)),
+		vnoise(vec3(q * 0.42, 17.3)) + 0.5 * vnoise(vec3(q * 0.9, 19.0))) / 1.5 - 0.5) * 1.5;   // broad bends
 	q += (vec2(vnoise(vec3(q * 3.1, 2.0)), vnoise(vec3(q * 3.1, 6.0))) - 0.5) * 0.16;  // wobble
-	q += (vec2(vnoise(vec3(q * 11.0, 4.0)), vnoise(vec3(q * 11.0, 8.0))) - 0.5) * 0.035 * mid;   // jagged edges
+	if (mid > 0.01) {
+		q += (vec2(vnoise(vec3(q * 11.0, 4.0)), vnoise(vec3(q * 11.0, 8.0))) - 0.5) * 0.035 * mid;   // jagged edges
+	}
 	vec3 n1 = crack_net(q, 2.4, 1.0, 0.68);                                         // long master fractures
 	vec3 n2 = crack_net(q + 7.3, 0.95, 2.0, mix(0.28, 0.6, weak));                  // main blocks
-	vec3 n3 = crack_net(q + 3.1, 0.38, 3.0, mix(0.0, 0.6, weak * weak) * mid);       // small breaks in weak rock
+	vec3 n3 = vec3(9.0, 0.0, 0.0);
+	if (weak > 0.3 && mid > 0.01) {
+		n3 = crack_net(q + 3.1, 0.38, 3.0, mix(0.0, 0.6, weak * weak) * mid);        // small breaks in weak rock
+	}
 	float wv = 0.6 + 0.8 * vnoise(vec3(q * 2.3, 9.0));                              // cracks open and pinch along their length
 	float jw = (0.004 + fw * 0.6) * wv;
 	float joint = max(max((1.0 - smoothstep(0.0, jw * 1.5, n1.x)) * n1.y, (1.0 - smoothstep(0.0, jw, n2.x)) * n2.y * 0.85),

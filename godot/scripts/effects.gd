@@ -607,6 +607,7 @@ func on_seek(t: int) -> void:
 		if is_instance_valid(ch.body):
 			ch.body.queue_free()
 	chunks.clear()
+	_dump_stones.clear()
 	for c in piles.keys():
 		_set_mound(c, 0.0, 0.0)
 	piles = rp.muck_at(t)
@@ -815,17 +816,33 @@ func _spill(v: Dictionary, pct: float, grade: float) -> void:
 		var aim := hopper_pos + Vector3(rng.randf_range(-0.1, 0.1), 0.12, rng.randf_range(-0.1, 0.1))
 		var vel := (aim - body_pos) / t + Vector3(0, 4.9 * t, 0)
 		_spawn_chunk(body_pos, vel, grade, Vector2i(-1, -1))
+		_dump_stones.append([chunks.back(), 0.0])
 	dumped.emit(hopper_pos)
-	# the hopper swallows them after they land
-	get_tree().create_timer(2.5).timeout.connect(func():
-		for ch in chunks.duplicate():
-			if ch.pile == Vector2i(-1, -1) and is_instance_valid(ch.body):
-				var body: RigidBody3D = ch.body
-				if body.global_position.distance_to(hopper_pos) < 1.2:
-					chunks.erase(ch)
-					var tw := create_tween()
-					tw.tween_property(body, "scale", Vector3.ONE * 0.01, 0.5)
-					tw.tween_callback(body.queue_free))
+
+
+var _dump_stones: Array = []   # [chunk, seconds since thrown]: the hopper swallows them soon after they land
+
+
+func _swallow_dump_stones(delta: float) -> void:
+	## Timed in real seconds and capped, so a fast replay (many dumps a second) never heaps hundreds of
+	## stones in the hopper.
+	var keep: Array = []
+	for k in _dump_stones.size():
+		var e: Array = _dump_stones[k]
+		e[1] += delta
+		var ch: Dictionary = e[0]
+		if not is_instance_valid(ch.body):
+			continue
+		if e[1] < 1.3 and _dump_stones.size() - k <= 30:
+			keep.append(e)
+			continue
+		chunks.erase(ch)
+		var body: RigidBody3D = ch.body
+		body.freeze = true
+		var tw := create_tween()
+		tw.tween_property(body, "scale", Vector3.ONE * 0.01, 0.3)
+		tw.tween_callback(body.queue_free)
+	_dump_stones = keep
 
 
 func _update_tools(t: float, speed: float) -> void:
@@ -847,6 +864,7 @@ func _update_tools(t: float, speed: float) -> void:
 
 
 func _update_dumps(delta: float) -> void:
+	_swallow_dump_stones(delta)
 	for i in _dump_anim.keys():
 		var left: float = _dump_anim[i] - delta
 		var v: Dictionary = robots.views[i]
