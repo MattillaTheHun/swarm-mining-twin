@@ -1,0 +1,295 @@
+class_name RobotViews
+extends Node3D
+## The fleet: scouts (probe drill mast), tethered diggers (cutter drum) and battery haulers (bucket).
+## Each robot moves along the drifts between the cells the replay records for consecutive minutes.
+
+const ACT_COLORS := {
+	"idle": Color("#898781"), "travel": Color("#3987e5"), "dig": Color("#d95926"), "probe": Color("#d95926"),
+	"haul": Color("#199e70"), "charging": Color("#c98500"), "queue": Color("#d55181"), "blocked": Color("#0ca30c"),
+}
+const YELLOW := Color("#fab219")
+const ROLE_TAG := {"scout": "S", "digger": "D", "hauler": "H"}
+
+var rp: Replay
+var world: World
+var views: Array = []      # one Dictionary per robot
+var font: Font
+var show_labels := true
+var mono: SystemFont
+
+
+func build(replay: Replay, w: World) -> void:
+	rp = replay
+	world = w
+	mono = SystemFont.new()
+	mono.font_names = PackedStringArray(["SF Mono", "Menlo", "Monaco", "Courier New"])
+	for meta in rp.robots:
+		var v := _make_robot(str(meta.role), int(meta.id))
+		v["tethered"] = bool(meta.tethered)
+		views.append(v)
+
+
+# ------------------------------------------------------------------ models (primitive placeholders)
+func _mat(col: Color, metal := 0.2, rough := 0.55, emit := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.metallic = metal
+	m.roughness = rough
+	if emit > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = emit
+	return m
+
+
+func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func _cyl(parent: Node3D, r: float, length: float, pos: Vector3, rot: Vector3, mat: Material, segs := 16) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = length
+	cm.radial_segments = segs
+	cm.material = mat
+	mi.mesh = cm
+	mi.position = pos
+	mi.rotation = rot
+	parent.add_child(mi)
+	return mi
+
+
+func _make_robot(role: String, id: int) -> Dictionary:
+	var root := Node3D.new()
+	root.name = "%s_%d" % [role, id]
+	add_child(root)
+	var body := Node3D.new()      # model faces -Z
+	root.add_child(body)
+	var yellow := _mat(YELLOW, 0.3, 0.45)
+	var dark := _mat(Color(0.06, 0.06, 0.065), 0.1, 0.8)
+	var steel := _mat(Color(0.55, 0.56, 0.58), 0.85, 0.35)
+	var v := {"root": root, "body": body, "role": role, "id": id, "heading": 0.0, "seg_t": -999,
+		"pts": [], "lens": [], "total": 0.0, "last_pos": Vector3.ZERO}
+	var light_y := 0.3
+	match role:
+		"scout":
+			_box(body, Vector3(0.26, 0.10, 0.34), Vector3(0, 0.11, 0), yellow)
+			_box(body, Vector3(0.20, 0.03, 0.26), Vector3(0, 0.175, 0.02), dark)
+			for sx in [-0.15, 0.15]:
+				for sz in [-0.11, 0.11]:
+					_cyl(body, 0.055, 0.04, Vector3(sx, 0.055, sz), Vector3(0, 0, PI / 2), dark)
+			var mast := Node3D.new()
+			mast.position = Vector3(0, 0.16, -0.12)
+			body.add_child(mast)
+			_box(mast, Vector3(0.04, 0.22, 0.04), Vector3(0, 0.11, 0), steel)
+			var drill := _cyl(mast, 0.018, 0.22, Vector3(0, 0.06, -0.12), Vector3(PI / 2, 0, 0), steel, 8)
+			v["drill"] = drill
+			var eye := _box(body, Vector3(0.09, 0.05, 0.05), Vector3(0, 0.15, -0.17), _mat(Color(0.3, 0.7, 1.0), 0, 0.3, 2.5))
+			v["eye"] = eye
+			light_y = 0.42
+		"digger":
+			for sx in [-0.17, 0.17]:
+				_box(body, Vector3(0.08, 0.1, 0.42), Vector3(sx, 0.05, 0), dark)
+			_box(body, Vector3(0.28, 0.13, 0.38), Vector3(0, 0.15, 0.02), yellow)
+			_box(body, Vector3(0.2, 0.05, 0.12), Vector3(0, 0.24, 0.1), dark)
+			var arm := Node3D.new()
+			arm.position = Vector3(0, 0.15, -0.2)
+			body.add_child(arm)
+			_box(arm, Vector3(0.08, 0.06, 0.16), Vector3(0, 0, -0.06), yellow)
+			var drum := Node3D.new()
+			drum.position = Vector3(0, 0.0, -0.16)
+			arm.add_child(drum)
+			_cyl(drum, 0.075, 0.30, Vector3.ZERO, Vector3(0, 0, PI / 2), steel, 12)
+			for k in 8:
+				var a := TAU * k / 8.0
+				_box(drum, Vector3(0.28, 0.03, 0.03), Vector3(0, sin(a) * 0.08, cos(a) * 0.08), dark)
+			v["drum"] = drum
+			_cyl(body, 0.07, 0.16, Vector3(0, 0.27, 0.16), Vector3(0, 0, PI / 2), _mat(Color("#e8611a"), 0.1, 0.6))
+			light_y = 0.36
+		_:  # hauler
+			_box(body, Vector3(0.28, 0.10, 0.40), Vector3(0, 0.11, 0), yellow)
+			for sx in [-0.16, 0.16]:
+				for sz in [-0.13, 0.13]:
+					_cyl(body, 0.06, 0.045, Vector3(sx, 0.06, sz), Vector3(0, 0, PI / 2), dark)
+			_box(body, Vector3(0.18, 0.08, 0.08), Vector3(0, 0.2, -0.15), dark)   # cab
+			var bucket := Node3D.new()
+			bucket.position = Vector3(0, 0.17, 0.05)
+			body.add_child(bucket)
+			_box(bucket, Vector3(0.26, 0.015, 0.26), Vector3(0, 0, 0), steel)
+			_box(bucket, Vector3(0.26, 0.09, 0.015), Vector3(0, 0.045, 0.13), steel)
+			_box(bucket, Vector3(0.26, 0.09, 0.015), Vector3(0, 0.045, -0.13), steel)
+			_box(bucket, Vector3(0.015, 0.09, 0.26), Vector3(0.13, 0.045, 0), steel)
+			_box(bucket, Vector3(0.015, 0.09, 0.26), Vector3(-0.13, 0.045, 0), steel)
+			var ld := _box(bucket, Vector3(0.24, 0.08, 0.24), Vector3(0, 0.04, 0), _mat(Color(0.5, 0.48, 0.45), 0, 0.95))
+			v["bucket"] = bucket
+			v["load"] = ld
+			light_y = 0.33
+	# state light on a short stalk
+	var lamp_mat := _mat(Color.WHITE, 0.0, 0.3, 3.0)
+	var lamp := _box(body, Vector3(0.05, 0.05, 0.05), Vector3(0, light_y, 0.05), lamp_mat)
+	v["lamp_mat"] = lamp_mat
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0, light_y + 0.05, 0.05)
+	glow.omni_range = 0.9
+	glow.light_energy = 0.6
+	body.add_child(glow)
+	v["glow"] = glow
+	# headlamp
+	var head := SpotLight3D.new()
+	head.position = Vector3(0, 0.2, -0.2)
+	head.spot_range = 2.5
+	head.spot_angle = 38.0
+	head.spot_angle_attenuation = 2.0
+	head.spot_attenuation = 1.6
+	head.light_energy = 0.55
+	head.light_color = Color(1.0, 0.95, 0.85)
+	body.add_child(head)
+	# floating tag (labels layer)
+	var tag := Label3D.new()
+	tag.text = "%s%d" % [ROLE_TAG.get(role, "?"), id]
+	tag.font = mono
+	tag.font_size = 30
+	tag.pixel_size = 0.00045
+	tag.outline_size = 8
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.fixed_size = true
+	tag.position = Vector3(0, 0.55, 0)
+	root.add_child(tag)
+	v["tag"] = tag
+	return v
+
+
+# ------------------------------------------------------------------ motion
+func _set_segment(v: Dictionary, a: Vector2i, b: Vector2i, detailed: bool) -> void:
+	var cells: Array = world.path(a, b) if detailed and a != b else [a, b]
+	var pts: Array = []
+	for c in cells:
+		pts.append(world.cell_pos(c.x, c.y))
+	var lens: Array = [0.0]
+	var total := 0.0
+	for k in range(1, pts.size()):
+		total += (pts[k] - pts[k - 1]).length()
+		lens.append(total)
+	v.pts = pts
+	v.lens = lens
+	v.total = total
+
+
+func _along(v: Dictionary, f: float) -> Vector3:
+	var pts: Array = v.pts
+	if pts.size() == 1 or v.total <= 0.0:
+		return pts[0]
+	var d: float = clampf(f, 0.0, 1.0) * v.total
+	var lens: Array = v.lens
+	for k in range(1, pts.size()):
+		if d <= lens[k]:
+			var seg: float = lens[k] - lens[k - 1]
+			return pts[k - 1].lerp(pts[k], (d - lens[k - 1]) / maxf(seg, 1e-6))
+	return pts[-1]
+
+
+func update(t: float, speed: float, delta: float) -> void:
+	var t0 := int(floor(t))
+	var f := t - float(t0)
+	var rows0: Array = rp.robots_at(t0)
+	var rows1: Array = rp.robots_at(t0 + 1)
+	var detailed := speed <= 600.0
+	for i in views.size():
+		var v: Dictionary = views[i]
+		var a: Array = rows0[i]
+		var b: Array = rows1[i]
+		var ca := Vector2i(int(a[1]), int(a[0]))
+		var cb := Vector2i(int(b[1]), int(b[0]))
+		if v.seg_t != t0:
+			v.seg_t = t0
+			_set_segment(v, ca, cb, detailed)
+		var pos: Vector3 = _along(v, f)
+		var off0 := int(a[7]) == 1
+		var off1 := int(b[7]) == 1
+		var root: Node3D = v.root
+		root.visible = true
+		if off0 and off1:
+			pos = world.decline_point(1.0)
+			root.visible = false
+		elif not off0 and off1:
+			pos = pos.lerp(world.decline_point(1.0), f)
+			root.visible = f < 0.9
+		elif off0 and not off1:
+			pos = world.decline_point(1.0).lerp(pos, f)
+			root.visible = f > 0.1
+		# heading: face the way it moves; diggers and scouts at work face their rock
+		var act: String = rp.activities[int(b[3])]
+		var move: Vector3 = pos - v.last_pos
+		move.y = 0.0
+		var want: float = v.heading
+		if act in ["dig", "probe"]:
+			var face := _work_face(cb, t0)
+			if face != Vector2i(-1, -1):
+				var dv := world.cell_pos(face.x, face.y) - world.cell_pos(cb.x, cb.y)
+				want = atan2(-dv.x, -dv.z)
+		elif move.length() > 0.002:
+			want = atan2(-move.x, -move.z)
+		v.heading = lerp_angle(v.heading, want, 1.0 - exp(-delta * 10.0))
+		root.position = pos
+		root.rotation = Vector3(0, v.heading, 0)
+		v.last_pos = pos
+		# state colour on the lamp and glow
+		var col: Color = ACT_COLORS.get(act, Color.WHITE)
+		(v.lamp_mat as StandardMaterial3D).albedo_color = col
+		(v.lamp_mat as StandardMaterial3D).emission = col
+		(v.glow as OmniLight3D).light_color = col
+		var tag: Label3D = v.tag
+		tag.visible = show_labels and root.visible
+		tag.modulate = col.lightened(0.25)
+		tag.text = "%s%d %d%%" % [ROLE_TAG.get(v.role, "?"), v.id, int(b[4])] if v.role != "digger" else "%s%d" % [ROLE_TAG.get(v.role, "?"), v.id]
+		# moving parts
+		var working := act == "dig" or act == "probe"
+		if v.has("drum"):
+			(v.drum as Node3D).rotate_x(-delta * (25.0 if working else 0.0))
+		if v.has("drill"):
+			(v.drill as Node3D).rotate_y(delta * (30.0 if working else 0.0))
+		if v.has("load"):
+			var pct := float(b[5]) / 100.0
+			var ld: MeshInstance3D = v.load
+			ld.visible = pct > 0.01
+			ld.scale = Vector3(1, maxf(pct, 0.05), 1)
+			ld.position.y = 0.04 * maxf(pct, 0.05)
+			var ore := float(b[6]) / 100.0 >= rp.cutoff
+			var lm := (ld.mesh as BoxMesh).material as StandardMaterial3D
+			lm.albedo_color = Color(0.78, 0.55, 0.12) if ore else Color(0.42, 0.41, 0.39)
+		v["act"] = act
+		v["cell"] = cb
+		v["load_pct"] = float(b[5])
+		v["cargo_ore"] = float(b[6]) / 100.0 >= rp.cutoff
+		v["batt"] = int(b[4])
+
+
+func _work_face(c: Vector2i, t: int) -> Vector2i:
+	## The neighbouring rock cell this robot will break next (smallest dig time still ahead).
+	var best := Vector2i(-1, -1)
+	var best_t := 1 << 30
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var n: Vector2i = c + d
+		if n.x < 0 or n.y < 0 or n.x >= rp.w or n.y >= rp.h:
+			continue
+		var dt := rp.dug_tick[rp.idx(n.x, n.y)]
+		if dt >= t and dt < best_t:
+			best_t = dt
+			best = n
+	return best
+
+
+func work_point(v: Dictionary) -> Vector3:
+	## World position of the tool tip (where sparks and dust come from).
+	var root: Node3D = v.root
+	return root.global_position + root.global_transform.basis * Vector3(0, 0.15, -0.36)
