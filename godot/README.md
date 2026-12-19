@@ -65,7 +65,7 @@ The replay file `godot/data/seed42_7d.json.gz` (0.3 MB) is committed, so it runs
 - **Rock.** One block per 0.5 m cell, carved as the log says.
   - **Colour shows rock strength,** from the simulation's hidden strength field: crumbly brown vein margins, jointed vein rock, blue-grey granite, and darker granite too strong to cut. Boundaries between rock types blend naturally instead of following the 0.5 m grid.
   - **Surface detail is procedural:** mineral grain, fractures (dense in weak rock, sparse in strong rock), horizontal grooves left by the cutter drum, and damp walls near the floor.
-  - **From above, the slab reads as jointed bedrock:** three sets of straight joints (more of them in weak rock), blocks between them that differ slightly in tone and tilt, and thin pale veinlets.
+  - **From above, the slab reads as fractured bedrock:** an irregular crack network at three scales (long master fractures, main blocks, small breaks in weak rock). Cracks wander, branch and stop instead of crossing in a grid, and blocks are slightly elongated along the vein trend. Blocks differ slightly in tone and tilt, and thin pale veinlets cross the slab.
   - **Walls break back into the rock, never into the drift,** so every drift keeps the simulation's full 0.5 m width. Corners are rounded off instead of stepping in 0.5 m squares.
   - **Grade stays hidden** unless a layer shows it. The one exception is honey-brown glints of ore mineral on walls the swarm has already exposed, which is what the robots' face XRF reads.
 - **Backfill.** Mined-out drifts are refilled, as in drift-and-fill mining.
