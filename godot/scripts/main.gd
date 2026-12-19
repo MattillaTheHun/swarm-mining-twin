@@ -308,7 +308,31 @@ func _run_reel(delta: float) -> void:
 	playing = true
 
 
+var _smoke := -1
+
+
+func _run_smoke() -> void:
+	## --smoke: exercise every control once per step (seek, speed, layers, follow) and quit.
+	_smoke += 1
+	var step := _smoke / 20
+	if _smoke % 20 != 0:
+		return
+	var names: Array = layers.keys()
+	match step % 6:
+		0: _seek(randf_range(1, rp.ticks))
+		1: _step_speed(1 if randf() < 0.5 else -1)
+		2: _set_layer(names[step % names.size()], not layers[names[step % names.size()]])
+		3: _follow(step % robots.views.size())
+		4: _follow(-1)
+		5: _seek(clock_t - randf_range(0, 600))
+	if step > 150:
+		print("smoke done: t=%d chunks=%d" % [int(clock_t), effects.chunks.size()])
+		get_tree().quit()
+
+
 func _process(delta: float) -> void:
+	if args.has("smoke"):
+		_run_smoke()
 	if reel_t >= 0.0:
 		_run_reel(delta)
 	if shot_frames >= 0:
@@ -342,6 +366,7 @@ func _tick(delta: float) -> void:
 	var prev_applied := world.applied_t
 	_apply(int(clock_t))
 	robots.update(clock_t, speed, delta)
+	world.update_bays(rp.robots_at(int(clock_t) + 1), rp.activities)
 	effects.update(clock_t, prev_applied, speed, delta)
 	overlays.update(clock_t, layers)
 	audio.update(clock_t, speed, delta, rig.cam)

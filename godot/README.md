@@ -67,7 +67,7 @@ The replay file `godot/data/seed42_7d.json.gz` (0.3 MB) is committed, so it runs
   - **Battery haulers:** with a dump bucket.
 
   The small lamp and the floor glow show each robot's state, in the same colours as the 2D GIF. Between logged minutes, robots move along the open drifts (A* on the tunnel grid).
-- **Portal.** The yard with its charging bays, the decline up to the surface, a hopper, and the leach column (the "fungus garden"). The column's liquid level rises with oxide recovered.
+- **Portal.** The yard with its charging bays (the charger strip turns green while a robot charges), the decline up to the surface pad, a hopper, and the leach column (the "fungus garden"). The column's liquid level rises with oxide recovered.
 - **HUD.**
   - Clock and speed.
   - The operations KPIs: oxide, ore and waste with dilution, plant recovery, map known, ore found, charger queue, beacons.
@@ -83,6 +83,7 @@ venv/bin/python scripts/export_replay.py --seed 42 --days 7                 # th
 venv/bin/python godot/tools/make_audio.py                                   # sound effects + music loop (numpy synthesis)
 /Applications/Blender.app/Contents/MacOS/Blender -b -P godot/tools/make_robots.py   # robot models (.glb)
 godot/tools/shot.sh /abs/path/out.png --tick=2655 --cam=follow:1 --layers=+veins   # one screenshot
+/Applications/Godot.app/Contents/MacOS/Godot --path godot -- --smoke --mute       # click through 150 random seeks, speeds, layers and follows, then quit
 ```
 
 **Demo video.** `--reel` plays a scripted 49-second tour with captions. Godot's Movie Maker records it, and a small AVFoundation script turns the frames and the soundtrack into an MP4, so no ffmpeg is needed:

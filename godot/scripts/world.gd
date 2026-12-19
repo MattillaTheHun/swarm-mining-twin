@@ -30,6 +30,7 @@ func build(replay: Replay) -> void:
 	_build_fill()
 	_build_floor_and_base()
 	_build_portal()
+	_build_bays_and_floor()
 	apply(0)
 
 
@@ -176,6 +177,31 @@ func _build_portal() -> void:
 	ramp.rotation = Vector3(0, 0, -0.26)
 	ramp.name = "Decline"
 	add_child(ramp)
+	# the surface: a raised pad where the decline comes out, with the plant on it
+	var pad := MeshInstance3D.new()
+	var padm := BoxMesh.new()
+	padm.size = Vector3(4.2, 1.52, 4.6)
+	var padmat := StandardMaterial3D.new()
+	padmat.albedo_color = Color(0.085, 0.088, 0.095)
+	padmat.metallic = 0.5
+	padmat.roughness = 0.5
+	padm.material = padmat
+	pad.mesh = padm
+	pad.position = Vector3(e.x - 2.95 - 2.1, 0.78 - 0.76, e.z - 0.9)
+	pad.name = "SurfacePad"
+	add_child(pad)
+	var edge := MeshInstance3D.new()
+	var edm := BoxMesh.new()
+	edm.size = Vector3(4.24, 0.04, 4.64)
+	var amber_edge := StandardMaterial3D.new()
+	amber_edge.albedo_color = Color(0.98, 0.70, 0.10)
+	amber_edge.emission_enabled = true
+	amber_edge.emission = Color(0.98, 0.62, 0.08)
+	amber_edge.emission_energy_multiplier = 0.6
+	edm.material = amber_edge
+	edge.mesh = edm
+	edge.position = pad.position + Vector3(0, 0.76 - 0.12, 0)
+	add_child(edge)
 	# portal frame where the decline leaves the diorama: steel posts and a header
 	var frame_mat := StandardMaterial3D.new()
 	frame_mat.albedo_color = Color(0.98, 0.70, 0.10)
@@ -205,6 +231,88 @@ func _build_portal() -> void:
 	dark.mesh = dm
 	dark.position = Vector3(e.x - 2.95, 1.25, e.z)
 	add_child(dark)
+
+
+var bay_mats: Array = []
+
+
+func _build_bays_and_floor() -> void:
+	# charging bays: a steel pad and a charger post per bay; the strip lights green while a robot charges
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.12, 0.125, 0.14)
+	steel.metallic = 0.6
+	steel.roughness = 0.45
+	for b in rp.bays:
+		var p := cell_pos(b.x, b.y, 0.0)
+		var pad := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(rp.cell * 0.9, 0.025, rp.cell * 0.9)
+		pm.material = steel
+		pad.mesh = pm
+		pad.position = p + Vector3(0, 0.0125, 0)
+		add_child(pad)
+		var post := MeshInstance3D.new()
+		var po := BoxMesh.new()
+		po.size = Vector3(0.08, 0.32, 0.06)
+		po.material = steel
+		post.mesh = po
+		post.position = p + Vector3(0, 0.16, -rp.cell * 0.42)
+		add_child(post)
+		var strip := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.05, 0.2, 0.01)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.98, 0.7, 0.1)
+		mat.emission_enabled = true
+		mat.emission = Color(0.98, 0.62, 0.08)
+		mat.emission_energy_multiplier = 0.6
+		sm.material = mat
+		strip.mesh = sm
+		strip.position = post.position + Vector3(0, 0.02, 0.031)
+		add_child(strip)
+		bay_mats.append(mat)
+	# a dark factory floor with a faint 1 m grid around the pedestal
+	var floor := MeshInstance3D.new()
+	var fm := PlaneMesh.new()
+	fm.size = Vector2(220, 220)
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded;
+uniform vec3 center = vec3(15.0, 0.0, 10.0);
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 g = abs(fract(wp.xz) - 0.5);
+	float line = 1.0 - smoothstep(0.0, 0.025, min(0.5 - g.x, 0.5 - g.y));
+	vec2 g5 = abs(fract(wp.xz / 5.0) - 0.5);
+	float major = 1.0 - smoothstep(0.0, 0.012, min(0.5 - g5.x, 0.5 - g5.y));
+	float fade = 1.0 - smoothstep(12.0, 42.0, length(wp.xz - center.xz));
+	vec3 base = vec3(0.022, 0.023, 0.027);
+	ALBEDO = base + vec3(0.05, 0.052, 0.06) * line * fade + vec3(0.07, 0.055, 0.02) * major * fade;
+}
+"""
+	var smat := ShaderMaterial.new()
+	smat.shader = sh
+	smat.set_shader_parameter("center", center())
+	fm.material = smat
+	floor.mesh = fm
+	floor.position = center() + Vector3(0, -0.72, 0)
+	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(floor)
+
+
+func update_bays(rows: Array, activities: Array) -> void:
+	for k in rp.bays.size():
+		var busy := false
+		for r in rows:
+			if int(r[1]) == rp.bays[k].x and int(r[0]) == rp.bays[k].y and str(activities[int(r[3])]) == "charging":
+				busy = true
+		var m: StandardMaterial3D = bay_mats[k]
+		var col := Color(0.2, 1.0, 0.45) if busy else Color(0.98, 0.62, 0.08)
+		m.albedo_color = col
+		m.emission = col
+		m.emission_energy_multiplier = 1.8 if busy else 0.5
 
 
 func decline_point(f: float) -> Vector3:

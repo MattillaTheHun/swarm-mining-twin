@@ -35,6 +35,7 @@ var _dump_anim := {}                   # robot index -> seconds left in the tip 
 var hopper_pos := Vector3.ZERO
 var column_liquid: MeshInstance3D
 var bubbles: GPUParticles3D
+var column_base_y := 0.0
 
 
 func build(replay: Replay, w: World, r: RobotViews) -> void:
@@ -359,7 +360,8 @@ func _build_plant() -> void:
 	hop.rotation.y = PI / 4
 	add_child(hop)
 	# leach column on the pedestal west of the decline portal
-	var col_pos := Vector3(base.x - 3.6, 0.0, base.z - 1.6)
+	var col_pos := Vector3(base.x - 4.6, 0.78, base.z - 1.9)   # on the surface pad
+	column_base_y = col_pos.y
 	var tank := MeshInstance3D.new()
 	var tm := CylinderMesh.new()
 	tm.top_radius = 0.32
@@ -442,7 +444,7 @@ func _build_plant() -> void:
 	bubbles.draw_pass_1 = bs
 	add_child(bubbles)
 	# conveyor from the portal to the column (a dark belt on amber legs)
-	var a := base + Vector3(-2.9, 0.82, -0.3)
+	var a := base + Vector3(-3.1, 0.86, -0.3)
 	var b := col_pos + Vector3(0.0, 2.3, 0.0)
 	var belt := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -496,7 +498,7 @@ func update(t: float, _prev_applied: int, speed: float, delta: float) -> void:
 	var k := rp.kpi_at(ti)
 	var fill := 0.25 + 0.55 * clampf(float(k.get("oxide_kg", 0.0)) / maxf(float(rp.summary.get("oxide_kg", 400.0)), 1.0), 0.0, 1.0)
 	column_liquid.scale = Vector3(1, fill * 2.0, 1)
-	column_liquid.position.y = fill
+	column_liquid.position.y = column_base_y + fill
 	bubbles.emitting = true
 
 
