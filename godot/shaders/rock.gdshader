@@ -74,18 +74,31 @@ void vertex() {
 	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
-// distance to the nearest line of a joint set across the slab (plan view), with gaps along each line.
-// Returns x = distance (m), y = 1 where the joint is present, z = block index across the set.
-vec3 joint_set(vec2 xz, float ang, float spacing, float seed, float density) {
-	vec2 dir = vec2(cos(ang), sin(ang));
-	vec2 nrm = vec2(-dir.y, dir.x);
-	float u = dot(xz, nrm) + (vnoise(vec3(xz * 0.35, seed)) - 0.5) * 0.14;
-	float k = floor(u / spacing + 0.5);
-	float d = abs(u - k * spacing);
-	float v = dot(xz, dir);
-	float th = mix(0.62, 0.48, density);
-	float present = smoothstep(th, th + 0.08, vnoise(vec3(k * 3.7 + seed, v * 0.7, seed * 1.3)));
-	return vec3(d, present, floor(u / spacing));
+// plan-view fracture network: the borders of a 2D Voronoi pattern are cracks. Each border between two
+// blocks is open or closed at random (more open in weak rock), so traces wander, branch and stop
+// instead of crossing as a grid. q is the warped plan position (shared by all scales).
+// Returns x = distance to an open crack (m), y = that crack's strength, z = a random id for the block.
+vec3 crack_net(vec2 q, float size, float seed, float density) {
+	vec2 p = q / size;
+	vec2 ip = floor(p);
+	vec2 fp = fract(p);
+	float f1 = 8.0;
+	float f2 = 8.0;
+	vec2 c1 = vec2(0.0);
+	vec2 c2 = vec2(0.0);
+	for (int y = -1; y <= 1; y++)
+	for (int x = -1; x <= 1; x++) {
+		vec2 g = vec2(float(x), float(y));
+		vec2 r = g + hash33(vec3(ip + g, seed)).xy * 0.9 + 0.05 - fp;
+		float d = dot(r, r);
+		if (d < f1) { f2 = f1; c2 = c1; f1 = d; c1 = ip + g; }
+		else if (d < f2) { f2 = d; c2 = ip + g; }
+	}
+	float dist = (sqrt(f2) - sqrt(f1)) * 0.5 * size;
+	// the same answer whichever side of the border we are on
+	vec3 h = hash33(vec3(c1 + c2 + seed * 3.1, abs(c1.x - c2.x) * 7.0 + abs(c1.y - c2.y) * 13.0 + seed));
+	float open = smoothstep(1.0 - density, 1.0 - density + 0.05, h.x);
+	return vec3(dist, open * (0.55 + 0.45 * h.y), hash3(vec3(c1, seed + 0.5)));
 }
 
 void fragment() {
@@ -140,20 +153,25 @@ void fragment() {
 	float fwid = 0.018 + fw * fscale * 0.8;
 	float crack = (1.0 - smoothstep(0.0, fwid, fr)) * smoothstep(0.35, 0.9, weak) * 0.4 * (1.0 - smoothstep(0.004, 0.014, fw));
 	col *= 1.0 - 0.6 * crack;
-	// plan-view geology, so the slab reads as jointed rock from above too:
-	// three joint sets (closer spaced in weak rock), blocks between them that differ slightly in tone and
-	// tilt, thin pale veinlets, and broad tonal variation
-	vec3 j1 = joint_set(wp.xz, 0.61, 1.1, 1.0, weak);
-	vec3 j2 = joint_set(wp.xz, 2.09, 1.6, 2.0, weak);
-	vec3 j3 = joint_set(wp.xz, 1.22, 2.4, 3.0, weak * 0.7);
-	vec3 j4 = joint_set(wp.xz, 2.6, 0.6, 4.0, weak * weak);   // close-spaced breaks, only in weak rock
-	float jw = 0.004 + fw * 0.8;
-	float joint = max(max((1.0 - smoothstep(0.0, jw, j1.x)) * j1.y, (1.0 - smoothstep(0.0, jw, j2.x)) * j2.y),
-		max((1.0 - smoothstep(0.0, jw * 1.3, j3.x)) * j3.y * 0.8, (1.0 - smoothstep(0.0, jw, j4.x)) * j4.y * smoothstep(0.4, 0.9, weak) * 0.45));
-	vec3 blk = hash33(vec3(j1.z, j2.z, 5.0));
-	col *= mix(1.0, 0.95 + 0.1 * blk.x, top);
+	// plan-view geology, so the slab reads as fractured rock from above too: an irregular crack network at
+	// three scales (denser in weak rock), blocks that differ slightly in tone and tilt, thin pale veinlets
+	vec2 tr = vec2(0.94, 0.34);                                      // vein trend: blocks are a little elongated along it
+	vec2 q = vec2(dot(wp.xz, tr) / 1.45, dot(wp.xz, vec2(-tr.y, tr.x)));
+	q += (vec2(fbm(vec3(q * 0.42, 11.0)), fbm(vec3(q * 0.42, 17.3))) - 0.5) * 1.1;   // broad bends
+	q += (vec2(vnoise(vec3(q * 3.1, 2.0)), vnoise(vec3(q * 3.1, 6.0))) - 0.5) * 0.16;  // wobble
+	q += (vec2(vnoise(vec3(q * 11.0, 4.0)), vnoise(vec3(q * 11.0, 8.0))) - 0.5) * 0.035 * mid;   // jagged edges
+	vec3 n1 = crack_net(q, 2.4, 1.0, 0.68);                                         // long master fractures
+	vec3 n2 = crack_net(q + 7.3, 0.95, 2.0, mix(0.28, 0.6, weak));                  // main blocks
+	vec3 n3 = crack_net(q + 3.1, 0.38, 3.0, mix(0.0, 0.6, weak * weak) * mid);       // small breaks in weak rock
+	float wv = 0.6 + 0.8 * vnoise(vec3(q * 2.3, 9.0));                              // cracks open and pinch along their length
+	float jw = (0.004 + fw * 0.6) * wv;
+	float joint = max(max((1.0 - smoothstep(0.0, jw * 1.5, n1.x)) * n1.y, (1.0 - smoothstep(0.0, jw, n2.x)) * n2.y * 0.85),
+		(1.0 - smoothstep(0.0, jw * 0.8, n3.x)) * n3.y * 0.5);
+	vec3 blk = hash33(vec3(n1.z * 17.0, n2.z * 23.0, 5.0));
+	col *= mix(1.0, 0.96 + 0.08 * blk.x, top);
 	col *= 0.93 + 0.14 * fbm(vec3(wp.xz * 0.33, 8.0));
-	col *= 1.0 - 0.42 * joint;
+	joint *= 1.0 - 0.25 * smoothstep(0.008, 0.035, fw);   // far away: thinner, fainter, not inked
+	col *= 1.0 - 0.45 * joint;
 	vec2 vdir = vec2(0.94, 0.34);
 	float vu = dot(wp.xz, vec2(-vdir.y, vdir.x)) + (fbm(vec3(wp.xz * 0.5, 21.0)) - 0.5) * 1.4;
 	float vk = floor(vu / 3.2 + 0.5);
@@ -197,8 +215,8 @@ void fragment() {
 	float det = dot(dpdx, r1);
 	vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
 	NORMAL = normalize(abs(det) * n_geo - grad);
-	// each joint block tilts slightly, so the slab top catches the light block by block
-	vec3 tilt = (VIEW_MATRIX * vec4((blk.y - 0.5) * 0.09, 0.0, (blk.z - 0.5) * 0.09, 0.0)).xyz * top;
+	// each block tilts slightly, so the slab top catches the light block by block
+	vec3 tilt = (VIEW_MATRIX * vec4((blk.y - 0.5) * 0.06, 0.0, (blk.z - 0.5) * 0.06, 0.0)).xyz * top;
 	NORMAL = normalize(NORMAL + tilt);
 	ALBEDO = pow(col, vec3(2.2));   // the palette above is sRGB; the renderer works in linear light
 	ROUGHNESS = mix(mix(0.9, 0.42, wet), 0.3, glint);
