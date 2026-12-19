@@ -732,7 +732,7 @@ func _spawn_chunk(pos: Vector3, vel: Vector3, grade: float, pile: Vector2i) -> v
 	body.physics_material_override = pmat
 	body.contact_monitor = true
 	body.max_contacts_reported = 1
-	body.linear_damp = 0.4
+	body.linear_damp = 0.02
 	body.angular_damp = 0.8
 	add_child(body)
 	body.global_position = pos
@@ -772,6 +772,10 @@ func _load_chunks(cell: Vector2i, frac: float, rows: Array) -> void:
 	if n == 0:
 		return
 	var h := _nearest_hauler(cell, rows)
+	var end := Vector3(0, -99, 0)
+	if h >= 0:
+		var bucket: Node3D = robots.views[h].get("bucket", robots.views[h].root)
+		end = bucket.global_position + Vector3(0, 0.06, 0)
 	for k in n:
 		var ch: Dictionary = mine[k]
 		chunks.erase(ch)
@@ -780,15 +784,15 @@ func _load_chunks(cell: Vector2i, frac: float, rows: Array) -> void:
 		body.collision_layer = 0
 		body.collision_mask = 0
 		var tw := create_tween()
-		if h >= 0:
-			var bucket: Node3D = robots.views[h].get("bucket", robots.views[h].root)
-			var start := body.global_position
-			var delay := 0.06 * k
-			tw.tween_interval(delay)
+		var start := body.global_position
+		if h >= 0 and end.distance_to(start) < 1.3:
+			# scooped into the hold: a short arc to where the bucket is now (a fixed point, so chunks
+			# never chase a hauler that has already driven off)
+			tw.tween_interval(minf(0.035 * k, 0.3))
 			tw.tween_method(func(f: float):
-				if is_instance_valid(body) and is_instance_valid(bucket):
-					var end := bucket.global_position + Vector3(0, 0.06, 0)
-					body.global_position = start.lerp(end, f) + Vector3(0, sin(f * PI) * 0.35, 0), 0.0, 1.0, 0.45)
+				if is_instance_valid(body):
+					body.global_position = start.lerp(end, f) + Vector3(0, sin(f * PI) * 0.18, 0), 0.0, 1.0, 0.32)
+			tw.tween_property(body, "scale", Vector3.ONE * 0.01, 0.12)
 			tw.tween_callback(body.queue_free)
 		else:
 			tw.tween_property(body, "scale", Vector3.ONE * 0.01, 0.4)
