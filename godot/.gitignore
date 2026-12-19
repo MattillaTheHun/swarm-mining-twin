@@ -1,4 +1,5 @@
 # Godot editor/import cache (regenerated on open)
 .godot/
-# movie frames and scratch renders
-render/
+# movie frames and scratch renders; .gdignore keeps Godot from importing them
+render/*
+!render/.gdignore

@@ -60,6 +60,8 @@ The replay file `godot/data/seed42_7d.json.gz` (0.3 MB) is committed, so it runs
 
 ## What's on screen
 
+![The full view: clock and speed, map layers, operations KPIs, fleet list and the timeline](../media/godot/overview.png)
+
 - **Rock.** One block per 0.5 m cell, with walls faceted by a world-space noise so they read as broken rock. Colour shows rock strength, from crumbly brown vein margins through jointed vein rock and blue-grey granite to near-black rock too strong to cut. Grade is hidden unless a layer shows it.
 - **Robots.**
   - **Scouts:** wheeled, with a probe-drill mast.
