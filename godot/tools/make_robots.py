@@ -73,9 +73,12 @@ def hazard_image():
     return img
 
 
-HULL = lambda: mat("hull_gunmetal", srgb("#34383e"), 0.6, 0.38)
-PLATE = lambda: mat("plate_grey", srgb("#61666e"), 0.45, 0.4)
+HULL = lambda: mat("hull_gunmetal", srgb("#666b72"), 0.55, 0.38)   # bare gunmetal armour
+PLATE = lambda: mat("plate_blackened", srgb("#2c2f34"), 0.7, 0.42)   # blackened steel plates
 YELLOW = lambda: mat("paint_yellow", srgb("#fab219"), 0.25, 0.4)
+# hazard-striped trim: Godot paints the stripes (object-space triplanar), so any part can carry them
+TRIM = lambda: mat("trim_hazard", srgb("#fab219"), 0.25, 0.45)
+BRASS = lambda: mat("brass", srgb("#b8923f"), 0.9, 0.32)
 RUBBER = lambda: mat("rubber", (0.018, 0.018, 0.02), 0.0, 0.85)
 STEEL = lambda: mat("steel", (0.55, 0.57, 0.6), 0.9, 0.28)
 DARKSTEEL = lambda: mat("dark_steel", (0.08, 0.085, 0.09), 0.85, 0.35)
@@ -254,7 +257,7 @@ def digger():
     # main hull: a low wedge, its glacis sloping down to the cutter
     slab("hull", [(-0.2, 0.09), (0.15, 0.09), (0.19, 0.125), (0.16, 0.195), (0.02, 0.232), (-0.2, 0.232)], 0.23, HULL(),
          bevel=0.008)
-    slab("glacis", [(0.035, 0.231), (0.155, 0.2), (0.163, 0.211), (0.04, 0.242)], 0.2, YELLOW(), bevel=0.003)
+    slab("glacis", [(0.035, 0.231), (0.155, 0.2), (0.163, 0.211), (0.04, 0.242)], 0.2, TRIM(), bevel=0.003)
     slab("deck_plate", [(-0.19, 0.231), (0.0, 0.231), (0.0, 0.246), (-0.19, 0.246)], 0.19, PLATE(), bevel=0.003)
     box("lightbar", (0.15, 0.008, 0.012), (0, 0.168, 0.188), LIGHT(), 0.0, rot=(math.radians(-25), 0, 0))
     for side in (-1, 1):
@@ -270,7 +273,7 @@ def digger():
     cyl("reel_cable", 0.058, 0.13, (0, -0.125, 0.3), "x", ORANGE(), verts=24, bevel=0.0)
     for k in range(7):   # wound turns
         cyl(f"reel_turn_{k}", 0.06, 0.006, (-0.054 + k * 0.018, -0.125, 0.3), "x", ORANGE(), verts=24, bevel=0.0)
-    cyl("reel_hub", 0.022, 0.16, (0, -0.125, 0.3), "x", DARKSTEEL(), verts=10)
+    cyl("reel_hub", 0.022, 0.16, (0, -0.125, 0.3), "x", BRASS(), verts=10)
     box("cable_arm", (0.03, 0.08, 0.02), (0, -0.235, 0.2), HULL(), 0.004, rot=(math.radians(35), 0, 0))
     cyl("cable_roller", 0.012, 0.05, (0, -0.265, 0.175), "x", STEEL(), verts=10)
     decal("rear_hazard", (0, -0.2005, 0.16), (0.2, 0.04), "-y", HAZARD())
@@ -284,7 +287,7 @@ def digger():
     for side in (-1, 1):
         slab(f"boom_{side}", [(0.13, 0.13), (0.31, 0.12), (0.39, 0.13), (0.39, 0.16), (0.31, 0.165), (0.13, 0.19)], 0.02,
              YELLOW(), x0=side * 0.166, bevel=0.004)
-        cyl(f"boom_ram_{side}", 0.009, 0.14, (side * 0.125, 0.22, 0.185), "y", STEEL(), verts=8, bevel=0.0)
+        cyl(f"boom_ram_{side}", 0.009, 0.14, (side * 0.125, 0.22, 0.185), "y", BRASS(), verts=8, bevel=0.0)
     arc = []
     for k in range(9):
         a = math.radians(-10 + k * 16.25)
@@ -315,7 +318,7 @@ def hauler():
     reset()
     for sx in (-0.148, 0.148):
         for y in (-0.19, 0.0, 0.19):
-            wheel(f"wheel_{sx}_{y}", sx, y, 0.05, 0.045, PLATE())
+            wheel(f"wheel_{sx}_{y}", sx, y, 0.05, 0.045, BRASS())
     # chassis with the battery pack, a sensor nose in front
     slab("chassis", [(-0.27, 0.055), (0.24, 0.055), (0.29, 0.09), (0.27, 0.135), (0.2, 0.15), (-0.27, 0.15)], 0.225,
          HULL(), bevel=0.008)
@@ -324,7 +327,7 @@ def hauler():
             box(f"fin_{side}_{k}", (0.008, 0.022, 0.05), (side * 0.116, -0.22 + k * 0.035, 0.105), DARKSTEEL(), 0.0)
     for side in (-1, 1):
         box(f"status_{side}", (0.004, 0.16, 0.01), (side * 0.1135, 0.08, 0.135), STATUS(), 0.0)
-    slab("nose_plate", [(0.2, 0.149), (0.27, 0.134), (0.276, 0.145), (0.205, 0.16)], 0.2, YELLOW(), bevel=0.003)
+    slab("nose_plate", [(0.2, 0.149), (0.27, 0.134), (0.276, 0.145), (0.205, 0.16)], 0.2, TRIM(), bevel=0.003)
     box("lightbar", (0.16, 0.008, 0.01), (0, 0.283, 0.113), LIGHT(), 0.0, rot=(math.radians(25), 0, 0))
     for side in (-1, 1):
         box(f"sensor_{side}", (0.03, 0.01, 0.02), (side * 0.07, 0.288, 0.09), LENS(), 0.0)
@@ -338,9 +341,9 @@ def hauler():
         slab("hold_right", [(-0.25, 0.156), (0.19, 0.156), (0.25, 0.40), (-0.25, 0.40)], 0.012, HULL(), x0=0.156, bevel=0.003),
         slab("hold_front", [(0.185, 0.156), (0.2, 0.156), (0.255, 0.40), (0.24, 0.40)], 0.324, HULL(), bevel=0.003),
         box("hold_tail", (0.324, 0.012, 0.18), (0, -0.256, 0.252), HULL(), 0.003),
-        box("hold_rim_l", (0.02, 0.5, 0.016), (-0.158, 0.0, 0.40), YELLOW(), 0.003),
-        box("hold_rim_r", (0.02, 0.5, 0.016), (0.158, 0.0, 0.40), YELLOW(), 0.003),
-        box("hold_rim_f", (0.336, 0.02, 0.016), (0, 0.248, 0.40), YELLOW(), 0.003),
+        box("hold_rim_l", (0.02, 0.5, 0.016), (-0.158, 0.0, 0.40), TRIM(), 0.003),
+        box("hold_rim_r", (0.02, 0.5, 0.016), (0.158, 0.0, 0.40), TRIM(), 0.003),
+        box("hold_rim_f", (0.336, 0.02, 0.016), (0, 0.248, 0.40), TRIM(), 0.003),
     ]
     for k in range(4):
         for side in (-1, 1):
@@ -360,13 +363,13 @@ def scout():
     reset()
     for sx in (-0.13, 0.13):
         for y in (-0.12, 0.12):
-            wheel(f"wheel_{sx}_{y}", sx, y, 0.046, 0.038, YELLOW())
+            wheel(f"wheel_{sx}_{y}", sx, y, 0.046, 0.038, BRASS())
             box(f"arm_{sx}_{y}", (0.04, 0.09, 0.016), (sx * 0.72, y * 0.65, 0.07), DARKSTEEL(), 0.003)
     slab("body", [(-0.17, 0.065), (0.13, 0.065), (0.175, 0.1), (0.15, 0.15), (-0.12, 0.165), (-0.17, 0.15)], 0.17, HULL(),
          bevel=0.007)
     slab("top_plate", [(-0.15, 0.163), (0.1, 0.153), (0.1, 0.166), (-0.15, 0.176)], 0.15, PLATE(), bevel=0.003)
     for side in (-1, 1):
-        slab(f"side_panel_{side}", [(-0.14, 0.09), (0.11, 0.09), (0.13, 0.13), (-0.14, 0.14)], 0.008, YELLOW(),
+        slab(f"side_panel_{side}", [(-0.14, 0.09), (0.11, 0.09), (0.13, 0.13), (-0.14, 0.14)], 0.008, TRIM(),
              x0=side * 0.088, bevel=0.002)
         box(f"status_{side}", (0.004, 0.14, 0.008), (side * 0.0925, -0.02, 0.145), STATUS(), 0.0)
     box("lightbar", (0.12, 0.008, 0.01), (0, 0.168, 0.12), LIGHT(), 0.0, rot=(math.radians(30), 0, 0))
@@ -378,7 +381,7 @@ def scout():
     cyl("gamma_ring", 0.03, 0.01, (-0.06 + 0.03, -0.09, 0.385), "x", LENS(), verts=14, bevel=0.0)
     cyl("antenna", 0.003, 0.14, (0.05, -0.13, 0.24), "z", STEEL(), verts=6, bevel=0.0)
     # probe drill: a yellow feed rail along the right side, the rod spins on its own axis
-    box("feed_rail", (0.02, 0.27, 0.022), (0.105, 0.05, 0.155), YELLOW(), 0.003)
+    box("feed_rail", (0.02, 0.27, 0.022), (0.105, 0.05, 0.155), TRIM(), 0.003)
     box("drill_head", (0.034, 0.05, 0.04), (0.105, -0.06, 0.16), HULL(), 0.004)
     rod = cyl("drill", 0.008, 0.26, (0.105, 0.1, 0.13), "y", STEEL(), verts=8, bevel=0.0)
     bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.013, radius2=0.0, depth=0.025, location=(0.105, 0.24, 0.13),

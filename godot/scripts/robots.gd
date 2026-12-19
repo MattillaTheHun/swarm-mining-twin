@@ -85,6 +85,7 @@ func _make_robot(role: String, id: int) -> Dictionary:
 	var model_path := "res://assets/models/%s.glb" % role
 	if ResourceLoader.exists(model_path):
 		var inst: Node3D = load(model_path).instantiate()
+		dress(inst)
 		body.add_child(inst)
 		v["drum"] = inst.find_child("drum", true, false)
 		v["drill"] = inst.find_child("drill", true, false)
@@ -322,3 +323,30 @@ func work_point(v: Dictionary) -> Vector3:
 	## World position of the tool tip (where sparks and dust come from).
 	var root: Node3D = v.root
 	return root.global_position + root.global_transform.basis * Vector3(0, 0.15, -0.36)
+
+
+static var _hazard_trim: StandardMaterial3D
+
+
+static func dress(model: Node) -> void:
+	## Paint yellow-and-black hazard stripes on every part exported with the "trim_hazard" material.
+	## Object-space triplanar mapping, so the stripes fit any part and travel with the robot.
+	if _hazard_trim == null:
+		var img := Image.create(32, 32, false, Image.FORMAT_RGB8)
+		for y in 32:
+			for x in 32:
+				img.set_pixel(x, y, Color(0.98, 0.70, 0.1) if ((x + y) / 8) % 2 == 0 else Color(0.03, 0.03, 0.035))
+		_hazard_trim = StandardMaterial3D.new()
+		_hazard_trim.albedo_texture = ImageTexture.create_from_image(img)
+		_hazard_trim.uv1_triplanar = true
+		_hazard_trim.uv1_scale = Vector3(14, 14, 14)
+		_hazard_trim.roughness = 0.5
+		_hazard_trim.metallic = 0.2
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m: Mesh = (mi as MeshInstance3D).mesh
+		if m == null:
+			continue
+		for k in m.get_surface_count():
+			var sm := m.surface_get_material(k)
+			if sm != null and sm.resource_name.begins_with("trim_hazard"):
+				(mi as MeshInstance3D).set_surface_override_material(k, _hazard_trim)

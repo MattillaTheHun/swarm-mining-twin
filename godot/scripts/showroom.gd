@@ -45,6 +45,7 @@ func build(font: Font) -> void:
 		var spec: Array = ROLES[k]
 		var x := (k - 1) * 0.58
 		var inst: Node3D = load("res://assets/models/%s.glb" % spec[0]).instantiate()
+		RobotViews.dress(inst)
 		inst.position = Vector3(x, 0.0, 0.0)
 		inst.rotation.y = deg_to_rad(-25.0)
 		add_child(inst)
