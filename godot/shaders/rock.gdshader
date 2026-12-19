@@ -11,10 +11,6 @@ uniform float xray : hint_range(0.0, 1.0) = 0.0;          // barren rock sinks s
 uniform float grade_max = 3.0;
 uniform float cutoff = 0.3;
 uniform float block_h = 0.72;
-uniform vec2 grid = vec2(60.0, 40.0);   // cells
-uniform float cell = 0.5;               // metres
-uniform float wall_amp = 0.065;          // how far walls break back into the rock (never into the drift)
-uniform sampler2D open_tex : filter_nearest;            // 1 = open drift
 uniform sampler2D rock_tex : filter_linear;              // r = strength / 250, g = grade / grade_max, b = leach
 // map layers: what the swarm believes (R = mean grade / grade_max, G = uncertainty / std_max)
 uniform sampler2D belief_tex : filter_linear;
@@ -22,38 +18,11 @@ uniform float belief_amt : hint_range(0.0, 1.0) = 0.0;
 uniform float fog_amt : hint_range(0.0, 1.0) = 0.0;
 uniform vec2 map_size = vec2(30.0, 20.0);   // metres
 
+#include "res://shaders/mine_common.gdshaderinc"
+
 varying float v_grade;
 varying vec3 v_wpos;
-
-float hash3(vec3 p) {
-	p = fract(p * 0.3183099 + 0.1);
-	p *= 17.0;
-	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-}
-
-vec3 hash33(vec3 p) {
-	p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
-	return fract(sin(p) * 43758.5453123);
-}
-
-float vnoise(vec3 x) {
-	vec3 i = floor(x);
-	vec3 f = fract(x);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
-		mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-
-float fbm(vec3 p) {
-	float a = 0.5;
-	float s = 0.0;
-	for (int k = 0; k < 4; k++) {
-		s += a * vnoise(p);
-		p = p * 2.03 + vec3(1.7, 9.2, 3.1);
-		a *= 0.5;
-	}
-	return s / 0.9375;
-}
+varying float v_edge;
 
 // distance to the nearest fracture plane of a 3D Voronoi pattern (F2 - F1)
 float fracture(vec3 p) {
@@ -86,39 +55,37 @@ vec3 ore_ramp(float x) {
 	return mix(c3, c4, x - 3.0);
 }
 
-float open_at(ivec2 c) {
-	if (c.x < 0 || c.y < 0 || c.x >= int(grid.x) || c.y >= int(grid.y)) return 0.0;
-	return texelFetch(open_tex, c, 0).r;
-}
-
 void vertex() {
 	v_grade = INSTANCE_CUSTOM.r * grade_max;
-	vec3 ctr = MODEL_MATRIX[3].xyz;
-	ivec2 cc = ivec2(floor(ctr.xz / cell));
 	vec3 wp0 = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	// walls facing an open drift break back into the rock by a noisy amount. Every displacement is a
-	// function of world position, so faces that neighbouring blocks share stay together.
-	float hc = cell * 0.5;
-	float band = cell * 0.3;
-	vec2 lp = VERTEX.xz;
-	vec2 push = vec2(0.0);
-	push.x -= open_at(cc + ivec2(1, 0)) * smoothstep(hc - band, hc, lp.x);
-	push.x += open_at(cc + ivec2(-1, 0)) * smoothstep(hc - band, hc, -lp.x);
-	push.y -= open_at(cc + ivec2(0, 1)) * smoothstep(hc - band, hc, lp.y);
-	push.y += open_at(cc + ivec2(0, -1)) * smoothstep(hc - band, hc, -lp.y);
-	float amt = wall_amp * (0.15 + 0.85 * vnoise(wp0 * vec3(6.0, 5.0, 6.0))) + wall_amp * 0.7 * vnoise(wp0 * 14.0 + 5.0);
-	// slide wall vertices along the wall a little too, so the facets slant like broken rock
-	vec2 along = vec2(-push.y, push.x);
-	float slide = (vnoise(wp0 * 9.0 + 2.0) - 0.5) * 0.07;
-	VERTEX.xz += push * amt + along * slide;
-	if (VERTEX.y > 0.0) {
-		// the cut-away top: gently uneven, with a broken lip along drift edges
-		VERTEX.y += (vnoise(vec3(wp0.x, 0.0, wp0.z) * 1.6) - 0.5) * 0.035;
-		VERTEX.y -= length(push) * amt * 0.55;
-		float sink = xray * (1.0 - step(cutoff, v_grade));
-		VERTEX.y = mix(VERTEX.y, -block_h * 0.5 + 0.03, sink);
-	}
+	// walls facing a drift: rounded corners, broken back into the rock (shared with the backfill).
+	// Every displacement is a function of world position, so faces that neighbouring blocks share stay together.
+	float edge;
+	vec2 xz = rock_wall(wp0, edge);
+	VERTEX.xz += xz - wp0.xz;
+	// the cut-away top: gently uneven, with a broken, rounded lip along drift edges
+	float ty = smoothstep(block_h * 0.5 - 0.1, block_h * 0.5, VERTEX.y);
+	float relief = (vnoise(vec3(wp0.x, 0.0, wp0.z) * 1.6) - 0.5) * 0.035 + (vnoise(vec3(wp0.x, 3.0, wp0.z) * 0.6) - 0.5) * 0.04;
+	float lip = edge * (0.025 + 0.05 * vnoise(wp0 * 7.0 + 1.0)) + edge * edge * 0.02;
+	VERTEX.y += (relief - lip) * ty;
+	float sink = xray * (1.0 - step(cutoff, v_grade)) * ty;
+	VERTEX.y = mix(VERTEX.y, -block_h * 0.5 + 0.03, sink);
+	v_edge = edge * ty;
 	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+// distance to the nearest line of a joint set across the slab (plan view), with gaps along each line.
+// Returns x = distance (m), y = 1 where the joint is present, z = block index across the set.
+vec3 joint_set(vec2 xz, float ang, float spacing, float seed, float density) {
+	vec2 dir = vec2(cos(ang), sin(ang));
+	vec2 nrm = vec2(-dir.y, dir.x);
+	float u = dot(xz, nrm) + (vnoise(vec3(xz * 0.35, seed)) - 0.5) * 0.14;
+	float k = floor(u / spacing + 0.5);
+	float d = abs(u - k * spacing);
+	float v = dot(xz, dir);
+	float th = mix(0.62, 0.48, density);
+	float present = smoothstep(th, th + 0.08, vnoise(vec3(k * 3.7 + seed, v * 0.7, seed * 1.3)));
+	return vec3(d, present, floor(u / spacing));
 }
 
 void fragment() {
@@ -168,11 +135,34 @@ void fragment() {
 	col = mix(col, col * 0.45, sp_dark * (0.15 + 0.3 * hostness));
 	col *= mix(1.0, 0.88 + 0.24 * vnoise(r_a * wp * 30.0), mid);
 	// fractures: weak rock is broken into small blocks, strong rock is massive
-	float fscale = mix(1.1, 4.5, weak);
+	float fscale = 6.0;   // constant: a scale that varied with strength drew contour-like rings
 	float fr = fracture(wp * fscale + vec3(0.0, 0.0, 3.3));
 	float fwid = 0.018 + fw * fscale * 0.8;
-	float crack = (1.0 - smoothstep(0.0, fwid, fr)) * smoothstep(0.25, 0.85, weak) * 0.9 * (1.0 - smoothstep(0.006, 0.022, fw));
+	float crack = (1.0 - smoothstep(0.0, fwid, fr)) * smoothstep(0.35, 0.9, weak) * 0.4 * (1.0 - smoothstep(0.004, 0.014, fw));
 	col *= 1.0 - 0.6 * crack;
+	// plan-view geology, so the slab reads as jointed rock from above too:
+	// three joint sets (closer spaced in weak rock), blocks between them that differ slightly in tone and
+	// tilt, thin pale veinlets, and broad tonal variation
+	vec3 j1 = joint_set(wp.xz, 0.61, 1.1, 1.0, weak);
+	vec3 j2 = joint_set(wp.xz, 2.09, 1.6, 2.0, weak);
+	vec3 j3 = joint_set(wp.xz, 1.22, 2.4, 3.0, weak * 0.7);
+	vec3 j4 = joint_set(wp.xz, 2.6, 0.6, 4.0, weak * weak);   // close-spaced breaks, only in weak rock
+	float jw = 0.004 + fw * 0.8;
+	float joint = max(max((1.0 - smoothstep(0.0, jw, j1.x)) * j1.y, (1.0 - smoothstep(0.0, jw, j2.x)) * j2.y),
+		max((1.0 - smoothstep(0.0, jw * 1.3, j3.x)) * j3.y * 0.8, (1.0 - smoothstep(0.0, jw, j4.x)) * j4.y * smoothstep(0.4, 0.9, weak) * 0.45));
+	vec3 blk = hash33(vec3(j1.z, j2.z, 5.0));
+	col *= mix(1.0, 0.95 + 0.1 * blk.x, top);
+	col *= 0.93 + 0.14 * fbm(vec3(wp.xz * 0.33, 8.0));
+	col *= 1.0 - 0.42 * joint;
+	vec2 vdir = vec2(0.94, 0.34);
+	float vu = dot(wp.xz, vec2(-vdir.y, vdir.x)) + (fbm(vec3(wp.xz * 0.5, 21.0)) - 0.5) * 1.4;
+	float vk = floor(vu / 3.2 + 0.5);
+	float vd = abs(vu - vk * 3.2);
+	float veinlet = (1.0 - smoothstep(0.003, 0.009 + fw * 0.7, vd))
+		* smoothstep(0.42, 0.55, vnoise(vec3(vk * 5.1, dot(wp.xz, vdir) * 0.8, 4.0))) * (1.0 - smoothstep(170.0, 215.0, ucs));
+	col = mix(col, vec3(0.5, 0.49, 0.46) * (0.9 + 0.2 * m2), veinlet * 0.55);
+	// drift edges read as a slight shadow line on the top
+	col *= 1.0 - 0.22 * v_edge * top;
 	// walls: darker toward the floor (depth), damp near the floor, cutter-drum grooves
 	float depth = smoothstep(-0.05, block_h, wp.y);
 	col *= mix(1.0, mix(0.42, 1.0, depth), wall);
@@ -199,7 +189,7 @@ void fragment() {
 	col = mix(col, vec3(0.36, 0.44, 0.56), fog_amt * doubt * 0.45);
 
 	// bump: fractures cut in, grain and grooves roughen the surface
-	float hgt = -crack * 0.006 + (vnoise(wp * 23.0) - 0.5) * 0.003 * mid + (g1 - 0.5) * 0.0015 * fine + groove * 0.0012;
+	float hgt = -crack * 0.006 - joint * 0.006 + (vnoise(wp * 23.0) - 0.5) * 0.003 * mid + (g1 - 0.5) * 0.0015 * fine + groove * 0.0012;
 	float dhx = dFdx(hgt);
 	float dhy = dFdy(hgt);
 	vec3 r1 = cross(dpdy, n_geo);
@@ -207,6 +197,9 @@ void fragment() {
 	float det = dot(dpdx, r1);
 	vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
 	NORMAL = normalize(abs(det) * n_geo - grad);
+	// each joint block tilts slightly, so the slab top catches the light block by block
+	vec3 tilt = (VIEW_MATRIX * vec4((blk.y - 0.5) * 0.09, 0.0, (blk.z - 0.5) * 0.09, 0.0)).xyz * top;
+	NORMAL = normalize(NORMAL + tilt);
 	ALBEDO = pow(col, vec3(2.2));   // the palette above is sRGB; the renderer works in linear light
 	ROUGHNESS = mix(mix(0.9, 0.42, wet), 0.3, glint);
 	METALLIC = glint * 0.35;

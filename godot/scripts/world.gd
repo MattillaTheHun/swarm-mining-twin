@@ -13,7 +13,10 @@ var fill_mi: MultiMeshInstance3D
 var rock_mat: ShaderMaterial
 var astar := AStarGrid2D.new()
 var open_now := PackedByteArray()    # what is applied right now: 0 rock, 1 open, 2 filled
-var open_img: Image                  # 1 where a cell is open drift: rock walls break back away from it
+var open_img: Image                  # 1 open drift, 0.5 backfilled, 0 rock: rock walls break back from dug cells
+var FILL_H := 0.432                   # top of the backfill: the rock blocks' fourth vertex row (3/5 of BLOCK_H)
+var fill_stones_mm: MultiMesh         # loose stones on top of waste-rock fill
+var fill_stone_slots := {}           # cell index -> [first instance, count]
 var open_tex: ImageTexture
 var rubble_mm: MultiMesh             # loose gravel on the drift floors
 var rubble_slots := {}               # cell index -> [first instance, transforms]
@@ -130,7 +133,8 @@ func rock_color(i: int, rng: RandomNumberGenerator) -> Color:
 	c = c.lerp(Color(0.15, 0.155, 0.17), smoothstep(190.0, 215.0, u))
 	if rp.grade[i] >= rp.cutoff:
 		c = c.lerp(Color(0.50, 0.36, 0.18), 0.35)
-	var k := rng.randf_range(0.75, 1.25)
+	# broken pieces read darker than a lit rock face; flat vertex colour has none of its shading
+	var k := rng.randf_range(0.55, 0.9)
 	return Color(c.r * k, c.g * k, c.b * k)
 
 
@@ -194,12 +198,21 @@ func _build_rubble() -> void:
 
 
 func _build_fill() -> void:
+	# the same block as the rock (size and vertex rows), so the fill can meet the broken walls exactly;
+	# the shader folds everything above FILL_H onto the fill's top
+	FILL_H = BLOCK_H * 3.0 / 5.0
 	var box := BoxMesh.new()
-	box.size = Vector3(rp.cell, rp.drift_h - 0.04, rp.cell)   # a filled drift, a little below the cut-away top
-	box.subdivide_width = 2
-	box.subdivide_depth = 2
+	box.size = Vector3(rp.cell, BLOCK_H, rp.cell)
+	box.subdivide_width = 4
+	box.subdivide_depth = 4
+	box.subdivide_height = 4
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/fill.gdshader")
+	mat.set_shader_parameter("block_h", BLOCK_H)
+	mat.set_shader_parameter("fill_h", FILL_H)
+	mat.set_shader_parameter("grid", Vector2(rp.w, rp.h))
+	mat.set_shader_parameter("cell", rp.cell)
+	mat.set_shader_parameter("open_tex", open_tex)
 	box.material = mat
 	fill_mm = MultiMesh.new()
 	fill_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -215,6 +228,75 @@ func _build_fill() -> void:
 	mmi.name = "Backfill"
 	mmi.multimesh = fill_mm
 	add_child(mmi)
+	# loose stones on top of the waste-rock fill
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var pm := make_pebble_mesh(rng, 7, 4)
+	var smat := StandardMaterial3D.new()
+	smat.vertex_color_use_as_albedo = true
+	smat.vertex_color_is_srgb = true
+	smat.roughness = 0.9
+	pm.surface_set_material(0, smat)
+	var total := 0
+	for i in rp.w * rp.h:
+		if rp.fill_tick[i] >= 0 and rp.fill_type[i] == 2:
+			fill_stone_slots[i] = [total, 14]
+			total += 14
+	fill_stones_mm = MultiMesh.new()
+	fill_stones_mm.transform_format = MultiMesh.TRANSFORM_3D
+	fill_stones_mm.use_colors = true
+	fill_stones_mm.mesh = pm
+	fill_stones_mm.instance_count = total
+	for i in fill_stone_slots:
+		rng.seed = 5000 + i
+		var slot: Array = fill_stone_slots[i]
+		for k in slot[1]:
+			fill_stones_mm.set_instance_transform(slot[0] + k, HIDDEN)
+			fill_stones_mm.set_instance_color(slot[0] + k, rock_color(i, rng))
+	var smi := MultiMeshInstance3D.new()
+	smi.name = "FillStones"
+	smi.multimesh = fill_stones_mm
+	mmi.add_child(smi)
+
+
+static func fill_mound(x: float, z: float) -> float:
+	## Same hummocks as fill.gdshader's mound().
+	return 0.016 * sin(x * 5.3 + 1.1) * sin(z * 4.7 + 2.3) + 0.008 * sin(x * 11.0 - z * 9.0 + 0.7)
+
+
+func _place_fill_stones(i: int) -> void:
+	## Loose stones on a waste-rock fill cell, sitting on the surface the fill shader draws
+	## (which slumps toward open neighbours, so this depends on them).
+	if not fill_stone_slots.has(i):
+		return
+	var slot: Array = fill_stone_slots[i]
+	var shown := open_now[i] == 2
+	var c := i % rp.w
+	var r := i / rp.w
+	var hc := rp.cell * 0.5
+	var open_px := c + 1 < rp.w and open_now[i + 1] == 1
+	var open_nx := c > 0 and open_now[i - 1] == 1
+	var open_pz := r + 1 < rp.h and open_now[i + rp.w] == 1
+	var open_nz := r > 0 and open_now[i - rp.w] == 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7000 + i
+	var ctr := cell_pos(c, r, 0.0)
+	for k in slot[1]:
+		var lx := rng.randf_range(-hc + 0.03, hc - 0.03)
+		var lz := rng.randf_range(-hc + 0.03, hc - 0.03)
+		var s := rng.randf_range(0.025, 0.05) if rng.randf() < 0.85 else rng.randf_range(0.05, 0.08)
+		var b := Basis(Vector3(rng.randf(), rng.randf(), rng.randf()).normalized(), rng.randf() * TAU)
+		b = b.scaled(Vector3(s, s * rng.randf_range(0.55, 0.85), s * rng.randf_range(0.8, 1.1)))
+		if not shown:
+			fill_stones_mm.set_instance_transform(slot[0] + k, HIDDEN)
+			continue
+		var ex := smoothstep(hc - 0.16, hc, absf(lx)) if (open_px if lx > 0 else open_nx) else 0.0
+		var ez := smoothstep(hc - 0.16, hc, absf(lz)) if (open_pz if lz > 0 else open_nz) else 0.0
+		var slump := pow(maxf(ex, ez), 1.5)
+		var x := ctr.x + lx
+		var z := ctr.z + lz
+		var y := FILL_H * (1.0 - 0.45 * slump) + fill_mound(x, z) * (1.0 - 0.45 * slump)
+		fill_stones_mm.set_instance_transform(slot[0] + k, Transform3D(b, Vector3(x, y + s * 0.12, z)))
 
 
 func _build_floor_and_base() -> void:
@@ -262,30 +344,61 @@ func _build_floor_and_base() -> void:
 
 
 func _build_portal() -> void:
-	# yard pad (concrete), charging bays, the dump, and a decline leading off the west edge
+	# yard pad (concrete) with painted safety lines, the dump zone, and the decline off the west edge
 	var concrete := StandardMaterial3D.new()
-	concrete.albedo_color = Color(0.42, 0.41, 0.39)
-	concrete.roughness = 0.9
+	concrete.albedo_color = Color(0.26, 0.26, 0.255)
+	concrete.roughness = 0.92
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.95, 0.68, 0.1)
+	paint.roughness = 0.7
+	var hazard := hazard_material()
 	for i in rp.w * rp.h:
 		if rp.yard[i] == 1:
+			var c := i % rp.w
+			var r := i / rp.w
 			var pad := MeshInstance3D.new()
 			var pm := BoxMesh.new()
 			pm.size = Vector3(rp.cell, 0.02, rp.cell)
 			pm.material = concrete
 			pad.mesh = pm
-			pad.position = cell_pos(i % rp.w, i / rp.w, 0.01)
+			pad.position = cell_pos(c, r, 0.01)
 			add_child(pad)
-	# decline (ramp) up to the surface, west of the slice
+			# a painted line wherever the yard meets rock
+			var ctr := cell_pos(c, r, 0.0205)
+			var hc := rp.cell * 0.5 - 0.035
+			for nb in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var cc: Vector2i = Vector2i(c, r) + nb
+				var inside := cc.x >= 0 and cc.y >= 0 and cc.x < rp.w and cc.y < rp.h
+				if inside and (rp.yard[rp.idx(cc.x, cc.y)] == 1 or rp.initial[rp.idx(cc.x, cc.y)] == 1):
+					continue
+				if not inside and cc.x < 0 and r == rp.entrance.y:
+					continue   # the decline comes in here
+				var along := Vector3(nb.y, 0, nb.x).abs() * (rp.cell * 0.5)
+				var off := Vector3(nb.x, 0, nb.y) * hc
+				_strut(ctr + off - along, ctr + off + along, 0.025, 0.002, paint)
+	# hatched no-go zone under the dump hopper
+	var dz := MeshInstance3D.new()
+	var dzm := BoxMesh.new()
+	dzm.size = Vector3(rp.cell * 0.94, 0.002, rp.cell * 0.94)
+	dzm.material = hazard
+	dz.mesh = dzm
+	dz.position = cell_pos(rp.dump.x, rp.dump.y, 0.021)
+	add_child(dz)
+	# decline (ramp) up to the surface, west of the slice: dark concrete roadway
+	var road := StandardMaterial3D.new()
+	road.albedo_color = Color(0.17, 0.17, 0.175)
+	road.roughness = 0.95
 	var ramp := MeshInstance3D.new()
 	var rm := BoxMesh.new()
 	rm.size = Vector3(3.0, 0.08, 1.0)
-	rm.material = concrete
+	rm.material = road
 	ramp.mesh = rm
 	var e := cell_pos(-0.5, rp.entrance.y, 0.0)
 	ramp.position = Vector3(e.x - 1.45, 0.38, e.z)
 	ramp.rotation = Vector3(0, 0, -0.26)
 	ramp.name = "Decline"
 	add_child(ramp)
+	_build_decline_fittings(e, hazard, paint)
 	# the surface: a raised pad where the decline comes out, with the plant on it
 	var pad := MeshInstance3D.new()
 	var padm := BoxMesh.new()
@@ -311,35 +424,136 @@ func _build_portal() -> void:
 	edge.mesh = edm
 	edge.position = pad.position + Vector3(0, 0.76 - 0.12, 0)
 	add_child(edge)
-	# portal frame where the decline leaves the diorama: steel posts and a header
-	var frame_mat := StandardMaterial3D.new()
-	frame_mat.albedo_color = Color(0.98, 0.70, 0.10)
-	frame_mat.metallic = 0.4
-	frame_mat.roughness = 0.5
-	for dz in [-0.55, 0.55]:
-		var post := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.1, 1.0, 0.1)
-		pm.material = frame_mat
-		post.mesh = pm
-		post.position = Vector3(e.x - 2.9, 1.25, e.z + dz)
-		add_child(post)
-	var header := MeshInstance3D.new()
-	var hm := BoxMesh.new()
-	hm.size = Vector3(0.12, 0.1, 1.2)
-	hm.material = frame_mat
-	header.mesh = hm
-	header.position = Vector3(e.x - 2.9, 1.8, e.z)
-	add_child(header)
-	var dark := MeshInstance3D.new()
-	var dm := BoxMesh.new()
-	dm.size = Vector3(0.05, 1.0, 1.0)
+func ramp_top(e: Vector3, x: float) -> float:
+	## Height of the decline's road surface at world x.
+	return 0.38 + (e.x - 1.45 - x) * tan(0.26) + 0.04 / cos(0.26)
+
+
+func hazard_material() -> StandardMaterial3D:
+	## Yellow and black diagonal stripes, projected in world space so they line up on any box.
+	var img := Image.create(32, 32, false, Image.FORMAT_RGB8)
+	for y in 32:
+		for x in 32:
+			img.set_pixel(x, y, Color(0.96, 0.68, 0.08) if ((x + y) / 8) % 2 == 0 else Color(0.04, 0.04, 0.045))
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3(7, 7, 7)
+	m.roughness = 0.6
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return m
+
+
+func _strut(a: Vector3, b: Vector3, w: float, h: float, mat: Material) -> MeshInstance3D:
+	## A box beam from a to b (w wide, h tall).
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	var d := b - a
+	bm.size = Vector3(w, h, d.length())
+	bm.material = mat
+	mi.mesh = bm
+	add_child(mi)
+	var up := Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT
+	mi.transform = Transform3D(Basis.looking_at(d, up), (a + b) * 0.5)
+	return mi
+
+
+func _pipe(a: Vector3, b: Vector3, r: float, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	var d := b - a
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = d.length()
+	cm.radial_segments = 16
+	cm.material = mat
+	mi.mesh = cm
+	add_child(mi)
+	mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())), (a + b) * 0.5)
+
+
+func _build_decline_fittings(e: Vector3, hazard: Material, paint: Material) -> void:
+	## The decline as an industrial roadway: hazard-striped curbs, painted edge lines, steel arch sets
+	## with lamps, a yellow ventilation duct, and a concrete portal headwall where it reaches the surface.
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.2, 0.21, 0.23)
+	steel.metallic = 0.75
+	steel.roughness = 0.45
+	var lamp := StandardMaterial3D.new()
+	lamp.albedo_color = Color(1, 0.95, 0.85)
+	lamp.emission_enabled = true
+	lamp.emission = Color(1.0, 0.9, 0.72)
+	lamp.emission_energy_multiplier = 3.0
+	var duct := StandardMaterial3D.new()
+	duct.albedo_color = Color(0.93, 0.66, 0.1)
+	duct.roughness = 0.55
+	var cast := StandardMaterial3D.new()
+	cast.albedo_color = Color(0.25, 0.255, 0.265)
+	cast.roughness = 0.9
+	var x0 := e.x - 0.02
+	var x1 := e.x - 2.88
+	var hw := 0.5
+	for side in [-1.0, 1.0]:
+		var z: float = e.z + side * (hw - 0.04)
+		_strut(Vector3(x0, ramp_top(e, x0) + 0.04, z), Vector3(x1, ramp_top(e, x1) + 0.04, z), 0.08, 0.08, hazard)
+		var zl: float = e.z + side * (hw - 0.12)
+		_strut(Vector3(x0, ramp_top(e, x0) + 0.002, zl), Vector3(x1, ramp_top(e, x1) + 0.002, zl), 0.025, 0.003, paint)
+	# steel arch sets with a lamp under each header
+	for k in 6:
+		var x: float = lerpf(x0 - 0.2, x1 + 0.25, k / 5.0)
+		var y := ramp_top(e, x)
+		for side in [-1.0, 1.0]:
+			var z: float = e.z + side * (hw + 0.02)
+			_strut(Vector3(x, y, z), Vector3(x, y + 0.74, z), 0.06, 0.05, steel)
+		_strut(Vector3(x, y + 0.76, e.z - hw - 0.05), Vector3(x, y + 0.76, e.z + hw + 0.05), 0.07, 0.06, steel)
+		_strut(Vector3(x, y + 0.715, e.z - 0.08), Vector3(x, y + 0.715, e.z + 0.08), 0.03, 0.02, lamp)
+	# ventilation duct along the arches, down into the yard
+	var dz := e.z - hw + 0.1
+	var top_y := 0.66
+	_pipe(Vector3(x1 - 0.1, ramp_top(e, x1 - 0.1) + top_y, dz), Vector3(x0, ramp_top(e, x0) + top_y, dz), 0.07, duct)
+	_pipe(Vector3(x0, ramp_top(e, x0) + top_y, dz), Vector3(x0 + 0.6, top_y - 0.04, dz), 0.07, duct)
+	for k in 9:
+		var x: float = lerpf(x0, x1, (k + 0.5) / 9.0)
+		var y := ramp_top(e, x) + top_y
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.068
+		tm.outer_radius = 0.08
+		tm.material = steel
+		ring.mesh = tm
+		add_child(ring)
+		ring.transform = Transform3D(Basis(Quaternion(Vector3.UP, Vector3(x1 - x0, ramp_top(e, x1) - ramp_top(e, x0), 0).normalized())), Vector3(x, y, dz))
+	# portal headwall where the decline reaches the surface: concrete with a hazard-striped lintel
+	var hx := x1 - 0.12
+	var hy := ramp_top(e, x1)
+	for side in [-1.0, 1.0]:
+		var pm := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.2, 1.05, 0.32)
+		bm.material = cast
+		pm.mesh = bm
+		pm.position = Vector3(hx, hy + 0.52, e.z + side * (hw + 0.18))
+		add_child(pm)
+	var lintel := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.2, 0.22, hw * 2.0 + 0.68)
+	lm.material = cast
+	lintel.mesh = lm
+	lintel.position = Vector3(hx, hy + 0.95, e.z)
+	add_child(lintel)
+	_strut(Vector3(hx + 0.105, hy + 0.95, e.z - hw - 0.3), Vector3(hx + 0.105, hy + 0.95, e.z + hw + 0.3), 0.01, 0.12, hazard)
+	var mouth := MeshInstance3D.new()
+	var mm := BoxMesh.new()
+	mm.size = Vector3(0.05, 0.84, hw * 2.0)
 	var black := StandardMaterial3D.new()
 	black.albedo_color = Color(0.01, 0.01, 0.012)
-	dm.material = black
-	dark.mesh = dm
-	dark.position = Vector3(e.x - 2.95, 1.25, e.z)
-	add_child(dark)
+	mm.material = black
+	mouth.mesh = mm
+	mouth.position = Vector3(hx - 0.08, hy + 0.42, e.z)
+	add_child(mouth)
+	for side in [-1.0, 1.0]:
+		_strut(Vector3(hx + 0.11, hy + 0.8, e.z + side * (hw + 0.18) - 0.05), Vector3(hx + 0.11, hy + 0.8, e.z + side * (hw + 0.18) + 0.05), 0.03, 0.03, lamp)
 
 
 var bay_mats: Array = []
@@ -435,6 +649,7 @@ func apply(t: int) -> void:
 	if t == applied_t:
 		return
 	var changed := false
+	var touched: Array[int] = []
 	for r in rp.h:
 		for c in rp.w:
 			var i := rp.idx(c, r)
@@ -445,9 +660,10 @@ func apply(t: int) -> void:
 			changed = true
 			var p := cell_pos(c, r, BLOCK_H * 0.5)
 			rock_mm.set_instance_transform(i, Transform3D(Basis(), p) if s == 0 and rp.yard[i] == 0 else HIDDEN)
-			fill_mm.set_instance_transform(i, Transform3D(Basis(), cell_pos(c, r, (rp.drift_h - 0.04) * 0.5)) if s == 2 else HIDDEN)
+			fill_mm.set_instance_transform(i, Transform3D(Basis(), p) if s == 2 else HIDDEN)
 			astar.set_point_solid(Vector2i(c, r), s != 1)
-			open_img.set_pixel(c, r, Color(1, 0, 0) if s == 1 else Color(0, 0, 0))
+			open_img.set_pixel(c, r, Color(1, 0, 0) if s == 1 else (Color(0.5, 0, 0) if s == 2 else Color(0, 0, 0)))
+			touched.append(i)
 			if rubble_slots.has(i):
 				var slot: Array = rubble_slots[i]
 				var xf: Array = slot[1]
@@ -456,6 +672,16 @@ func apply(t: int) -> void:
 	applied_t = t
 	if changed:
 		open_tex.update(open_img)
+		var redo := {}
+		for i in touched:
+			redo[i] = true
+			var c := i % rp.w
+			if c > 0: redo[i - 1] = true
+			if c + 1 < rp.w: redo[i + 1] = true
+			if i >= rp.w: redo[i - rp.w] = true
+			if i + rp.w < rp.w * rp.h: redo[i + rp.w] = true
+		for i in redo:
+			_place_fill_stones(i)
 		emit_signal("cells_changed")
 
 
