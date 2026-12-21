@@ -40,6 +40,18 @@ These ideas are parked for later and are not built. They're roughly ordered by h
   - **Hauler payload** from motor current and hydraulic pressure, as real loaders weigh their buckets.
   - **Battery health** from charge curves, to schedule pack replacement.
   - **Cutter wear** from rising energy per cell in rock of known strength.
+- **Many levels: from one slice to a whole mine (Matt's idea, Dec 20; aimed at the Unreal phase).**
+  - **Where we are:** the sim mines one horizontal slice of a steep vein. That's roughly one level, or one cut of a cut-and-fill stope (in overhand cut-and-fill, the fill you place becomes the floor for the next cut up). Real steep-vein mines stack many levels, typically tens of metres apart. A ramp or shaft joins them, and the mine keeps going down for as long as the ore pays.
+  - **Depth makes each kilogram cost more:** longer hauls and travel time, hotter rock (roughly 25–30 °C more per km), higher rock stress (slower digging, more support, rockbursts), more water to pump and more air to move. So the cut-off grade rises with depth and the margin per kg falls. The question is at what depth the next level stops paying for itself, which is the stopping rule (Next, item 2) asked one level at a time.
+  - **Keep it honest:** the energy needed to lift the ore is small. Lifting a tonne by 1 km takes about 2.7 kWh in theory, which is roughly 0.3 kWh per kg of oxide at 1% TREO. Most of what depth costs comes from building the access, cooling, ground support, and robots spending their shifts travelling. In our sim, with a ~100 m haul to the portal, haulers are already the bottleneck.
+  - **Ore passes:** in many real mines, ore drops down ore passes under gravity to a main haulage level and is then hoisted or trucked out. Gravity is free; lifting is not. That's a good game mechanic.
+  - **The surface:** the portal leads up to the plant (the leach column or bioreactor), power and a workshop, all simulated up top.
+  - **A tech tree by depth:** deeper levels need better machines, such as heat-tolerant robots, stronger cutters and relay beacons. Specialised variants per level tie in with the GA item ("directed evolution of the swarm").
+  - **Other settings later:**
+    - an asteroid: microgravity, so there's no "down" and ore passes don't work;
+    - Mars: a light delay of up to ~20 minutes each way makes local autonomy a requirement, not a nice-to-have;
+    - the seafloor: a different mining style, with nodules and muds on the seabed rather than tunnels.
+  - **A cheap first test in Python:** a second level joined by a ramp, with haul distance and rock temperature rising with depth. To source in the library: the SME Mining Engineering Handbook on level spacing, mine access and cost vs. depth.
 - **Interactive viewer (Pygame or Godot):** place ore and hazards, and toggle the truth, belief, uncertainty and pheromone layers.
 - **Leach kinetics:** a shrinking-core model with mass-transfer limits. States: [C_REE_liquid, C_REE_solid, biomass, pH]. Arrhenius kinetics and Langmuir uptake.
 - **Bioreactor instead of an acid leach (the "fungus garden" made literal).** Organic-acid-producing microbes (e.g. *Gluconobacter oxydans*) leach the ore, and lanmodulin-style proteins could capture REE selectively. Model Monod growth, acid production and leach kinetics. Compare acid leach vs. bioleach on kWh/kg, reagent per kg, residence time and recovery. Bioleaching is slower, so batch results come back later: test how a longer feedback delay slows the swarm's learning.

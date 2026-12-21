@@ -56,7 +56,7 @@ A good-looking 3D "factory game" view of the twin, where every hidden variable b
 ## World and procedural generation
 - Extrude the 2D grid into a 3D mine: 0.5 m cells and 0.7 m tall drifts, with the vein as a steep sheet.
 - Procedural rock meshes (smoothed voxels or marching cubes) for organic tunnel walls.
-- Later, several mining levels.
+- Later, several mining levels stacked down the vein and joined by a ramp, with the surface plant on top and harder rock and better machines deeper down (ideas backlog, "Many levels").
 
 ## Camera and interface
 - Orbit and fly cameras, plus a follow-a-robot camera.
