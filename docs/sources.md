@@ -88,6 +88,7 @@ Read via search summaries; each link is where the claim was found. The geology a
 
 ## Plant and supply chain (backlog ideas, not in the model yet)
 - [Dong et al. 2021, ACS Central Science](https://par.nsf.gov/servlets/purl/10356925) (free copy, NSF repository): a column of the protein lanmodulin that captures and separates rare earths; the pH limits, capacity and reuse figures in the backlog.
+- [Bioleaching of rare earth elements, review, Minerals 2023](https://www.mdpi.com/2075-163X/13/9/1186): recovery by mineral and microbe; why biology suits waste better than vein ore.
 - C&EN news stories, used for context only, not for model numbers: [Pentagon loans for rare-earth processing](https://doi.org/10.47287/cen.511094.newsarticle) (June 2026), [biotechnology in mining](https://doi.org/10.47287/cen.648862.newsarticle) (October 2026), [Alta Resource Technologies](https://doi.org/10.47287/cen.570649.featurearticle) (October 2026).
 
 ## Localisation and navigation (explainer, how_it_works §9)
