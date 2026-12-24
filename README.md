@@ -258,7 +258,8 @@ Every run is **seeded and deterministic**: the same seed gives byte-identical re
 
 - **Illustrative, not calibrated.** The realistic values are sourced estimates (see the [scale sheet](docs/scale_sheet.md)), but nothing is fitted to a real mine. Use the model to compare designs on the same mines, not to forecast tonnes or costs.
   - The mine is a fictional 30 m × 20 m horizontal slice of a vein system.
-  - Grades are the same order of magnitude as real narrow-vein REE deposits (e.g. about 0.65% TREO reported at Bokan Mountain, Alaska).
+  - Grades are the same order of magnitude as real narrow-vein REE deposits (about 0.6% TREO at [Bokan–Dotson Ridge, Alaska](https://investornews.com/member_news/ucore-updates-mineral-resource-estimate-and-technical-report-for-bokan-dotson-ridge-rare-earth-property/?print=pdf)).
+  - The simulated veins are wider than the ones this idea is for: 1.6 m on the median, with only 17% of their length under a metre. A crewed mine could work veins that wide with less waste than this swarm moves. By a rough estimate the swarm comes out ahead on veins narrower than about 0.7–1.1 m, and testing that is the next experiment ([scale sheet, step 10](docs/scale_sheet.md#step-10-checked-against-real-mines)).
   - The robot is a research concept: no commercial machine narrower than about 1.1 m hauls rock today. It is scaled down from the smallest real machines, in the line of EU research robots such as ROBOMINERS.
 - **Optimistic plant.** Real vein minerals such as monazite and bastnäsite usually need much harsher processing than this 35 °C dilute-acid leach (e.g. concentrated acid at a few hundred °C). The leach column stands in for "the plant" so the feedback loop can be studied.
 - **Fast plant feedback.** Leach batch results come back after one hour. Real turnaround is usually longer. (Lab assays of the rock already take a realistic 36 hours.)

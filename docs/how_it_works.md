@@ -14,7 +14,7 @@ Each section answers "what is it, why is it here, and what would I say at a whit
   - A small deposit can't carry the fixed cost of a full crewed mine.
 - **Real examples:**
   - Lemhi Pass (Idaho/Montana): more than 200 thorium–rare earth veins (USGS Bulletin 1351).
-  - The Dotson zone at Bokan Mountain (Alaska): a swarm of parallel veins, usually under 1 m wide. The company has reported an inferred resource of about 0.65% total rare-earth oxide (TREO).
+  - The Dotson zone at Bokan Mountain (Alaska): a swarm of parallel veins, usually under 1 m wide. The company's [April 2026 estimate](https://investornews.com/member_news/ucore-updates-mineral-resource-estimate-and-technical-report-for-bokan-dotson-ridge-rare-earth-property/?print=pdf) puts it at about 0.6% total rare-earth oxide (TREO).
   - The simulated mine is fictional, but its grades are the same order of magnitude.
 
 ## 2. The ant analogy: a leafcutter colony

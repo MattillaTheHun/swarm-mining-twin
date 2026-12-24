@@ -73,7 +73,18 @@ Read via search summaries; each link is where the claim was found. The geology a
 - Sludge (probe-hole cuttings): [911Metallurgist forum](https://redesign.911metallurgist.com/geology/sludge-holes-and-mixing-with-chip-sampling) (anecdotal): "poor" for grade, and it smears a vein wider than it is.
 - Narrow veins are erratic: [Dominy et al. 2018, Minerals 8(6):232](https://www.mdpi.com/2075-163X/8/6/232) (high in-situ nugget effect); [Dominy et al., SAIMM 2010](https://scielo.org.za/pdf/jsaimm/v110n6/03.pdf) (narrow, < 3 m systems need strong geological control); Dominy's grade-control mapping work (via [ResearchGate 289849942](https://www.researchgate.net/publication/289849942)): vein systems hold barren and productive segments. A claim that narrow veins are often discontinuous at drill spacing (attributed to Dominy 2003) could not be confirmed.
 - Bokan Mountain, Alaska: [USGS, Dotson zone geochemistry and mineralogy](https://www.usgs.gov/publications/geochemistry-and-mineralogy-dotson-zone-hree-deposit-bokan-mountain-peralkaline): a 2.5 km by 50 m zone of thin dikes, each "rarely more than 2 m wide".
-- Not found: typical surface-drill spacing for narrow REE veins, and fault offset sizes at this scale. Both are estimates.
+- Not found: typical surface-drill spacing for narrow REE veins. Fault sizes now have a source (step 10); the number of faults per slice is still an estimate.
+
+## Real mines as a yardstick (step 10)
+- [Lucky Friday technical report, SLR for Hecla, 2022](https://www.sec.gov/Archives/edgar/data/719413/000143774922004164/ex_338336.htm) (SEC Exhibit 96.2): mining widths, dilution, extraction, fill cure and strength, grade variograms, reconciliation, costs, development and workforce at a deep narrow-vein silver mine.
+- [Idaho Strategic Resources 10-K for 2024](https://www.sec.gov/Archives/edgar/data/1030192/000165495425003575/idr_10k.htm): the Golden Chest gold mine, which uses underhand drift-and-fill; tonnage and costs per tonne.
+- [Ucore, Bokan–Dotson Ridge resource update, April 2026](https://investornews.com/member_news/ucore-updates-mineral-resource-estimate-and-technical-report-for-bokan-dotson-ridge-rare-earth-property/?print=pdf): grade, tonnage, density, heavy rare-earth share and the 1.5 m mining width.
+- [Narantsetseg 2014, University of Alaska Fairbanks](https://scholarworks.alaska.edu/uaf_grad_engineering/38) (abstract only): acid leaching of real Bokan ore.
+- [Stopić & Friedrich 2019](https://doi.org/10.5937/vojtehg67-20103): leaching bastnäsite ore from Fen, Norway, with five reagents.
+- [Lathrop et al. 2022, Frontiers in Earth Science](https://www.frontiersin.org/articles/10.3389/feart.2022.907543/full): how far faults move for their length, from 4,059 faults. Its abstract and results print different coefficients; see the reading note in step 10.
+- [Fajber & Simandl 2012, BC Geological Survey](https://cmscontent.nrs.gov.bc.ca/geoscience/publicationcatalogue/Paper/BCGS_P2012-01-14_Fajber.pdf): portable XRF against the lab for rare earths in phosphate rock, before and after calibration.
+- [Dominy et al. 2018, Minerals 8(5):186](https://www.mdpi.com/2075-163X/8/5/186): nugget effect, drill spacing and reconciliation at a narrow gold vein.
+- [Hou et al. 2023, Sustainability](https://www.mdpi.com/2071-1050/15/1/216): simulated truck–loader matching at an underground gold mine.
 
 ## Localisation and navigation (explainer, how_it_works §9)
 - [Sandvik AutoMine](https://magazine.cim.org/en/technology/a-heavy-machine-with-a-light-touch) (CIM Magazine) and [AutoMine mapping solutions brochure](https://www.mining.sandvik/siteassets/product-documents/automation/automine-mapping-solutions-product-brochure_2026.1.pdf): autonomous loaders navigate underground without GPS using lasers, sensors and gyroscopes; lidar builds the 3D mine map.

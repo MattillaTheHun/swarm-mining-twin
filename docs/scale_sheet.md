@@ -117,12 +117,12 @@ A small robot can't push hard against the rock, so breaking it is slow and energ
 | Which rock sets the limit | the weakest cell under the roof; strength is log-linear between anchors | Exposed rock is mapped as it is uncovered (standard face mapping) | Estimate |
 | Backfill modes | **cemented_waste** (default), waste, none | Default = cemented paste in primary voids, waste rock in captive secondary voids. "None" hauls all waste out and leaves voids open | Measured (practice) |
 | Loose waste fill as a wall | **never** exposed | Uncemented fill can't stand as a free face; practice confines it to enclosed secondary stopes ([Lee & Gu, ACG](https://papers.acg.uwa.edu.au/d/1752_37_Lee/37_Lee.pdf)) | Measured (practice) |
-| Cemented fill cure before exposure | **3 days** (1–7) | Large stopes usually wait ≥ 28 days, with field cases from ~14 to > 28 days ([Veenstra 2015](https://papers.acg.uwa.edu.au/d/1504_25_Veenstra/25_Veenstra.pdf)). High-binder plugs cure 3–7 days ([Grabinsky 2023](https://papers.acg.uwa.edu.au/d/2355_19_Grabinsky/19_Grabinsky.pdf)). Required fill strength grows with exposed height ([Mitchell et al. 1982, via Li & Aubertin 2014](https://publications.polymtl.ca/5004/1/2014_Li_Improved_method_assess_required_strength.pdf)), and ours is only 0.7 m, so a short cure is plausible | Estimate (scaled) |
+| Cemented fill cure before exposure | **3 days** (1–7) | Large stopes usually wait ≥ 28 days, with field cases from ~14 to > 28 days ([Veenstra 2015](https://papers.acg.uwa.edu.au/d/1504_25_Veenstra/25_Veenstra.pdf)). High-binder plugs cure 3–7 days ([Grabinsky 2023](https://papers.acg.uwa.edu.au/d/2355_19_Grabinsky/19_Grabinsky.pdf)). Required fill strength grows with exposed height ([Mitchell et al. 1982, via Li & Aubertin 2014](https://publications.polymtl.ca/5004/1/2014_Li_Improved_method_assess_required_strength.pdf)), and ours is only 0.7 m, so a short cure is plausible. [Lucky Friday](https://www.sec.gov/Archives/edgar/data/719413/000143774922004164/ex_338336.htm) cures one paste-filled cut for about 3 days before mucking the next, though it needs 1.38 MPa (typically 7 days) before anyone works *under* fill | Measured (practice, larger mine) |
 | Binder in paste | **5%** (3–7%) | [Yowa 2020 (JCU)](https://researchonline.jcu.edu.au/68913/1/JCU_68913_Yowa_2020_thesis.pdf); [Sivakugan et al.](https://link.springer.com/content/pdf/10.1007/s40891-015-0020-8.pdf) give 3–6% | Measured |
 | Fill cost context | 10–20% of mining cost; cement ≈ 75% of the fill bill | [Penn State MNG230](https://courses.ems.psu.edu/mng230/book/export/html/907); [ACG 2026](https://acg.uwa.edu.au/2026/05/01/paste-article-by-teresa-bellver-baca-and-ignacio-aguilar-sanchez-sika/) | Measured (reported only; no $ in the sim yet) |
 | Placed fill per void | 0.7 t of fill per t of rock removed (0.33 t per cell) | Placed rockfill is looser than solid rock | Estimate |
 | Paste line | one line from a surface plant; 30 min to barricade, pour and flush one cell | — | Estimate |
-| Dilution from cemented fill beside a cut | 5% of that cell's tonnes | Fill dilution is 5–15% when fill is exposed; paste is at the low end | Estimate |
+| Dilution from cemented fill beside a cut | 5% of that cell's tonnes | Fill dilution is 5–15% when fill is exposed; paste is at the low end. [Lucky Friday](https://www.sec.gov/Archives/edgar/data/719413/000143774922004164/ex_338336.htm) uses 5% for cut-and-fill, but that covers wall overbreak too, which we don't model | Estimate (anchored) |
 | When a void is filled | unused for 2 h, no face beside it that anyone still wants (ore to mine now, or a prospect to develop toward), and sealing it can't cut the tunnel network in two | Without the "prospect" test, half-driven development drifts were buried (seed 7 stalled at 27% extraction) | Estimate (model rule) |
 
 **Extraction benchmarks** ([Int. J. Mining review 2021](https://www.tandfonline.com/doi/full/10.1080/17480930.2021.1949878)):
@@ -339,12 +339,12 @@ Steps 1–7 gave the swarm a kind world. Its veins were smooth and continuous, o
 |---|---|---|---|
 | Barren stretches along a vein | **25%** of each vein, in stretches of ~4 m | Vein systems hold barren and productive segments ([Dominy](https://www.researchgate.net/publication/289849942)) | Estimate |
 | Pinch and swell | width × e^(0.35·z), kept within 0.4–1.6× | Narrow (< 3 m) veins are hard to predict ([Dominy et al. 2010](https://scielo.org.za/pdf/jsaimm/v110n6/03.pdf)); Bokan dikes are "rarely more than 2 m wide" ([USGS](https://www.usgs.gov/publications/geochemistry-and-mineralogy-dotson-zone-hree-deposit-bokan-mountain-peralkaline)) | Estimate |
-| Nugget (cell-to-cell grade scatter in a vein) | log-sd **0.35** | High in-situ nugget effect in narrow veins ([Dominy et al. 2018](https://www.mdpi.com/2075-163X/8/6/232)) | Estimate |
-| Faults | **2** per slice, each shifting every vein beyond it **1–3 m** | No source found at this scale | Estimate |
+| Nugget (cell-to-cell grade scatter in a vein) | log-sd **0.35** | High in-situ nugget effect in narrow veins ([Dominy et al. 2018](https://www.mdpi.com/2075-163X/8/6/232)); 26% of in-vein variance, against 26–37% at [Lucky Friday](https://www.sec.gov/Archives/edgar/data/719413/000143774922004164/ex_338336.htm) (silver-lead-zinc, step 10) | Estimate (anchored) |
+| Faults | **2** per slice, each shifting every vein beyond it **1–3 m** | Size: shifts of 1–3 m fit faults roughly 45–150 m long ([Lathrop et al. 2022](https://www.frontiersin.org/articles/10.3389/feart.2022.907543/full), step 10). Number per slice: no source found | Estimate (size anchored) |
 | Vein near the portal | not guaranteed | Design choice: the swarm must search | Model rule |
 | pXRF on probe chips | per reading log-sd **0.25**; each scout's analyser off by its own factor (log-sd **0.15**), never corrected | Unprepared chips correlate 0.89 with the lab vs 0.996 prepared ([Thermo](https://assets.thermofisher.com/TFS-Assets/CAD/Application-Notes/IronOreGradeControl-AppSummary-2012Aug22.pdf), vendor); REE within 17% on reference materials ([pXRF study](https://katalog.lib.cas.cz/KNAV/EdsRecord/edsair,edsair.doi...........2959ecaf574a57c6d000fd15ae3cd4e8)); accuracy varies by instrument ([CAMIRO](https://www.scribd.com/document/539154587/Camiro-Pxrf-Phase-2-Report)) | Estimate (anchored) |
 | Probe chips to the lab | back after **36 h**, ±7% | As step 5 | Measured (practice) |
-| Surface drill holes | one every **15 m** along each vein's mapped trace (before the faults moved it), landing ~**1 m** off target; core assays in the map from day 1 | Typical drill spacing for narrow REE veins not found | Estimate |
+| Surface drill holes | one every **15 m** along each vein's mapped trace (before the faults moved it), landing ~**1 m** off target; core assays in the map from day 1 | Typical drill spacing for narrow REE veins not found; a narrow gold vein was infilled at 20 × 20 m, then 10 × 10 m ([Dominy et al. 2018](https://www.mdpi.com/2075-163X/8/5/186)) | Estimate (anchored) |
 | Map noise floor (test only) | a reading's error is at least 15% of 0.15% TREO | Fixes a bias: with error proportional to the reading, a low reading looks precise and outvotes a high one | Model rule |
 
 **The experiment** (`venv/bin/python scripts/step8.py`, 20 mines × 14 days, 12 setups): the step 7 world; smooth veins with pXRF; rough geology with instant, pXRF, lab or no probes; then rough + pXRF with probes at half speed, 2 m probe holes instead of 4 m, surface holes, one more or one fewer scout, or the map-bias fix. The 2 m case tests whether the 4 m holes are too generous for a 0.5 m robot: a hand-held jackleg reaches ~6 m with extension rods, but the closest small-robot drill (ExoMars) reaches 2 m (step 5 sources). New KPIs: probe metres per tonne of ore delivered, waste tonnes per tonne of ore, and days until the first 10% of the ore metal reaches the plant (how long the swarm searches).
@@ -432,10 +432,58 @@ Other default-world numbers: ore in the slice 98 t (median; 38–145 t), probe m
 - **The map-bias fix holds.** The old error model gives less oxide on 15 of 20 mines (p = 0.017), as in step 8.
 - **A traffic bug, found by chasing the stalls.** Three of the 360 runs froze for good (none on the default fleet): digging stopped within 3.5 days and never restarted, with haulers blocked 69–87% of the time. Traced tick by tick on one of them: two tethered diggers met head-on in a one-lane drift. Each one's "blocked" count kept resetting as it replanned or re-routed its cable, so the squeeze-past rule, which needs both counts high at once, never fired. The other two runs show the same signature. Physically, two tethered machines can't pass each other anyway, so the fix is for one to back out to a side drift.
 
+## Step 10: checked against real mines
+
+No setting changed in this step. It compares the default world with published figures from working or studied mines. The best source is the audited technical report for **Lucky Friday, Idaho** ([SLR for Hecla, 2022](https://www.sec.gov/Archives/edgar/data/719413/000143774922004164/ex_338336.htm)), a deep narrow-vein silver-lead-zinc mine. No rare-earth vein mine publishes this much detail, so most of the yardsticks are silver or gold.
+
+Sim figures are medians over the 20 mines of step 9's default fleet unless noted.
+
+**What holds up**
+
+| What | Our model | Real figure | Verdict |
+|---|---|---|---|
+| Mining method | Drift-and-fill, cemented and waste fill | [Golden Chest, Idaho](https://www.sec.gov/Archives/edgar/data/1030192/000165495425003575/idr_10k.htm), a gold mine, uses underhand drift-and-fill with cemented rock fill as its main method; 41,140 t of ore in 2024 | Same family. They mine downward under fill; our slice is one level |
+| Grade scatter within a vein | Nugget is 26% of in-vein variance (20–33%) | 26–37% at Lucky Friday; 53–66% at a [gold vein](https://www.mdpi.com/2075-163X/8/5/186) | In range, at the low end |
+| Distance over which grade stays similar | About 5 m along the vein | First structure 3–9 m, second about 50–300 m (Lucky Friday) | Short range matches. The long range is bigger than our slice |
+| Fault shift | 1–3 m | About 1.1 m expected on a 50 m fault, with wide scatter ([Lathrop et al. 2022](https://www.frontiersin.org/articles/10.3389/feart.2022.907543/full)) | Plausible |
+| Fill cure | 3 days | About 3 days between paste-filled cuts; 7 days typical before working under fill | Matches for mining beside fill |
+| Rock density | 2.7 t/m³ | 2.77, the mean of 309 readings at [Bokan–Dotson Ridge](https://investornews.com/member_news/ucore-updates-mineral-resource-estimate-and-technical-report-for-bokan-dotson-ridge-rare-earth-property/?print=pdf) | 3% low; left alone |
+| Haulers per digger | 2 | A [simulated gold mine](https://www.mdpi.com/2071-1050/15/1/216) found 2 trucks per loader best: trucks 97% busy with two, under 80% with three | Same pattern |
+
+**What doesn't**
+
+| What | Our model | Real figure | What it means |
+|---|---|---|---|
+| **Vein width** | Median **1.6 m** above cut-off; only 17% of the productive length is under 1 m | Crews design to a minimum of 1.5 m at Bokan and 2.4–3.4 m at Lucky Friday | **The default veins are wide enough for a crew.** The case for small robots is veins under about a metre, and the default world barely tests it |
+| **Waste moved** | **1.9 t** per tonne of ore by the time 80% of the ore metal is out; **3.9 t** after 14 days | Lucky Friday plans 0.38 t of development waste per tonne of ore, plus the waste taken by widening stopes | See the break-even below |
+| Leaching | 35 °C, pH 1.8 (about 0.016 mol/L acid), 24 h; 61% recovered | [Bokan ore](https://scholarworks.alaska.edu/uaf_grad_engineering/38): 20% hydrochloric acid at 90 °C, two 2 h stages, for 90–92% of the light and 57–87% of the heavy rare earths. [Fen ore, Norway](https://doi.org/10.5937/vojtehg67-20103): 1 mol/L at 70 °C for 3 h gave 46–48%, and halving the acid cut that by about 78% | Our recovery is believable but our conditions are far too gentle to earn it. Heat and acid costs are understated |
+| Field XRF | 25% error per reading, 15% per analyser | On prepared powders, average error was 24–65% for La, Ce, Nd and Pr *after* lab calibration and 54–993% before it ([Fajber & Simandl 2012](https://cmscontent.nrs.gov.bc.ca/geoscience/publicationcatalogue/Paper/BCGS_P2012-01-14_Fajber.pdf)). Those samples were far leaner than ore. That analyser could not measure the heavy rare earths, which are 35–40% of Bokan's | Our numbers assume a local lab calibration has already been done |
+| Ore grade in the ground | 0.80% TREO above a 0.30% cut-off | Bokan: 0.57–0.60% above a 0.40% cut-off, with thin intercepts diluted to 1.5 m | We are on the rich side, though the two are not measured the same way |
+| Ore left on the floor | Not modelled | Lucky Friday assumes 100% extraction because the next cut *down* recovers what was left. Mining upward doesn't get that second chance | Matters once slices are stacked |
+
+**Break-even vein width.** For a crewed stope, waste per tonne of vein is the widening, (W − w) / w, plus 0.38 t of development for every tonne the stope produces. Our swarm moves 1.9 t at the 80% mark. Setting the two equal gives a vein about **0.7 m** wide against a 1.5 m stope, and **1.1 m** against a 2.4 m stope. On narrower veins the swarm should move less waste than a crew; on wider ones, more. This is a rough guide, for three reasons:
+- it assumes our 1.9 t holds on narrower veins, and it would probably rise, because each metre explored finds less ore
+- it borrows a silver mine's development ratio, which leaves out shafts already sunk
+- it treats ore and waste as equally dense
+
+**About half of our waste comes after the job is done.** On the median mine, 48% of the waste is dug after 80% of the ore metal has reached the plant. A stopping rule is worth more than any fleet change tested so far on this measure.
+
+**Useful context, not modelled**
+- **Cost.** Lucky Friday averages $188 per short ton over its remaining life (about $207 per tonne), of which mining and maintenance are two-thirds. Golden Chest's cut-off uses $170 per tonne ($95 mining with overheads, $22 fill, $15 haulage, $38 milling).
+- **Real mines miss their models too.** In the first nine months of 2021, Lucky Friday's mill received 137% of the modelled tonnes at 75% of the modelled silver grade, for 103% of the silver. The auditors point to extra dilution and possibly to ore and waste being mixed up. Our swarm sends 12% of its ore to the waste pile by mistake.
+- **Pace.** Lucky Friday mines downward about 30 m a year and drives 6.5 m of tunnel a day.
+- **Productivity.** Our swarm delivers 1.8 t of ore per robot per day up to the 80% mark (0.45–3.7 across mines). Matching Golden Chest's tonnage at that rate would take about 60 robots.
+
+**Still without a source:** the barren share of a vein (25%), the pinch-and-swell range, and the number of faults per slice.
+
+**Reading notes.** The Lucky Friday, Golden Chest and XRF figures were read in the documents themselves. The Bokan leaching figures come from the thesis abstract only. Lathrop et al. print two different coefficients (0.3 in the abstract, 0.03 in the results). We use 0.03, because it is the one that agrees with their own data for 50 m faults.
+
 ## Steps still to come
 
 - **Fix the head-on deadlock** between tethered diggers (step 9), then re-run the fragile mines and judge the fix on the worst case.
 - **A stopping rule.** On the GIF's mine, oxide stops rising around day 5, but the swarm keeps driving barren exploration drifts for the rest of the fortnight. Stop exploring when the expected ore behind the next face no longer pays for breaking it. One framing: a newsvendor trade-off between the cost of stopping too early (ore left behind) and of mining too long (waste broken, robot-days).
 - **Swarm-only comms:** no portal brain; robots merge maps when they meet. The rung where pheromones should matter again.
-- **Firm up step 8's estimates** (drill spacing, fault offsets, vein continuity, field pXRF precision) from library sources.
+- **Test the case the project is about:** veins under 1 m wide, against the break-even in step 10.
+- **A harsher, honest plant:** hot acid leaching, with its heat and acid priced in (step 10).
+- **Firm up what still has no source:** barren share, pinch and swell, faults per slice.
 - **Playable demo on the realistic model.**
