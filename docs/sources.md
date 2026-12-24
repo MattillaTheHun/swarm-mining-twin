@@ -86,6 +86,10 @@ Read via search summaries; each link is where the claim was found. The geology a
 - [Dominy et al. 2018, Minerals 8(5):186](https://www.mdpi.com/2075-163X/8/5/186): nugget effect, drill spacing and reconciliation at a narrow gold vein.
 - [Hou et al. 2023, Sustainability](https://www.mdpi.com/2071-1050/15/1/216): simulated truck–loader matching at an underground gold mine.
 
+## Plant and supply chain (backlog ideas, not in the model yet)
+- [Dong et al. 2021, ACS Central Science](https://par.nsf.gov/servlets/purl/10356925) (free copy, NSF repository): a column of the protein lanmodulin that captures and separates rare earths; the pH limits, capacity and reuse figures in the backlog.
+- C&EN news stories, used for context only, not for model numbers: [Pentagon loans for rare-earth processing](https://doi.org/10.47287/cen.511094.newsarticle) (June 2026), [biotechnology in mining](https://doi.org/10.47287/cen.648862.newsarticle) (October 2026), [Alta Resource Technologies](https://doi.org/10.47287/cen.570649.featurearticle) (October 2026).
+
 ## Localisation and navigation (explainer, how_it_works §9)
 - [Sandvik AutoMine](https://magazine.cim.org/en/technology/a-heavy-machine-with-a-light-touch) (CIM Magazine) and [AutoMine mapping solutions brochure](https://www.mining.sandvik/siteassets/product-documents/automation/automine-mapping-solutions-product-brochure_2026.1.pdf): autonomous loaders navigate underground without GPS using lasers, sensors and gyroscopes; lidar builds the 3D mine map.
 - [Ebadi et al. 2022, Present and future of SLAM in extreme underground environments](https://arxiv.org/pdf/2208.01787): the best underground lidar SLAM drifts about 0.1–0.5% of distance travelled; loop closure keeps error bounded; repetitive tunnels can distort maps.
