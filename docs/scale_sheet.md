@@ -466,7 +466,7 @@ Sim figures are medians over the 20 mines of step 9's default fleet unless noted
 - it borrows a silver mine's development ratio, which leaves out shafts already sunk
 - it treats ore and waste as equally dense
 
-**About half of our waste comes after the job is done.** On the median mine, 48% of the waste is dug after 80% of the ore metal has reached the plant. A stopping rule is worth more than any fleet change tested so far on this measure.
+**About half of our waste comes after the job is done.** On the median mine, 48% of the waste is dug after 80% of the ore metal has reached the plant. Stopping there would cut waste from 3.9 t to 1.9 t per tonne of ore, at the price of the last fifth of the metal. Among the step 9 setups with tethered diggers, the best only reached 3.6 t (3 haulers). All-battery fleets dug less waste, but mostly because they mined far less.
 
 **Useful context, not modelled**
 - **Cost.** Lucky Friday averages $188 per short ton over its remaining life (about $207 per tonne), of which mining and maintenance are two-thirds. Golden Chest's cut-off uses $170 per tonne ($95 mining with overheads, $22 fill, $15 haulage, $38 milling).
