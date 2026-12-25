@@ -24,6 +24,8 @@ const LAYER_INFO := [
 	["xray", "8", "X-ray rock", "sink barren rock so the ore stands up"],
 	["fill", "9", "Backfill", "mined-out drifts filled with waste rock or paste"],
 	["labels", "0", "Robot tags", "id and battery"],
+	["lidar", "L", "Lidar scan", "click a robot to see it (lidar run only); the bright ring is what the simulation uses"],
+	["dark", "O", "Lights out", "only the robots' own lamps: they need no tunnel lights, and neither does lidar"],
 ]
 
 var rp: Replay

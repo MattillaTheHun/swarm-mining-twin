@@ -10,6 +10,7 @@ extends Node3D
 ##   --shot=/abs/path.png                   render one frame to a PNG and quit (with --cam, --layers)
 ##   --frames=12                            frames to run before the shot (effects need a few)
 ##   --cam=overview|follow:3|orbit:yaw,pitch,dist,col,row
+##   --dist=2.5                            camera distance, metres
 ##   --showroom          the three robot models on a lit pad (camera: --cam=orbit:yaw,pitch,dist,99.5,19.5)
 ##   --layers=veins,map,...                 exact set; or +name,-name to change the defaults
 ##   --nohud  --mute  --cinematic
@@ -37,9 +38,11 @@ var args := {}
 var shot_frames := -1
 var follow_i := -1
 var _fps_t := 0.0
+var lights: Array[Light3D] = []      # the studio lights: there so we can see, not part of the mine
+var _dark := false
 var layers := {
 	"veins": false, "xray": false, "map": false, "fog": false, "beacons": true,
-	"links": false, "holes": false, "cables": true, "fill": true, "labels": true,
+	"links": false, "holes": false, "cables": true, "fill": true, "labels": true, "lidar": true, "dark": false,
 }
 
 
@@ -99,7 +102,7 @@ func _ready() -> void:
 	if args.has("debug_no"):     # A/B checks: --debug_no=dust,sparks,head,lamp
 		var off: String = args.debug_no
 		for node in get_tree().root.find_children("*", "GPUParticles3D", true, false):
-			if off.contains("dust") and (node as GPUParticles3D).amount in [26, 40]:
+			if off.contains("dust") and (node as GPUParticles3D).amount in [14, 30, 40]:
 				node.visible = false
 			if off.contains("sparks") and (node as GPUParticles3D).amount in [18, 48]:
 				node.visible = false
@@ -115,6 +118,8 @@ func _ready() -> void:
 	_apply(int(clock_t))
 	if args.has("cam"):
 		_apply_cam_arg(args.cam)
+	if args.has("dist"):
+		rig.dist = float(args.dist)
 	if args.has("reel"):
 		reel_t = 0.0
 		if args.reel == "story":
@@ -133,7 +138,7 @@ func _setup_environment() -> void:
 	e.background_color = Color(0.02, 0.021, 0.024)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color(0.62, 0.62, 0.64)
-	e.ambient_light_energy = 0.16
+	e.ambient_light_energy = 0.3
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
 	e.tonemap_exposure = 1.75
 	e.glow_enabled = true
@@ -167,6 +172,7 @@ func _setup_environment() -> void:
 	key.shadow_enabled = true
 	key.directional_shadow_max_distance = 60.0
 	add_child(key)
+	lights.append(key)
 	var fill := DirectionalLight3D.new()
 	fill.name = "FillLight"
 	fill.rotation = Vector3(deg_to_rad(-30.0), deg_to_rad(140.0), 0)
@@ -175,6 +181,7 @@ func _setup_environment() -> void:
 	fill.light_specular = 0.0
 	fill.light_volumetric_fog_energy = 0.0
 	add_child(fill)
+	lights.append(fill)
 
 
 func _apply_layer_args() -> void:
@@ -294,11 +301,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		KEY_HOME:
 			_seek(1.0)
 		_:
-			var keys := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
-			var idx := keys.find(k)
-			if idx >= 0:
-				var name: String = Hud.LAYER_INFO[idx][0]
-				_set_layer(name, not layers[name])
+			for info in Hud.LAYER_INFO:
+				if OS.get_keycode_string(k) == info[1]:
+					_set_layer(info[0], not layers[info[0]])
 
 
 func _apply(t: int) -> void:
@@ -306,6 +311,13 @@ func _apply(t: int) -> void:
 	world.set_layers(1.0 if layers.veins else 0.0, 1.0 if layers.xray else 0.0)
 	world.fill_visible(layers.fill)
 	robots.show_labels = layers.labels
+	if layers.dark != _dark:
+		_dark = layers.dark
+		for l in lights:
+			l.visible = not _dark
+		env.environment.ambient_light_energy = 0.09 if _dark else 0.3
+		for v in robots.views:
+			(v.head as SpotLight3D).light_energy = 5.0 if _dark else 1.6
 
 
 # ------------------------------------------------------------------ demo reel (--reel)
@@ -330,7 +342,7 @@ const REEL := [
 ]
 # --reel=story: no GPS, no network, nobody in charge (played on the lidar run)
 const STORY := [
-	[0.0, {"seek": 20, "speed": 75, "cam": "overview", "layers": "beacons,cables,fill,labels", "cinematic": true,
+	[0.0, {"seek": 20, "speed": 75, "cam": "overview", "layers": "beacons,cables,fill,labels,lidar", "cinematic": true,
 		"caption": "Eight robots, a hidden rare-earth vein. No GPS, no network, nobody controlling them"}],
 	[8.0, {"seek": 1143, "speed": 0.8, "cam": "follow:4", "dist": 3.6, "cinematic": false,
 		"caption": "This scout drills where its map is least sure: what it would learn, minus the trip"}],
@@ -451,6 +463,6 @@ func _tick(delta: float) -> void:
 	world.update_bays(rp.robots_at(int(clock_t) + 1), rp.activities)
 	effects.update(clock_t, prev_applied, speed, delta)
 	overlays.update(clock_t, layers)
-	mind.update(clock_t, follow_i if show_mind and (hud.visible or args.has("mind")) else -1)
+	mind.update(clock_t, follow_i if show_mind and (hud.visible or args.has("mind")) else -1, layers.lidar)
 	audio.update(clock_t, speed, delta, rig.cam)
 	hud.update(clock_t, speed, playing, robots, follow_i)

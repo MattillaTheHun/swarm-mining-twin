@@ -21,6 +21,9 @@ var open_tex: ImageTexture
 var rubble_mm: MultiMesh             # loose gravel on the drift floors
 var rubble_slots := {}               # cell index -> [first instance, transforms]
 var floor_mat: ShaderMaterial
+var tracks := PackedByteArray()       # RGBA per cell: how driven-on its east, west, south and north sides are
+var tracks_tex: ImageTexture
+var _track_i := 0                    # how many of the replay's track events are drawn
 var applied_t := -1
 var walls := {}                       # cell index -> StaticBody3D: rock beside an open drift, so loose rock stays in it
 var wall_shape: BoxShape3D
@@ -184,7 +187,7 @@ func rock_color(i: int, rng: RandomNumberGenerator) -> Color:
 	c = c.lerp(Color(0.27, 0.285, 0.31), smoothstep(100.0, 165.0, u))
 	c = c.lerp(Color(0.15, 0.155, 0.17), smoothstep(190.0, 215.0, u))
 	if rp.grade[i] >= rp.cutoff:
-		c = c.lerp(Color(0.50, 0.36, 0.18), 0.35)
+		c = c.lerp(Color(0.46, 0.36, 0.24), 0.35)
 	# broken pieces read darker than a lit rock face; flat vertex colour has none of its shading
 	var k := rng.randf_range(0.55, 0.9)
 	return Color(c.r * k, c.g * k, c.b * k)
@@ -358,6 +361,11 @@ func _build_floor_and_base() -> void:
 	floor_mat = ShaderMaterial.new()
 	floor_mat.shader = load("res://shaders/drift_floor.gdshader")
 	floor_mesh.material = floor_mat
+	tracks.resize(rp.w * rp.h * 4)
+	tracks_tex = ImageTexture.create_from_image(Image.create_from_data(rp.w, rp.h, false, Image.FORMAT_RGBA8, tracks))
+	floor_mat.set_shader_parameter("tracks_tex", tracks_tex)
+	floor_mat.set_shader_parameter("grid", Vector2(rp.w, rp.h))
+	floor_mat.set_shader_parameter("cell", rp.cell)
 	var floor_mi := MeshInstance3D.new()
 	floor_mi.name = "DriftFloor"
 	floor_mi.mesh = floor_mesh
@@ -413,12 +421,8 @@ func _quad(st: SurfaceTool, a: Vector2, b: Vector2, c: Vector2, d: Vector2, y0: 
 
 func _build_portal() -> void:
 	# yard pad (concrete) with painted safety lines, the dump zone, and the decline off the west edge
-	var concrete := StandardMaterial3D.new()
-	concrete.albedo_color = Color(0.26, 0.26, 0.255)
-	concrete.roughness = 0.92
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.95, 0.68, 0.1)
-	paint.roughness = 0.7
+	var slab := concrete(Color(0.40, 0.40, 0.39), 0.9)
+	var paint := worn(Color(0.66, 0.46, 0.10), 0.0, 0.8, 0.0, 0.85, 0.7)
 	var hazard := hazard_material()
 	for i in rp.w * rp.h:
 		if rp.yard[i] == 1:
@@ -427,7 +431,7 @@ func _build_portal() -> void:
 			var pad := MeshInstance3D.new()
 			var pm := BoxMesh.new()
 			pm.size = Vector3(rp.cell, 0.02, rp.cell)
-			pm.material = concrete
+			pm.material = slab
 			pad.mesh = pm
 			pad.position = cell_pos(c, r, 0.01)
 			add_child(pad)
@@ -453,9 +457,7 @@ func _build_portal() -> void:
 	dz.position = cell_pos(rp.dump.x, rp.dump.y, 0.021)
 	add_child(dz)
 	# decline (ramp) up to the surface, west of the slice: dark concrete roadway
-	var road := StandardMaterial3D.new()
-	road.albedo_color = Color(0.17, 0.17, 0.175)
-	road.roughness = 0.95
+	var road := concrete(Color(0.30, 0.30, 0.30), 1.0)
 	var ramp := MeshInstance3D.new()
 	var rm := BoxMesh.new()
 	rm.size = Vector3(3.0, 0.08, 1.0)
@@ -466,33 +468,67 @@ func _build_portal() -> void:
 	ramp.rotation = Vector3(0, 0, -0.26)
 	ramp.name = "Decline"
 	add_child(ramp)
-	_build_decline_fittings(e, hazard, paint)
+	_build_decline_fittings(e, paint)
 	# the surface: a raised pad where the decline comes out, with the plant on it
 	var pad := MeshInstance3D.new()
 	var padm := BoxMesh.new()
 	padm.size = Vector3(4.2, 0.78 + BODY_DEPTH, 4.6)
-	var padmat := StandardMaterial3D.new()
-	padmat.albedo_color = Color(0.085, 0.088, 0.095)
-	padmat.metallic = 0.5
-	padmat.roughness = 0.5
-	padm.material = padmat
+	padm.material = concrete(Color(0.36, 0.36, 0.355), 0.7, 1.05)
 	pad.mesh = padm
 	pad.position = Vector3(e.x - 2.95 - 2.1, 0.78 - (0.78 + BODY_DEPTH) * 0.5, e.z - 0.9)
 	pad.name = "SurfacePad"
 	add_child(pad)
-	var edge := MeshInstance3D.new()
-	var edm := BoxMesh.new()
-	edm.size = Vector3(4.24, 0.04, 4.64)
-	var amber_edge := StandardMaterial3D.new()
-	amber_edge.albedo_color = Color(0.98, 0.70, 0.10)
-	amber_edge.roughness = 0.7
-	edm.material = amber_edge
-	edge.mesh = edm
-	edge.position = Vector3(pad.position.x, 0.66, pad.position.z)
-	add_child(edge)
+	_build_pad_edge(pad.position, Vector2(4.2, 4.6), e)
+
+
+func _build_pad_edge(at: Vector3, size: Vector2, e: Vector3) -> void:
+	## Handrail and a worn yellow kick plate round the raised pad, open where the decline comes out.
+	var rail := worn(Color(0.60, 0.42, 0.09), 0.1, 0.6, 0.0, 0.7, 0.5)
+	var kick := worn(Color(0.66, 0.46, 0.10), 0.1, 0.6, 1.0, 0.75, 0.6)
+	var y := 0.78
+	var hx := size.x * 0.5 - 0.05
+	var hz := size.y * 0.5 - 0.05
+	var corner := [Vector2(-hx, -hz), Vector2(hx, -hz), Vector2(hx, hz), Vector2(-hx, hz)]
+	for k in 4:
+		var a: Vector2 = corner[k]
+		var b: Vector2 = corner[(k + 1) % 4]
+		var n := int(a.distance_to(b) / 0.52)
+		for j in n:
+			var p := a.lerp(b, float(j) / n)
+			var q := a.lerp(b, float(j + 1) / n)
+			var pw := Vector3(at.x + p.x, y, at.z + p.y)
+			var qw := Vector3(at.x + q.x, y, at.z + q.y)
+			_pipe(pw, pw + Vector3(0, 0.42, 0), 0.012, rail)
+			if k == 1 and absf((pw.z + qw.z) * 0.5 - e.z) < 1.0:
+				continue             # the way in
+			_pipe(pw + Vector3(0, 0.42, 0), qw + Vector3(0, 0.42, 0), 0.012, rail)
+			_pipe(pw + Vector3(0, 0.22, 0), qw + Vector3(0, 0.22, 0), 0.008, rail)
+			_strut(pw + Vector3(0, 0.03, 0), qw + Vector3(0, 0.03, 0), 0.012, 0.06, kick)
+
+
 func ramp_top(e: Vector3, x: float) -> float:
 	## Height of the decline's road surface at world x.
 	return 0.38 + (e.x - 1.45 - x) * tan(0.26) + 0.04 / cos(0.26)
+
+
+static func worn(tint: Color, metal := 0.5, rough := 0.5, stripes := 0.0, chips := 0.4, dust := 0.5) -> ShaderMaterial:
+	## Painted or bare steel that has worked underground for a while (the robots' own shader).
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/worn_metal.gdshader")
+	var v := [tint, metal, rough, stripes, chips, dust]
+	var keys := ["tint", "metal", "rough", "stripes", "chips", "dust_amt"]
+	for k in 6:
+		m.set_shader_parameter(keys[k], v[k])
+	return m
+
+
+static func concrete(tint := Color(0.42, 0.42, 0.41), dust := 0.6, joints := 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/concrete.gdshader")
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("dust_amt", dust)
+	m.set_shader_parameter("joints", joints)
+	return m
 
 
 func hazard_material() -> StandardMaterial3D:
@@ -539,30 +575,24 @@ func _pipe(a: Vector3, b: Vector3, r: float, mat: Material) -> void:
 	mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())), (a + b) * 0.5)
 
 
-func _build_decline_fittings(e: Vector3, hazard: Material, paint: Material) -> void:
+func _build_decline_fittings(e: Vector3, paint: Material) -> void:
 	## The decline as an industrial roadway: hazard-striped curbs, painted edge lines, steel arch sets
 	## with lamps, a yellow ventilation duct, and a concrete portal headwall where it reaches the surface.
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.2, 0.21, 0.23)
-	steel.metallic = 0.75
-	steel.roughness = 0.45
+	var steel := worn(Color(0.20, 0.205, 0.21), 0.75, 0.45, 0.0, 0.45, 0.55)
 	var lamp := StandardMaterial3D.new()
 	lamp.albedo_color = Color(1, 0.95, 0.85)
 	lamp.emission_enabled = true
 	lamp.emission = Color(1.0, 0.9, 0.72)
 	lamp.emission_energy_multiplier = 3.0
-	var duct := StandardMaterial3D.new()
-	duct.albedo_color = Color(0.93, 0.66, 0.1)
-	duct.roughness = 0.55
-	var cast := StandardMaterial3D.new()
-	cast.albedo_color = Color(0.25, 0.255, 0.265)
-	cast.roughness = 0.9
+	var duct := worn(Color(0.55, 0.40, 0.12), 0.0, 0.8, 0.0, 0.1, 0.9)       # canvas duct, dusty
+	var cast := concrete(Color(0.42, 0.42, 0.41), 0.4)
+	var curb := worn(Color(0.66, 0.46, 0.10), 0.0, 0.7, 1.0, 0.8, 0.7)
 	var x0 := e.x - 0.02
 	var x1 := e.x - 2.88
 	var hw := 0.5
 	for side in [-1.0, 1.0]:
 		var z: float = e.z + side * (hw - 0.04)
-		_strut(Vector3(x0, ramp_top(e, x0) + 0.04, z), Vector3(x1, ramp_top(e, x1) + 0.04, z), 0.08, 0.08, hazard)
+		_strut(Vector3(x0, ramp_top(e, x0) + 0.04, z), Vector3(x1, ramp_top(e, x1) + 0.04, z), 0.08, 0.08, curb)
 		var zl: float = e.z + side * (hw - 0.12)
 		_strut(Vector3(x0, ramp_top(e, x0) + 0.002, zl), Vector3(x1, ramp_top(e, x1) + 0.002, zl), 0.025, 0.003, paint)
 	# steel arch sets with a lamp under each header
@@ -608,7 +638,7 @@ func _build_decline_fittings(e: Vector3, hazard: Material, paint: Material) -> v
 	lintel.mesh = lm
 	lintel.position = Vector3(hx, hy + 0.95, e.z)
 	add_child(lintel)
-	_strut(Vector3(hx + 0.105, hy + 0.95, e.z - hw - 0.3), Vector3(hx + 0.105, hy + 0.95, e.z + hw + 0.3), 0.01, 0.12, hazard)
+	_strut(Vector3(hx + 0.105, hy + 0.95, e.z - hw - 0.3), Vector3(hx + 0.105, hy + 0.95, e.z + hw + 0.3), 0.01, 0.12, curb)
 	var mouth := MeshInstance3D.new()
 	var mm := BoxMesh.new()
 	mm.size = Vector3(0.05, 0.84, hw * 2.0)
@@ -627,10 +657,7 @@ var bay_mats: Array = []
 
 func _build_bays_and_floor() -> void:
 	# charging bays: a steel pad and a charger post per bay; the strip lights green while a robot charges
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.12, 0.125, 0.14)
-	steel.metallic = 0.6
-	steel.roughness = 0.45
+	var steel := worn(Color(0.16, 0.165, 0.175), 0.7, 0.45, 0.0, 0.6, 0.6)
 	for b in rp.bays:
 		var p := cell_pos(b.x, b.y, 0.0)
 		var pad := MeshInstance3D.new()
@@ -710,10 +737,24 @@ func decline_point(f: float) -> Vector3:
 	return Vector3(e.x - 2.9 * f, 0.04 + 0.78 * f, e.z + 0.25)
 
 
+func _update_tracks(t: int) -> void:
+	var ev := rp.track_events
+	var before := _track_i
+	if _track_i > 0 and int(ev[_track_i - 1][0]) > t:       # jumped back in time: start the floor afresh
+		_track_i = 0
+		tracks.fill(0)
+	while _track_i < ev.size() and int(ev[_track_i][0]) <= t:
+		tracks[int(ev[_track_i][1]) * 4 + int(ev[_track_i][2])] += 63
+		_track_i += 1
+	if _track_i != before:
+		tracks_tex.update(Image.create_from_data(rp.w, rp.h, false, Image.FORMAT_RGBA8, tracks))
+
+
 func apply(t: int) -> void:
 	## Carve or fill every cell whose state at minute t differs from what is shown.
 	if t == applied_t:
 		return
+	_update_tracks(t)
 	var changed := false
 	var touched: Array[int] = []
 	for r in rp.h:

@@ -45,6 +45,7 @@ var whys: Array = []                  # per robot: [{t, w: the sum behind that c
 var groups: Array = []                # [{t, g: [[ids that can hear each other, -1 = portal]]}]
 var own_maps: Array = []              # [{t, m: {id: base64 grade map}}]
 var beacon_err := {}                  # Vector2i(col,row) -> how far off the map puts that beacon (m, x/z)
+var track_events: Array = []          # [minute, cell index, side 0..3 (E, W, S, N)]: that side got one step more driven-on
 var events: Array = []                # [{t, text, kind}] for the event feed
 var cuts := {}                        # cell index -> [first minute of cutting, minute it broke, digger's cell]
 
@@ -108,6 +109,11 @@ func load_file(path: String) -> bool:
 		var rc: PackedStringArray = k.split(",")
 		var b: Array = d.beacon_err[k]
 		beacon_err[Vector2i(int(rc[1]), int(rc[0]))] = Vector2(b[1], b[0]) * 0.01
+	for k in d.get("tracks", {}):
+		for side in 4:
+			for at in d.tracks[k][side]:
+				track_events.append([int(at), int(k), side])
+	track_events.sort_custom(func(a, b): return a[0] < b[0])
 	_build_events()
 	_build_feed()
 	return true

@@ -27,6 +27,8 @@ var mats := {}
 var chunks: Array = []                 # [{body, pile: Vector2i}]
 var slabs := {"hard": [], "mid": [], "weak": []}   # ready-made fracture patterns
 var chips := {}                        # robot index -> GPUParticles3D
+var wheel_dust := {}                   # robot index -> GPUParticles3D
+var flash := {}                        # digger index -> OmniLight3D
 var _falling: Array = []              # [body, seconds since it was let go]
 var _held: Array = []                  # [body, seconds until it lets go, velocity]: a cracked slab still standing
 var _growing := {}                     # Vector2i -> [tonnes before, tonnes now, grade, seconds]: heaps building up
@@ -49,7 +51,7 @@ var _done_t := 0                       # last minute whose events were handled
 var _prev_load := {}                   # robot index -> load % last minute
 var _dump_anim := {}                   # robot index -> seconds left in the tip animation
 var hopper_pos := Vector3.ZERO
-var column_liquid: MeshInstance3D
+var column_liquid: Node3D
 var bubbles: GPUParticles3D
 var column_base_y := 0.0
 
@@ -72,8 +74,15 @@ func build(replay: Replay, w: World, r: RobotViews) -> void:
 		if v.role == "digger" or v.role == "scout":
 			sparks[i] = _make_sparks(v.role == "scout")
 			dust[i] = _make_dust()
+		wheel_dust[i] = _make_wheel_dust()
 		if v.role == "digger":
 			chips[i] = _make_gravel(true)
+			var fl := OmniLight3D.new()          # sparks light the face they come off
+			fl.light_color = Color(1.0, 0.62, 0.25)
+			fl.omni_range = 0.9
+			fl.visible = false
+			add_child(fl)
+			flash[i] = fl
 	for k in 8:
 		bursts.append(_make_burst())
 	for k in 6:
@@ -130,10 +139,10 @@ func _rock_mat(col: Color, emit := 0.0) -> StandardMaterial3D:
 
 
 func _make_materials() -> void:
-	mats.waste = _rock_mat(Color(0.30, 0.31, 0.33))
-	mats.margin = _rock_mat(Color(0.42, 0.34, 0.22))
-	mats.ore = _rock_mat(Color(0.43, 0.345, 0.21))
-	mats.rich = _rock_mat(Color(0.56, 0.43, 0.21))
+	mats.waste = _rock_mat(Color(0.30, 0.298, 0.292))
+	mats.margin = _rock_mat(Color(0.37, 0.325, 0.26))
+	mats.ore = _rock_mat(Color(0.40, 0.335, 0.235))
+	mats.rich = _rock_mat(Color(0.47, 0.375, 0.225))
 	mats.piece = ShaderMaterial.new()        # pieces off the face wear the wall's own surface
 	mats.piece.shader = load("res://shaders/rock_piece.gdshader")
 	for k in ["rock_tex", "grade_max", "cutoff", "block_h", "grid", "cell", "open_tex"]:
@@ -326,7 +335,7 @@ void fragment() {
 func _make_sparks(scout: bool) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	p.amount = 18 if scout else 48
-	p.lifetime = 0.45
+	p.lifetime = 0.7
 	p.explosiveness = 0.0
 	p.randomness = 0.6
 	p.local_coords = false
@@ -339,8 +348,9 @@ func _make_sparks(scout: bool) -> GPUParticles3D:
 	pm.initial_velocity_max = 3.2
 	pm.gravity = Vector3(0, -9.8, 0)
 	pm.particle_flag_align_y = true
-	pm.scale_min = 0.6
-	pm.scale_max = 1.2
+	pm.scale_min = 0.35
+	pm.scale_max = 1.25                      # mostly specks, now and then a long streak
+	pm.lifetime_randomness = 0.6
 	var grad := Gradient.new()
 	grad.set_color(0, Color(1.0, 0.95, 0.7, 1.0))
 	grad.set_color(1, Color(1.0, 0.25, 0.02, 0.0))
@@ -353,7 +363,7 @@ func _make_sparks(scout: bool) -> GPUParticles3D:
 	pm.collision_friction = 0.4
 	p.process_material = pm
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.006, 0.045, 0.006)
+	bm.size = Vector3(0.0035, 0.038, 0.0035)
 	var mat := ShaderMaterial.new()
 	mat.shader = _spark_shader()
 	bm.material = mat
@@ -380,24 +390,9 @@ var _dust_shader: Shader
 
 
 func _dust_mat() -> ShaderMaterial:
-	## Soft camera-facing puff; colour and fade come from the particle colour ramp.
+	## Ragged camera-facing puff; colour and fade come from the particle colour ramp.
 	if _dust_shader == null:
-		_dust_shader = Shader.new()
-		_dust_shader.code = """
-shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
-void vertex() {
-	mat4 bb = mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
-	float sc = length(MODEL_MATRIX[0].xyz);
-	MODELVIEW_MATRIX = VIEW_MATRIX * bb * mat4(vec4(sc, 0, 0, 0), vec4(0, sc, 0, 0), vec4(0, 0, sc, 0), vec4(0, 0, 0, 1));
-}
-void fragment() {
-	float d = length(UV - 0.5) * 2.0;
-	float a = smoothstep(1.0, 0.1, d);
-	ALBEDO = COLOR.rgb;
-	ALPHA = a * a * COLOR.a;
-}
-"""
+		_dust_shader = load("res://shaders/dust.gdshader")
 	var m := ShaderMaterial.new()
 	m.shader = _dust_shader
 	return m
@@ -405,8 +400,8 @@ void fragment() {
 
 func _make_dust() -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 26
-	p.lifetime = 2.6
+	p.amount = 30
+	p.lifetime = 3.2
 	p.local_coords = false
 	p.emitting = false
 	p.visibility_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 3, 4))
@@ -416,12 +411,12 @@ func _make_dust() -> GPUParticles3D:
 	pm.direction = Vector3(0, 1, 0.4)
 	pm.spread = 70.0
 	pm.initial_velocity_min = 0.05
-	pm.initial_velocity_max = 0.3
-	pm.gravity = Vector3(0, 0.03, 0)
+	pm.initial_velocity_max = 0.45
+	pm.gravity = Vector3(0, 0.08, 0)
 	pm.damping_min = 0.3
 	pm.damping_max = 0.6
-	pm.scale_min = 0.08
-	pm.scale_max = 0.2
+	pm.scale_min = 0.14
+	pm.scale_max = 0.34
 	var sc := Curve.new()
 	sc.add_point(Vector2(0, 0.4))
 	sc.add_point(Vector2(1, 1.6))
@@ -429,9 +424,9 @@ func _make_dust() -> GPUParticles3D:
 	sct.curve = sc
 	pm.scale_curve = sct
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.36, 0.34, 0.31, 0.0))
-	grad.set_color(1, Color(0.3, 0.29, 0.27, 0.0))
-	grad.add_point(0.15, Color(0.36, 0.34, 0.31, 0.22))
+	grad.set_color(0, Color(0.62, 0.57, 0.50, 0.0))
+	grad.set_color(1, Color(0.5, 0.47, 0.42, 0.0))
+	grad.add_point(0.15, Color(0.62, 0.57, 0.50, 0.42))
 	var gt := GradientTexture1D.new()
 	gt.gradient = grad
 	pm.color_ramp = gt
@@ -441,6 +436,22 @@ func _make_dust() -> GPUParticles3D:
 	q.material = _dust_mat()
 	p.draw_pass_1 = q
 	add_child(p)
+	return p
+
+
+func _make_wheel_dust() -> GPUParticles3D:
+	## A low trail of dust behind anything that drives.
+	var p := _make_dust()
+	p.amount = 14
+	p.lifetime = 1.8
+	var pm: ParticleProcessMaterial = p.process_material
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.12, 0.01, 0.05)
+	pm.direction = Vector3(0, 0.6, 1)
+	pm.initial_velocity_min = 0.02
+	pm.initial_velocity_max = 0.14
+	pm.scale_min = 0.07
+	pm.scale_max = 0.16
 	return p
 
 
@@ -464,8 +475,8 @@ func _make_burst() -> GPUParticles3D:
 	pm.gravity = Vector3(0, -0.4, 0)
 	pm.damping_min = 0.8
 	pm.damping_max = 1.4
-	pm.scale_min = 0.07
-	pm.scale_max = 0.2
+	pm.scale_min = 0.14
+	pm.scale_max = 0.38
 	var sc := Curve.new()
 	sc.add_point(Vector2(0, 0.5))
 	sc.add_point(Vector2(1, 1.6))
@@ -473,8 +484,8 @@ func _make_burst() -> GPUParticles3D:
 	sct.curve = sc
 	pm.scale_curve = sct
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.33, 0.31, 0.28, 0.22))
-	grad.set_color(1, Color(0.24, 0.23, 0.22, 0.0))
+	grad.set_color(0, Color(0.60, 0.55, 0.48, 0.34))
+	grad.set_color(1, Color(0.5, 0.47, 0.42, 0.0))
 	var gt := GradientTexture1D.new()
 	gt.gradient = grad
 	pm.color_ramp = gt
@@ -487,135 +498,200 @@ func _make_burst() -> GPUParticles3D:
 	return p
 
 
+func _drum(pos: Vector3, r0: float, r1: float, height: float, mat: Material, segs := 32) -> MeshInstance3D:
+	## An upright cylinder or cone standing at pos (r0 at the bottom, r1 at the top).
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.bottom_radius = r0
+	cm.top_radius = r1
+	cm.height = height
+	cm.radial_segments = segs
+	cm.material = mat
+	mi.mesh = cm
+	mi.position = pos + Vector3(0, height * 0.5, 0)
+	add_child(mi)
+	return mi
+
+
 func _build_plant() -> void:
 	# The portal plant, just outside the slice: hopper -> conveyor -> leach column (the "fungus garden").
-	var steel := _rock_mat(Color(0.16, 0.165, 0.18))
-	steel.metallic = 0.7
-	steel.roughness = 0.4
-	var amber := _rock_mat(Color("#fab219"))
+	# Set dressing only: the simulation's plant is a set of equations, not this equipment.
+	var steel := World.worn(Color(0.34, 0.35, 0.36), 0.75, 0.45, 0.0, 0.25, 0.4)
+	var dark := World.worn(Color(0.17, 0.175, 0.18), 0.6, 0.5, 0.0, 0.5, 0.5)
+	var yellow := World.worn(Color(0.60, 0.42, 0.09), 0.1, 0.6, 0.0, 0.7, 0.5)
+	var rubber := World.worn(Color(0.07, 0.068, 0.066), 0.0, 0.9, 0.0, 0.0, 0.9)
+	var blue := World.worn(Color(0.12, 0.20, 0.26), 0.2, 0.55, 0.0, 0.6, 0.5)
 	var base := world.decline_point(0.0)
 	var d := world.cell_pos(rp.dump.x, rp.dump.y, 0.0)
 	hopper_pos = d + Vector3(0, 0.02, 0)
 	# hopper at the dump cell: an open steel funnel
-	var hop := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.24
-	cm.bottom_radius = 0.1
-	cm.height = 0.22
-	cm.radial_segments = 4
-	cm.cap_top = false
-	cm.material = steel
-	hop.mesh = cm
-	hop.position = d + Vector3(0, 0.12, 0)
+	var hop := _drum(d + Vector3(0, 0.01, 0), 0.1, 0.24, 0.22, dark, 4)
+	(hop.mesh as CylinderMesh).cap_top = false
 	hop.rotation.y = PI / 4
-	add_child(hop)
-	# leach column on the pedestal west of the decline portal
-	var col_pos := Vector3(base.x - 4.6, 0.78, base.z - 1.9)   # on the surface pad
-	column_base_y = col_pos.y
-	var tank := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.32
-	tm.bottom_radius = 0.32
-	tm.height = 2.2
-	tm.radial_segments = 24
+	# leach column on the surface pad: a steel vessel on legs, with sight glasses that show the level
+	var col_pos := Vector3(base.x - 4.6, 0.78, base.z - 1.9)
+	var foot := col_pos + Vector3(0, 0.3, 0)
+	column_base_y = foot.y + 0.12
+	_drum(col_pos, 0.52, 0.52, 0.05, World.concrete(), 24)
+	_drum(foot - Vector3(0, 0.14, 0), 0.10, 0.36, 0.16, steel)
+	_drum(foot, 0.36, 0.36, 1.75, steel)
+	_drum(foot + Vector3(0, 1.75, 0), 0.36, 0.12, 0.14, steel)
+	for y in [0.0, 0.58, 1.16, 1.73]:
+		_drum(foot + Vector3(0, y, 0), 0.385, 0.385, 0.035, dark)
+	for k in 4:
+		var a := TAU * (k + 0.5) / 4.0
+		var out := Vector3(cos(a), 0, sin(a))
+		world._strut(col_pos + out * 0.35 + Vector3(0, 0.04, 0), foot + out * 0.35 + Vector3(0, 0.3, 0), 0.05, 0.05, dark)
 	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.7, 0.85, 0.9, 0.16)
+	glass.albedo_color = Color(0.7, 0.85, 0.9, 0.18)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.roughness = 0.05
-	glass.metallic = 0.2
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	tm.material = glass
-	tank.mesh = tm
-	tank.position = col_pos + Vector3(0, 1.15, 0)
-	add_child(tank)
-	column_liquid = MeshInstance3D.new()
-	var lm := CylinderMesh.new()
-	lm.top_radius = 0.29
-	lm.bottom_radius = 0.29
-	lm.height = 1.0
-	lm.radial_segments = 24
+	glass.roughness = 0.08
 	var liquid := StandardMaterial3D.new()
-	liquid.albedo_color = Color(0.85, 0.55, 0.1, 0.65)
-	liquid.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	liquid.albedo_color = Color(0.55, 0.27, 0.05)
+	liquid.roughness = 0.2
 	liquid.emission_enabled = true
-	liquid.emission = Color(0.95, 0.55, 0.08)
-	liquid.emission_energy_multiplier = 0.9
-	lm.material = liquid
-	column_liquid.mesh = lm
-	column_liquid.position = col_pos + Vector3(0, 0.6, 0)
+	liquid.emission = Color(0.85, 0.42, 0.06)
+	liquid.emission_energy_multiplier = 0.55
+	column_liquid = Node3D.new()
 	add_child(column_liquid)
-	for ring_y in [0.06, 2.24]:
-		var ring := MeshInstance3D.new()
-		var rm := CylinderMesh.new()
-		rm.top_radius = 0.36
-		rm.bottom_radius = 0.36
-		rm.height = 0.1
-		rm.material = amber
-		ring.mesh = rm
-		ring.position = col_pos + Vector3(0, ring_y, 0)
-		add_child(ring)
-	var lamp := OmniLight3D.new()
-	lamp.light_color = Color(1.0, 0.6, 0.15)
-	lamp.light_energy = 1.4
+	column_liquid.position = foot
+	for k in 3:
+		var a := TAU * k / 3.0 + 0.5
+		var at := Vector3(cos(a), 0, sin(a)) * 0.42
+		_drum(foot + at + Vector3(0, 0.1, 0), 0.045, 0.045, 1.6, glass, 14)
+		for y in [0.08, 1.68]:
+			_drum(foot + at + Vector3(0, y, 0), 0.06, 0.06, 0.05, dark, 14)
+			world._pipe(foot + at * 0.8 + Vector3(0, y + 0.025, 0), foot + at + Vector3(0, y + 0.025, 0), 0.02, dark)
+		var lq := MeshInstance3D.new()
+		var lm := CylinderMesh.new()
+		lm.top_radius = 0.036
+		lm.bottom_radius = 0.036
+		lm.height = 1.0
+		lm.radial_segments = 12
+		lm.material = liquid
+		lq.mesh = lm
+		lq.position = at
+		column_liquid.add_child(lq)
+	bubbles = _make_bubbles()
+	bubbles.position = foot + Vector3(cos(0.5), 0, sin(0.5)) * 0.42 + Vector3(0, 0.12, 0)
+	# the settling tank, a pump skid between the two, and the pipes that join them
+	var tank := col_pos + Vector3(1.05, 0, -0.45)
+	_drum(tank, 0.34, 0.34, 0.62, steel)
+	_drum(tank + Vector3(0, 0.6, 0), 0.36, 0.36, 0.03, dark)
+	_drum(tank + Vector3(0, 0.63, 0), 0.05, 0.05, 0.1, blue, 12)
+	var skid := col_pos + Vector3(0.62, 0, 0.42)
+	world._strut(skid - Vector3(0.22, -0.03, 0), skid + Vector3(0.22, 0.03, 0), 0.24, 0.05, dark)
+	world._pipe(skid + Vector3(-0.15, 0.14, 0), skid + Vector3(0.05, 0.14, 0), 0.07, blue)
+	world._pipe(skid + Vector3(0.05, 0.14, 0), skid + Vector3(0.13, 0.14, 0), 0.095, dark)
+	var runs := [
+		[foot - Vector3(0, 0.1, 0), foot + Vector3(0.62, -0.1, 0), foot + Vector3(0.62, -0.1, 0.42), skid + Vector3(0, 0.2, 0)],
+		[skid + Vector3(0.1, 0.14, 0), skid + Vector3(0.43, 0.14, 0), skid + Vector3(0.43, 0.14, -0.55)],
+		[tank + Vector3(-0.3, 0.5, 0), tank + Vector3(-0.55, 0.5, 0), tank + Vector3(-0.55, 2.0, 0), foot + Vector3(0, 1.7, -0.45), foot + Vector3(0, 1.7, -0.2)],
+	]
+	for run in runs:
+		for k in run.size() - 1:
+			world._pipe(run[k], run[k + 1], 0.028, steel)
+			_ball(run[k + 1], 0.034, steel)
+	_drum(skid + Vector3(0.43, 0.1, -0.3), 0.045, 0.045, 0.09, blue, 10)
+	# ladder up the column
+	for side in [-0.09, 0.09]:
+		world._pipe(col_pos + Vector3(-0.46, 0, side), col_pos + Vector3(-0.46, 2.3, side), 0.011, yellow)
+	for k in 14:
+		var y := 0.15 + 0.155 * k
+		world._pipe(col_pos + Vector3(-0.46, y, -0.09), col_pos + Vector3(-0.46, y, 0.09), 0.007, yellow)
+	# control cabinet with two small lamps
+	var cab := col_pos + Vector3(-1.0, 0, 0.75)
+	var box := MeshInstance3D.new()
+	var bx := BoxMesh.new()
+	bx.size = Vector3(0.36, 0.62, 0.2)
+	bx.material = World.worn(Color(0.30, 0.32, 0.32), 0.2, 0.6, 0.0, 0.35, 0.5)
+	box.mesh = bx
+	box.position = cab + Vector3(0, 0.33, 0)
+	add_child(box)
+	for k in 2:
+		_ball(cab + Vector3(-0.08 + 0.09 * k, 0.55, 0.102), 0.012, _rock_mat([Color(0.2, 1.0, 0.45), Color(1.0, 0.62, 0.1)][k], 1.5))
+	# conveyor from the portal up to the column: belt on idlers, side channels, trestle legs
+	var a := base + Vector3(-3.1, 0.92, -0.3)
+	var b := foot + Vector3(0.06, 2.0, 0.06)
+	var way := (b - a).normalized()
+	var over := way.cross(Vector3.UP).normalized() * 0.1
+	world._strut(a, b, 0.17, 0.014, rubber)
+	for side in [-1.0, 1.0]:
+		world._strut(a + over * side - Vector3(0, 0.03, 0), b + over * side - Vector3(0, 0.03, 0), 0.02, 0.06, yellow)
+	var n := int(a.distance_to(b) / 0.2)
+	for k in n:
+		var p := a.lerp(b, (k + 0.5) / n) - Vector3(0, 0.025, 0)
+		world._pipe(p - over, p + over, 0.014, dark)
+	for f in [0.12, 0.45, 0.78]:
+		var p := a.lerp(b, f) - Vector3(0, 0.06, 0)
+		for side in [-1.0, 1.0]:
+			world._strut(Vector3(p.x, 0.78, p.z) + over * side * 1.6, p + over * side, 0.03, 0.03, dark)
+	var br := RandomNumberGenerator.new()
+	br.seed = 41
+	var stone := World.make_pebble_mesh(br, 6, 3)
+	for k in 26:                             # ore riding up the belt
+		var mi := MeshInstance3D.new()
+		mi.mesh = stone
+		mi.material_override = mats.ore if k % 4 else mats.waste
+		var sz := br.randf_range(0.03, 0.065)
+		add_child(mi)
+		mi.transform = Transform3D(Basis(Vector3.UP, br.randf() * TAU).scaled(Vector3.ONE * sz), a.lerp(b, (k + br.randf()) / 26.0) + over * br.randf_range(-0.5, 0.5) + Vector3(0, 0.012 + sz * 0.3, 0))
+	var lamp := OmniLight3D.new()            # one work light on the pad
+	lamp.light_color = Color(1.0, 0.86, 0.66)
+	lamp.light_energy = 0.8
 	lamp.omni_range = 3.0
-	lamp.position = col_pos + Vector3(0, 1.0, 0.5)
+	lamp.position = col_pos + Vector3(0.9, 1.5, 0.9)
 	add_child(lamp)
-	bubbles = GPUParticles3D.new()
-	bubbles.amount = 60
-	bubbles.lifetime = 2.2
-	bubbles.position = col_pos + Vector3(0, 0.12, 0)
-	bubbles.visibility_aabb = AABB(Vector3(-1, -0.5, -1), Vector3(2, 3, 2))
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
-	pm.emission_ring_axis = Vector3.UP
-	pm.emission_ring_radius = 0.22
-	pm.emission_ring_inner_radius = 0.0
-	pm.emission_ring_height = 0.02
-	pm.direction = Vector3.UP
-	pm.spread = 6.0
-	pm.initial_velocity_min = 0.3
-	pm.initial_velocity_max = 0.6
-	pm.gravity = Vector3(0, 0.15, 0)
-	pm.scale_min = 0.5
-	pm.scale_max = 1.4
-	bubbles.process_material = pm
-	var bs := SphereMesh.new()
-	bs.radius = 0.018
-	bs.height = 0.036
-	bs.radial_segments = 6
-	bs.rings = 3
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(1.0, 0.85, 0.55, 0.7)
-	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bmat.emission_enabled = true
-	bmat.emission = Color(1.0, 0.8, 0.4)
-	bmat.emission_energy_multiplier = 0.6
-	bs.material = bmat
-	bubbles.draw_pass_1 = bs
-	add_child(bubbles)
-	# conveyor from the portal to the column (a dark belt on amber legs)
-	var a := base + Vector3(-3.1, 0.86, -0.3)
-	var b := col_pos + Vector3(0.0, 2.3, 0.0)
-	var belt := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.16, 0.04, a.distance_to(b))
-	bm.material = steel
-	belt.mesh = bm
-	belt.position = (a + b) * 0.5
-	add_child(belt)
-	belt.look_at(b, Vector3.UP)
 	var lbl := Label3D.new()
 	lbl.text = "LEACH COLUMN\n(the fungus garden)"
-	lbl.font_size = 40
-	lbl.pixel_size = 0.004
+	lbl.font_size = 34
+	lbl.pixel_size = 0.0035
 	lbl.outline_size = 8
-	lbl.modulate = Color(1.0, 0.75, 0.3)
+	lbl.modulate = Color(0.86, 0.80, 0.68)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.position = col_pos + Vector3(0, 2.7, 0)
+	lbl.position = col_pos + Vector3(0, 2.75, 0)
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray(["SF Mono", "Menlo"])
 	lbl.font = f
 	add_child(lbl)
+
+
+func _ball(at: Vector3, r: float, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = r
+	sm.height = r * 2.0
+	sm.radial_segments = 12
+	sm.rings = 6
+	sm.material = mat
+	mi.mesh = sm
+	mi.position = at
+	add_child(mi)
+
+
+func _make_bubbles() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 14
+	p.lifetime = 2.2
+	p.visibility_aabb = AABB(Vector3(-1, -0.5, -1), Vector3(2, 3, 2))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.03
+	pm.direction = Vector3.UP
+	pm.spread = 1.0
+	pm.initial_velocity_min = 0.2
+	pm.initial_velocity_max = 0.4
+	pm.gravity = Vector3.ZERO
+	p.process_material = pm
+	var bs := SphereMesh.new()
+	bs.radius = 0.006
+	bs.height = 0.012
+	bs.radial_segments = 6
+	bs.rings = 3
+	bs.material = _rock_mat(Color(1.0, 0.85, 0.55), 0.4)
+	p.draw_pass_1 = bs
+	add_child(p)
+	return p
 
 
 # ------------------------------------------------------------------ replay-driven events
@@ -695,8 +771,8 @@ func update(t: float, _prev_applied: int, speed: float, delta: float) -> void:
 	# leach column level follows plant recovery (looks alive even when nothing changes)
 	var k := rp.kpi_at(ti)
 	var fill := 0.25 + 0.55 * clampf(float(k.get("oxide_kg", 0.0)) / maxf(float(rp.summary.get("oxide_kg", 400.0)), 1.0), 0.0, 1.0)
-	column_liquid.scale = Vector3(1, fill * 2.0, 1)
-	column_liquid.position.y = column_base_y + fill
+	column_liquid.scale = Vector3(1, fill * 1.9, 1)       # up to 1.52 m of the 1.6 m glass
+	column_liquid.position.y = column_base_y + fill * 0.95
 	bubbles.emitting = true
 
 
@@ -943,6 +1019,14 @@ func _swallow_dump_stones(delta: float) -> void:
 
 func _update_tools(t: float, speed: float) -> void:
 	var show := speed <= 240.0
+	for i in wheel_dust:
+		var v: Dictionary = robots.views[i]
+		var root: Node3D = v.root
+		var wd: GPUParticles3D = wheel_dust[i]
+		var at := root.global_position
+		wd.emitting = root.visible and speed <= 30.0 and at.distance_to(v.get("dust_at", at)) > 0.002
+		v["dust_at"] = at
+		wd.global_transform = Transform3D(root.global_transform.basis, at + root.global_transform.basis.z * 0.16 + Vector3(0, 0.03, 0))
 	for i in sparks:
 		var v: Dictionary = robots.views[i]
 		var working: bool = v.get("act", "") in ["dig", "probe"] and (v.root as Node3D).visible and show
@@ -957,6 +1041,11 @@ func _update_tools(t: float, speed: float) -> void:
 		var du: GPUParticles3D = dust[i]
 		du.global_position = tip
 		du.emitting = working and v.role == "digger"
+		if flash.has(i):
+			var fl: OmniLight3D = flash[i]
+			fl.visible = working
+			fl.global_position = tip + root.global_transform.basis.z * 0.08 + Vector3(0, 0.06, 0)
+			fl.light_energy = 0.9 * rng.randf() * sp.amount_ratio
 		if chips.has(i):
 			var ch: GPUParticles3D = chips[i]
 			ch.emitting = working and face.x >= 0

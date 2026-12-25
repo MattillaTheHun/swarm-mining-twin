@@ -4,7 +4,7 @@ extends Node3D
 ##  beacons + pheromone glow · radio links (and cut-off beacons) · probe holes · tether cables ·
 ##  the swarm's belief map and uncertainty fog (painted onto the rock by the rock shader).
 
-const CABLE_COL := Color("#a8481c")
+const CABLE_COL := Color("#6e3a22")
 const LINK_COL := Color(0.35, 0.85, 1.0)
 
 var rp: Replay
@@ -39,14 +39,7 @@ func build(replay: Replay, w: World, r: RobotViews) -> void:
 	for i in robots.views.size():
 		if robots.views[i].tethered:
 			var mi := MeshInstance3D.new()
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = CABLE_COL
-			mat.roughness = 0.6
-			mat.emission_enabled = true
-			mat.emission = CABLE_COL
-			mat.emission_energy_multiplier = 0.25
-			mi.material_override = mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.material_override = World.worn(CABLE_COL, 0.0, 0.8, 0.0, 0.0, 0.8)      # dusty rubber
 			add_child(mi)
 			cables[i] = {"mi": mi, "key": ""}
 
@@ -65,28 +58,38 @@ func _unshaded(col: Color, additive := false, no_depth := false) -> StandardMate
 
 
 func _build_beacons() -> void:
+	# a dark puck with one small lamp on top
 	var puck := CylinderMesh.new()
 	puck.top_radius = 0.045
 	puck.bottom_radius = 0.06
 	puck.height = 0.06
-	puck.radial_segments = 10
+	puck.radial_segments = 14
+	var led := SphereMesh.new()
+	led.radius = 0.02
+	led.height = 0.04
+	led.radial_segments = 10
+	led.rings = 5
 	var pm := StandardMaterial3D.new()
-	pm.albedo_color = Color(0.12, 0.12, 0.13)
-	pm.metallic = 0.5
+	pm.albedo_color = Color(0.35, 0.85, 1.0)
 	pm.emission_enabled = true
 	pm.emission = Color(0.35, 0.85, 1.0)
-	pm.emission_energy_multiplier = 1.6
-	pm.vertex_color_use_as_albedo = false
-	puck.material = pm
+	pm.emission_energy_multiplier = 2.2
+	var beacon := ArrayMesh.new()
+	for part in [[puck, 0.0, World.worn(Color(0.14, 0.145, 0.15), 0.4, 0.6, 0.0, 0.4, 0.7)], [led, 0.032, pm]]:
+		var st := SurfaceTool.new()
+		st.append_from(part[0], 0, Transform3D(Basis(), Vector3(0, part[1], 0)))
+		st.set_material(part[2])
+		st.commit(beacon)
 	beacon_mm = MultiMesh.new()
 	beacon_mm.transform_format = MultiMesh.TRANSFORM_3D
-	beacon_mm.mesh = puck
+	beacon_mm.mesh = beacon
 	beacon_mm.instance_count = maxi(rp.beacons.size(), 1)
 	var bmi := MultiMeshInstance3D.new()
 	bmi.name = "Beacons"
 	bmi.multimesh = beacon_mm
 	add_child(bmi)
-	# pheromone halo: a soft amber disc on the floor, bigger and brighter where the to-ore trail is strong
+	# pheromone trail: a thin amber ring round the beacon, wider and brighter where the to-ore trail is strong
+	# (a ring, not a glow: a glowing floor made the muck heaps on top look radioactive)
 	var disc := QuadMesh.new()
 	disc.size = Vector2(1, 1)
 	disc.orientation = PlaneMesh.FACE_Y
@@ -97,9 +100,10 @@ shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 void fragment() {
 	float d = length(UV - 0.5) * 2.0;
-	float a = smoothstep(1.0, 0.0, d);
-	a = a * a;
-	ALBEDO = COLOR.rgb * a * 1.6;
+	float w = max(fwidth(d) * 1.2, 0.05);
+	float ring = 1.0 - smoothstep(0.0, w, abs(d - 0.88));
+	float a = ring * 0.8 + 0.05 * (1.0 - smoothstep(0.0, 0.88, d));
+	ALBEDO = COLOR.rgb * 0.9;
 	ALPHA = a * COLOR.a;
 }
 """
@@ -163,9 +167,9 @@ func _update_beacons(t: int, on: bool, tf: float) -> void:
 		if s <= 0.01:
 			halo_mm.set_instance_transform(i, hidden)
 			continue
-		var size := 0.5 + 1.6 * clampf(s, 0.0, 1.0)
+		var size := 0.22 + 0.28 * clampf(s, 0.0, 1.0)      # stays inside the drift
 		halo_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(size, 1, size)), p + Vector3(0, 0.01, 0)))
-		halo_mm.set_instance_color(i, Color(1.0, 0.62, 0.12, clampf(s * 0.9, 0.12, 0.9) * pulse))
+		halo_mm.set_instance_color(i, Color(1.0, 0.62, 0.12, clampf(0.2 + 0.7 * s, 0.2, 0.9) * pulse))
 
 
 func _update_links(t: int) -> void:
@@ -289,7 +293,11 @@ func _cable_mesh(i: int, cell: Vector2i) -> ArrayMesh:
 			sm.append(pts[k].lerp(pts[k + 1], 0.75))
 		sm.append(pts[-1])
 		pts = sm
-	return _tube(pts, 0.018, 6)
+	# it lies where it was dragged, not along a ruler
+	for k in range(1, pts.size() - 1):
+		var p := pts[k]
+		pts[k] = p + Vector3(sin(p.z * 5.1 + p.x * 2.3 + i), 0.0, sin(p.x * 4.7 - p.z * 1.9 + 2.0 * i)) * 0.022
+	return _tube(pts, 0.014, 7)
 
 
 func _tube(pts: PackedVector3Array, radius: float, sides: int) -> ArrayMesh:

@@ -17,6 +17,7 @@ What it holds (cells are [row, col]; 1 cell = 0.5 m; 1 tick = 1 minute):
 - the sum behind every choice of rock, and who can hear whom
 - with no GPS: where each robot thinks it is, how unsure it is, and where each beacon was really dropped
 - with no network: the separate map each scout and digger has built (every 120 ticks)
+- where wheels have passed, for the ruts (scripts/add_tracks.py)
 - every 60 ticks: the swarm's grade map and its uncertainty (8-bit), and the KPIs
 """
 import argparse
@@ -32,6 +33,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from scripts.add_tracks import tracks  # noqa: E402
 from sim.config import SimConfig  # noqa: E402
 from sim.robot import STATE_CODES  # noqa: E402
 from sim.simulation import Simulation  # noqa: E402
@@ -190,6 +192,8 @@ def main():
                      ore_found_pct=summary["ore_found_pct"], plant_recovery_pct=summary["plant_recovery_pct"],
                      localization=summary.get("localization"), swarm=summary.get("swarm_knowledge")),
     )
+    data = json.loads(json.dumps(data, default=float))
+    data["tracks"] = tracks(data)
     raw = json.dumps(data, separators=(",", ":"), default=float).encode()
     out.write_bytes(gzip.compress(raw, 6))
     print(f"wrote {out}  ({len(raw) / 1e6:.1f} MB json, {out.stat().st_size / 1e6:.1f} MB gzipped) in "
