@@ -523,6 +523,18 @@ Until now, a digger with no ore in reach always drove a search tunnel. With `wei
 
 **Still without a source:** the barren share of a vein (25%), the pinch-and-swell range, and the number of faults per slice.
 
+**Which of those guesses matter?** Each was changed on its own over the same 20 mines for 14 days (`scripts/step10.py`; medians, each mine compared with itself):
+
+| Guess | Changed to | Waste per t of ore, end (default 3.8) | More waste than default on |
+|---|---|---|---|
+| Barren share, 25% | 10% | 3.2 | 1 of 20 mines (p < 0.001) |
+| | 40% | 4.9 | 19 of 20 (p = 0.001) |
+| Faults, 2 per slice | 0 | 3.9 | 11 of 20 (no clear effect) |
+| | 4 | 3.9 | 10 of 20 (no clear effect) |
+| Field XRF, well calibrated | poorly calibrated | 3.9 | 15 of 20 (p = 0.07, small) |
+
+So the barren share is the number to find a source for: how much of a real vein is too poor to mine. Fault count makes little difference here. The pinch-and-swell range hasn't been tested. These runs don't have the ring lock-up fix (step 11).
+
 **Reading notes.** The Lucky Friday, Golden Chest and XRF figures were read in the documents themselves. The Bokan leaching figures come from the thesis abstract only. Lathrop et al. print two different coefficients (0.3 in the abstract, 0.03 in the results). We use 0.03, because it is the one that agrees with their own data for 50 m faults.
 
 ## Steps still to come
