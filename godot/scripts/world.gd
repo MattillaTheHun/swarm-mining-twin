@@ -13,7 +13,7 @@ var fill_mi: MultiMeshInstance3D
 var rock_mat: ShaderMaterial
 var astar := AStarGrid2D.new()
 var open_now := PackedByteArray()    # what is applied right now: 0 rock, 1 open, 2 filled
-var open_img: Image                  # 1 open drift, 0.5 backfilled, 0 rock: rock walls break back from dug cells
+var open_img: Image                  # 1 open drift, 0.5 backfilled, 0..0.24 rock (partly cut): rock walls break back from dug cells
 var FILL_H := 0.432                   # top of the backfill: the rock blocks' fourth vertex row (3/5 of BLOCK_H)
 var fill_stones_mm: MultiMesh         # loose stones on top of waste-rock fill
 var fill_stone_slots := {}           # cell index -> [first instance, count]
@@ -22,6 +22,58 @@ var rubble_mm: MultiMesh             # loose gravel on the drift floors
 var rubble_slots := {}               # cell index -> [first instance, transforms]
 var floor_mat: ShaderMaterial
 var applied_t := -1
+var walls := {}                       # cell index -> StaticBody3D: rock beside an open drift, so loose rock stays in it
+var wall_shape: BoxShape3D
+var _cut_t := -1
+var _cutting := {}                    # cell index -> what open_img shows for it
+
+
+func update_cuts(t: float) -> void:
+	## Move the wall back in every cell a digger is cutting, at the rate the log says it was cut.
+	var dirty := false
+	if int(t) != _cut_t:
+		_cut_t = int(t)
+		var now := {}
+		for i in rp.cuts:
+			if t >= rp.cuts[i][0] - 1 and _cut_t < rp.cuts[i][1]:
+				now[i] = _cutting.get(i, 0.0)
+		for i in _cutting:
+			if not now.has(i) and open_now[i] == 0:
+				open_img.set_pixel(i % rp.w, i / rp.w, Color(0, 0, 0))
+				dirty = true
+		_cutting = now
+	for i in _cutting:
+		var k := 0.24 * rp.cut_frac(i, t)
+		if absf(k - _cutting[i]) > 0.003:
+			_cutting[i] = k
+			open_img.set_pixel(i % rp.w, i / rp.w, Color(k, 0, 0))
+			dirty = true
+	if dirty:
+		open_tex.update(open_img)
+
+
+func _place_wall(i: int) -> void:
+	var c := i % rp.w
+	var r := i / rp.w
+	var beside_open := (c > 0 and open_now[i - 1] == 1) or (c + 1 < rp.w and open_now[i + 1] == 1) \
+		or (r > 0 and open_now[i - rp.w] == 1) or (r + 1 < rp.h and open_now[i + rp.w] == 1)
+	var want := open_now[i] != 1 and beside_open
+	if want == walls.has(i):
+		return
+	if not want:
+		walls[i].queue_free()
+		walls.erase(i)
+		return
+	if wall_shape == null:
+		wall_shape = BoxShape3D.new()
+		wall_shape.size = Vector3(rp.cell, BLOCK_H * 2.0, rp.cell)     # taller than the drift: nothing hops out
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = wall_shape
+	body.add_child(cs)
+	body.position = cell_pos(c, r, BLOCK_H)
+	add_child(body)
+	walls[i] = body
 
 
 func build(replay: Replay) -> void:
@@ -682,6 +734,7 @@ func apply(t: int) -> void:
 			if i + rp.w < rp.w * rp.h: redo[i + rp.w] = true
 		for i in redo:
 			_place_fill_stones(i)
+			_place_wall(i)
 		emit_signal("cells_changed")
 
 

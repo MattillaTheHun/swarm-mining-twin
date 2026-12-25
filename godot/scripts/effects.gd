@@ -1,7 +1,8 @@
 class_name Effects
 extends Node3D
 ## Cosmetic physics, driven by events in the replay log (nothing here feeds back into the numbers):
-##  - a cell is dug  -> rock chunks (RigidBody3D) break off the face and tumble back to the digger, with a dust puff
+##  - a cell is being cut -> chips stream off the cutter head (the wall itself retreats in World.update_cuts)
+##  - a cell breaks  -> its last slab cracks into pieces that fit together (Fracture), then collapses toward the digger
 ##  - a muck pile shrinks -> its chunks fly into the nearest hauler's bucket
 ##  - a hauler empties at the portal -> the bucket tips and the load drops into the plant hopper
 ##  - sparks and dust while cutting; bubbles in the leach column ("fungus garden")
@@ -11,8 +12,10 @@ signal chunk_hit(pos: Vector3, strength: float)
 signal loaded(pos: Vector3)
 signal dumped(pos: Vector3)
 
-const MAX_CHUNKS := 420
-const CHUNKS_PER_CELL := 7
+const MAX_CHUNKS := 300
+const NEAR := 14.0                      # metres from the camera: further off, stones are a few pixels, so only heaps show
+const SETTLE_S := 4.0                   # seconds a piece may tumble before it is locked in place
+const SLAB := Vector3(0.46, 0.66, 0.24)    # the half cell still standing when the digger breaks through
 
 var rp: Replay
 var world: World
@@ -22,11 +25,18 @@ var rock_meshes: Array = []
 var rock_shapes: Array = []
 var mats := {}
 var chunks: Array = []                 # [{body, pile: Vector2i}]
+var slabs := {"hard": [], "mid": [], "weak": []}   # ready-made fracture patterns
+var chips := {}                        # robot index -> GPUParticles3D
+var _falling: Array = []              # [body, seconds since it was let go]
+var _held: Array = []                  # [body, seconds until it lets go, velocity]: a cracked slab still standing
+var _growing := {}                     # Vector2i -> [tonnes before, tonnes now, grade, seconds]: heaps building up
+var grain_tex: ImageTexture
+var grain_nrm: ImageTexture
 var piles := {}                        # Vector2i -> [tonnes, grade] (from the log)
 var mound_mm: MultiMesh
 var mound_index := {}                  # Vector2i -> instance id
 const HEAP_N := 40                     # stones in a full muck heap
-const MAX_HEAPS := 48
+const MAX_HEAPS := 160
 var heap_mm: MultiMesh
 var heap_local: Array = []             # per stone: Transform3D relative to the pile centre
 var heap_slot := {}                    # Vector2i -> slot
@@ -55,11 +65,17 @@ func build(replay: Replay, w: World, r: RobotViews) -> void:
 	_make_materials()
 	_build_mounds()
 	_build_heaps()
+	for k in 4:
+		slabs.hard.append(Fracture.slab(rng, SLAB, 16))
+		slabs.mid.append(Fracture.slab(rng, SLAB, 26))
+		slabs.weak.append(Fracture.slab(rng, SLAB, 38))
 	for i in robots.views.size():
 		var v: Dictionary = robots.views[i]
 		if v.role == "digger" or v.role == "scout":
 			sparks[i] = _make_sparks(v.role == "scout")
 			dust[i] = _make_dust()
+		if v.role == "digger":
+			chips[i] = _make_gravel(true)
 	for k in 8:
 		bursts.append(_make_burst())
 	for k in 6:
@@ -120,6 +136,42 @@ func _make_materials() -> void:
 	mats.margin = _rock_mat(Color(0.42, 0.34, 0.22))
 	mats.ore = _rock_mat(Color(0.60, 0.42, 0.13), 0.08)
 	mats.rich = _rock_mat(Color(0.85, 0.6, 0.16), 0.35)
+
+
+func _make_grain() -> void:
+	var nz := FastNoiseLite.new()
+	nz.seed = 11
+	nz.frequency = 0.03
+	nz.fractal_octaves = 5
+	var img := nz.get_seamless_image(256, 256)
+	img.convert(Image.FORMAT_RGB8)
+	var bump := img.duplicate() as Image
+	bump.bump_map_to_normal_map(3.0)
+	for y in img.get_height():          # keep only a faint mottling, so the pieces read as stone, not granite tile
+		for x in img.get_width():
+			var k := 0.8 + 0.3 * (img.get_pixel(x, y).r - 0.35)
+			img.set_pixel(x, y, Color(k, k, k))
+	img.generate_mipmaps()
+	bump.generate_mipmaps()
+	grain_tex = ImageTexture.create_from_image(img)
+	grain_nrm = ImageTexture.create_from_image(bump)
+
+
+func _slab_mat(i: int) -> StandardMaterial3D:
+	## Fresh broken rock from cell i: the wall's own colour with a mineral grain; ore keeps its amber glint.
+	if grain_tex == null:
+		_make_grain()
+	var g := rp.grade[i]
+	var m := StandardMaterial3D.new()
+	var c := world.rock_color(i, rng)
+	m.albedo_color = (c.lerp(_mat_for(g).albedo_color, 0.1) if g >= rp.cutoff else c.lightened(0.08))
+	m.albedo_texture = grain_tex
+	m.normal_enabled = true
+	m.normal_texture = grain_nrm
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * 3.0
+	m.roughness = 0.9
+	return m
 
 
 func _mat_for(grade: float) -> StandardMaterial3D:
@@ -233,13 +285,13 @@ func _set_heap(cell: Vector2i, tonnes: float, grade: float) -> void:
 		heap_mm.set_instance_color(slot * HEAP_N + j, Color(base.r * k, base.g * k, base.b * k))
 
 
-func _make_gravel() -> GPUParticles3D:
-	# a one-shot spill of small stones that tumble off the face and settle on the floor
+func _make_gravel(stream := false) -> GPUParticles3D:
+	# small stones that tumble off the face and settle on the floor: one spill, or a steady stream
 	var p := GPUParticles3D.new()
-	p.amount = 46
-	p.lifetime = 3.2
-	p.one_shot = true
-	p.explosiveness = 0.85
+	p.amount = 90 if stream else 46
+	p.lifetime = 2.4 if stream else 3.2
+	p.one_shot = not stream
+	p.explosiveness = 0.0 if stream else 0.85
 	p.local_coords = false
 	p.emitting = false
 	p.visibility_aabb = AABB(Vector3(-2, -1, -2), Vector3(4, 3, 4))
@@ -603,11 +655,7 @@ func _build_plant() -> void:
 # ------------------------------------------------------------------ replay-driven events
 func on_seek(t: int) -> void:
 	## Jumped in time: drop transient chunks, rebuild the muck piles from the log.
-	for ch in chunks:
-		if is_instance_valid(ch.body):
-			ch.body.queue_free()
-	chunks.clear()
-	_dump_stones.clear()
+	_clear_chunks()
 	for c in piles.keys():
 		_set_mound(c, 0.0, 0.0)
 	piles = rp.muck_at(t)
@@ -617,16 +665,67 @@ func on_seek(t: int) -> void:
 	_prev_load.clear()
 
 
+func _clear_chunks() -> void:
+	for ch in chunks:
+		if is_instance_valid(ch.body):
+			ch.body.queue_free()
+	chunks.clear()
+	_held.clear()
+	_falling.clear()
+	for c in _growing:
+		_set_mound(c, _growing[c][1], _growing[c][2])
+	_growing.clear()
+	_dump_stones.clear()
+
+
+func _update_slabs(delta: float) -> void:
+	## Let go of a cracked slab piece by piece, and build the muck heap up as it lands.
+	var still: Array = []
+	for h in _held:
+		h[1] -= delta
+		if not is_instance_valid(h[0]):
+			continue
+		if h[1] > 0.0:
+			still.append(h)
+			continue
+		var body: RigidBody3D = h[0]
+		body.freeze = false
+		_falling.append([body, 0.0])
+		body.linear_velocity = h[2]
+		body.angular_velocity = Vector3(rng.randf_range(-3, 3), rng.randf_range(-3, 3), rng.randf_range(-3, 3))
+	_held = still
+	var moving: Array = []
+	for f in _falling:
+		f[1] += delta
+		if not is_instance_valid(f[0]) or f[0].freeze:
+			continue
+		if f[1] < SETTLE_S:
+			moving.append(f)
+		else:
+			f[0].freeze = true
+	_falling = moving
+	for c in _growing.keys():
+		var g: Array = _growing[c]
+		g[3] += delta
+		var f := clampf((g[3] - 0.5) / 1.1, 0.0, 1.0)
+		_set_mound(c, lerpf(g[0], g[1], f), g[2])
+		if f >= 1.0:
+			_growing.erase(c)
+
+
 func update(t: float, _prev_applied: int, speed: float, delta: float) -> void:
 	var ti := int(t)
 	if ti < _done_t or ti - _done_t > 240:
 		on_seek(ti)
 	var physical := speed <= 120.0
+	if not physical and not chunks.is_empty():
+		_clear_chunks()          # too fast to animate: the heaps alone show the muck, so none can go stale
 	while _done_t < ti:
 		_done_t += 1
 		_handle_minute(_done_t, physical, ti - _done_t < 3)
 	_update_tools(t, speed)
 	_update_dumps(delta)
+	_update_slabs(delta)
 	# leach column level follows plant recovery (looks alive even when nothing changes)
 	var k := rp.kpi_at(ti)
 	var fill := 0.25 + 0.55 * clampf(float(k.get("oxide_kg", 0.0)) / maxf(float(rp.summary.get("oxide_kg", 400.0)), 1.0), 0.0, 1.0)
@@ -648,7 +747,11 @@ func _handle_minute(tick: int, physical: bool, recent: bool) -> void:
 				piles.erase(cell)
 			else:
 				piles[cell] = [tonnes, float(m[3])]
-			_set_mound(cell, tonnes, float(m[3]))
+			if tonnes > before and physical and recent:
+				_growing[cell] = [before, tonnes, float(m[3]), 0.0]
+			else:
+				_growing.erase(cell)
+				_set_mound(cell, tonnes, float(m[3]))
 			if tonnes > before:
 				grown[cell] = true
 			elif tonnes < before and physical:
@@ -694,54 +797,80 @@ func _break_cell(face: Vector2i, pile: Vector2i, recent: bool) -> void:
 	var weak := 1.0 - smoothstep(40.0, 190.0, rp.ucs[rp.idx(face.x, face.y)])
 	if recent:
 		_spill_gravel(center, target, g, weak)
-	var n := int(round(lerpf(4.0, 10.0, weak)))
-	_chunk_size = Vector2(lerpf(0.075, 0.04, weak), lerpf(0.13, 0.085, weak))
-	for k in n:
-		_spawn_chunk(center + Vector3(rng.randf_range(-0.18, 0.18), rng.randf_range(-0.2, 0.25), rng.randf_range(-0.18, 0.18)),
-			(target - center) * rng.randf_range(0.9, 1.8) + Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(0.3, 1.2), rng.randf_range(-0.4, 0.4)),
-			g, pile)
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and cam.global_position.distance_to(center) < NEAR:
+		_collapse(face, pile, weak)
+
+
+func _collapse(face: Vector2i, pile: Vector2i, weak: float) -> void:
+	## The slab left standing cracks into pieces that fit together, then comes down toward the digger.
+	var i := rp.idx(face.x, face.y)
+	var from: Vector2i = rp.cuts[i][2] if rp.cuts.has(i) else pile
+	var back := world.cell_pos(from.x, from.y) - world.cell_pos(face.x, face.y)
+	back = back.normalized() if back.length() > 0.01 else Vector3.BACK
+	var basis := Basis(Vector3.UP, atan2(back.x, back.z))        # the pattern's +Z faces the digger
+	var ctr := world.cell_pos(face.x, face.y, SLAB.y * 0.5 + 0.02) - back * rp.cell * 0.25
+	var set_name := "weak" if weak > 0.66 else ("mid" if weak > 0.33 else "hard")
+	var pattern: Array = slabs[set_name][rng.randi() % slabs[set_name].size()]
+	var mat := _slab_mat(i)
+	for p in pattern:
+		var c: Vector3 = p.center
+		var body := _add_body(p.mesh, p.points, mat, 1.0, pile)
+		body.global_transform = Transform3D(basis, ctr + basis * c)
+		body.freeze = true
+		# the front of the slab lets go first, the back leans on it a moment longer
+		var wait := 0.04 + 0.24 * (0.5 - c.z / SLAB.z) + rng.randf_range(0.0, 0.12)
+		# undercut rock topples: the higher a piece sits, the further it is thrown toward the digger
+		var high := c.y / SLAB.y + 0.5
+		var vel := back * (0.3 + 1.3 * high) * rng.randf_range(0.7, 1.3) + Vector3(rng.randf_range(-0.15, 0.15), 0.0, rng.randf_range(-0.15, 0.15))
+		_held.append([body, wait, vel])
 
 
 var _chunk_size := Vector2(0.05, 0.11)
 
 
 func _spawn_chunk(pos: Vector3, vel: Vector3, grade: float, pile: Vector2i) -> void:
+	var k := rng.randi() % rock_meshes.size()
+	var body := _add_body(rock_meshes[k], (rock_shapes[k] as ConvexPolygonShape3D).points, _mat_for(grade),
+		rng.randf_range(_chunk_size.x, _chunk_size.y), pile)
+	body.global_position = pos
+	body.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
+	body.linear_velocity = vel
+	body.angular_velocity = Vector3(rng.randf_range(-8, 8), rng.randf_range(-8, 8), rng.randf_range(-8, 8))
+
+
+func _add_body(mesh: Mesh, points: PackedVector3Array, mat: Material, s: float, pile: Vector2i) -> RigidBody3D:
 	while chunks.size() >= MAX_CHUNKS:
 		var old: Dictionary = chunks.pop_front()
 		if is_instance_valid(old.body):
 			old.body.queue_free()
 	var body := RigidBody3D.new()
-	var k := rng.randi() % rock_meshes.size()
-	var s := rng.randf_range(_chunk_size.x, _chunk_size.y)
 	var mi := MeshInstance3D.new()
-	mi.mesh = rock_meshes[k]
-	mi.material_override = _mat_for(grade)
+	mi.mesh = mesh
+	mi.material_override = mat
 	mi.scale = Vector3.ONE * s
 	body.add_child(mi)
 	var cs := CollisionShape3D.new()
 	var shape := ConvexPolygonShape3D.new()
 	var pts := PackedVector3Array()
-	for p in (rock_shapes[k] as ConvexPolygonShape3D).points:
+	for p in points:
 		pts.append(p * s)
 	shape.points = pts
 	cs.shape = shape
 	body.add_child(cs)
-	body.mass = 2.0 * s * 10.0
+	body.mass = 2.0
 	var pmat := PhysicsMaterial.new()
-	pmat.friction = 0.9
-	pmat.bounce = 0.15
+	pmat.friction = 0.55
+	pmat.bounce = 0.1
 	body.physics_material_override = pmat
 	body.contact_monitor = true
 	body.max_contacts_reported = 1
 	body.linear_damp = 0.02
 	body.angular_damp = 0.8
 	add_child(body)
-	body.global_position = pos
-	body.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
-	body.linear_velocity = vel
-	body.angular_velocity = Vector3(rng.randf_range(-8, 8), rng.randf_range(-8, 8), rng.randf_range(-8, 8))
 	body.body_entered.connect(func(_other): _on_hit(body))
 	chunks.append({"body": body, "pile": pile})
+	return body
 
 
 func _on_hit(body: RigidBody3D) -> void:
@@ -861,6 +990,17 @@ func _update_tools(t: float, speed: float) -> void:
 		var du: GPUParticles3D = dust[i]
 		du.global_position = tip
 		du.emitting = working and v.role == "digger"
+		if chips.has(i):
+			var ch: GPUParticles3D = chips[i]
+			ch.emitting = working and face.x >= 0
+			if ch.emitting:
+				var fi := rp.idx(face.x, face.y)
+				var pm: ParticleProcessMaterial = ch.process_material
+				var out := root.global_transform.basis.z
+				pm.direction = out + Vector3(0, 0.45, 0)
+				pm.color = world.rock_color(fi, rng).srgb_to_linear()
+				ch.amount_ratio = lerpf(0.25, 1.0, 1.0 - smoothstep(40.0, 190.0, rp.ucs[fi]))   # weak rock sheds more
+				ch.global_position = tip
 
 
 func _update_dumps(delta: float) -> void:

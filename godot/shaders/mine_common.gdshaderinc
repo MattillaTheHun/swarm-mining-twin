@@ -5,7 +5,7 @@
 uniform vec2 grid = vec2(60.0, 40.0);   // cells
 uniform float cell = 0.5;               // metres
 uniform float wall_amp = 0.065;          // how far walls break back into the rock (never into the drift)
-uniform sampler2D open_tex : filter_nearest;   // 0 = rock, 0.5 = backfilled drift, 1 = open drift
+uniform sampler2D open_tex : filter_nearest;   // 0 = rock (up to 0.24 = partly cut), 0.5 = backfilled drift, 1 = open drift
 
 float hash3(vec3 p) {
 	p = fract(p * 0.3183099 + 0.1);
@@ -37,15 +37,17 @@ float fbm(vec3 p) {
 	return s / 0.9375;
 }
 
-// what a cell is right now: 0 rock, 0.5 backfilled, 1 open
+// what a cell is right now: 0..0.24 rock, 0.5 backfilled, 1 open
 float cell_kind(ivec2 c) {
 	if (c.x < 0 || c.y < 0 || c.x >= int(grid.x) || c.y >= int(grid.y)) return 0.0;
 	return texelFetch(open_tex, c, 0).r;
 }
 
-// 1 where a drift was ever dug (open or backfilled): the rock walls stay broken back either way
+// 1 where a drift was ever dug (open or backfilled): the rock walls stay broken back either way.
+// A cell being cut goes from 0 to 0.48, which moves its wall from the cell's edge to its middle.
 float cell_dug(ivec2 c) {
-	return step(0.25, cell_kind(c));
+	float k = cell_kind(c);
+	return k < 0.25 ? k * 2.0 : 1.0;
 }
 
 // "openness" blended smoothly between cell centres, with its gradient (per metre).

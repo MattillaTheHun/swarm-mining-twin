@@ -373,6 +373,7 @@ func _process(delta: float) -> void:
 func _tick(delta: float) -> void:
 	var prev_applied := world.applied_t
 	_apply(int(clock_t))
+	world.update_cuts(clock_t)
 	robots.update(clock_t, speed, delta)
 	world.update_bays(rp.robots_at(int(clock_t) + 1), rp.activities)
 	effects.update(clock_t, prev_applied, speed, delta)

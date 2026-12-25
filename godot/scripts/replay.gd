@@ -38,6 +38,7 @@ var states: Array = []
 var activities: Array = []
 var beacons: Array = []               # [{cell: Vector2i, t0, t1}] built from drop/bury events
 var dig_events: Array = []            # [[t, row, col]] in time order
+var cuts := {}                        # cell index -> [first minute of cutting, minute it broke, digger's cell]
 
 
 func load_file(path: String) -> bool:
@@ -97,9 +98,15 @@ func load_file(path: String) -> bool:
 
 func _build_events() -> void:
 	var open := {}
+	var dig := activities.find("dig")
 	for t in tick_data.size():
 		var e: Dictionary = tick_data[t]
 		var tick := t + 1
+		for row in e.r:
+			if int(row[3]) == dig and row.size() > 9 and int(row[8]) >= 0:
+				var i := idx(int(row[9]), int(row[8]))
+				if not cuts.has(i) and dug_tick[i] >= tick:
+					cuts[i] = [tick, dug_tick[i], Vector2i(int(row[1]), int(row[0]))]
 		if e.has("d"):
 			for rc in e.d:
 				dig_events.append([tick, int(rc[0]), int(rc[1])])
@@ -125,6 +132,14 @@ func is_open(i: int, t: int) -> bool:
 	if fill_tick[i] >= 0 and fill_tick[i] <= t:
 		return false
 	return initial[i] == 1 or (dug_tick[i] >= 0 and dug_tick[i] <= t)
+
+
+func cut_frac(i: int, t: float) -> float:
+	## How far through cell i the digger is at minute t: 0 untouched, 1 about to break.
+	if not cuts.has(i):
+		return 0.0
+	var c: Array = cuts[i]
+	return clampf((t - (c[0] - 1)) / float(c[1] - c[0] + 1), 0.0, 1.0)
 
 
 func is_filled(i: int, t: int) -> bool:

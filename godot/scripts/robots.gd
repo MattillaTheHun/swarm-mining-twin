@@ -161,6 +161,23 @@ func _make_robot(role: String, id: int) -> Dictionary:
 			v["load"] = ld
 			v["load_mat"] = (ld.mesh as BoxMesh).material
 			light_y = 0.33
+	if v.role == "digger":
+		# loose rock slides off the hull instead of falling through it
+		var hull := AnimatableBody3D.new()
+		hull.sync_to_physics = false
+		var hs := CollisionShape3D.new()
+		var hb := BoxShape3D.new()
+		hb.size = Vector3(0.34, 0.24, 0.34)
+		hs.shape = hb
+		hs.position = Vector3(0, 0.13, 0.06)
+		hull.add_child(hs)
+		var ds := CollisionShape3D.new()        # and off the cutter head
+		var db := BoxShape3D.new()
+		db.size = Vector3(0.4, 0.22, 0.18)
+		ds.shape = db
+		ds.position = Vector3(0, 0.12, -0.28)
+		hull.add_child(ds)
+		root.add_child(hull)
 	# state light on a short stalk
 	if not has_strips:
 		_box(body, Vector3(0.03, 0.03, 0.03), Vector3(0, light_y, 0.06), lamp_mat)
@@ -272,7 +289,12 @@ func update(t: float, speed: float, delta: float) -> void:
 		elif move.length() > 0.002:
 			want = atan2(-move.x, -move.z)
 		v.heading = lerp_angle(v.heading, want, 1.0 - exp(-delta * 10.0))
-		root.position = pos
+		# a digger pushes into the rock as it cuts, then settles back to its spot
+		var push := 0.0
+		if act == "dig" and v.get("face", Vector2i(-1, -1)).x >= 0:
+			push = lerpf(-0.1, 0.12, rp.cut_frac(rp.idx(v.face.x, v.face.y), t))
+		v["push"] = lerpf(v.get("push", 0.0), push, 1.0 - exp(-delta * 6.0))
+		root.position = pos + Vector3(-sin(v.heading), 0, -cos(v.heading)) * float(v.push)
 		root.rotation = Vector3(0, v.heading, 0)
 		v.last_pos = pos
 		# state colour on the lamp and glow

@@ -12,7 +12,8 @@ A 3D replay of the Python simulation: one week of the realistic model (seed 42),
 - the operations KPIs.
 
 The physics you see is cosmetic and feeds nothing back into the numbers:
-- rock chunks tumbling off the face;
+- the wall retreating as a digger cuts it (the pace is real: the log says when cutting started and when the block broke);
+- the last slab cracking into pieces that fit together, then collapsing: a few big blocks in hard rock, many small ones in weak rock. It only shows when the camera is close;
 - sparks and dust;
 - chunks flying into a hauler's bucket;
 - the bucket tipping at the portal.
