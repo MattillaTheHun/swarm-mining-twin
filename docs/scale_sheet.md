@@ -477,7 +477,15 @@ The break-even above assumed the swarm's 1.9 t of waste would hold on thinner ve
 | 0.7 m | not reached | 10.6 | 1.5 | 3.0 | 12 of 20 |
 | 0.5 m | not reached | 24.2 | 2.9 | 5.3 | 20 of 20 |
 
-**The swarm breaks more waste than a crewed mine at every width we tried.** It beat the 2.4 m stope on one mine in 20 at the two wider settings and on none at the thinner ones, and it never beat the 1.5 m stope. A narrower tunnel saves waste beside the vein, but a thinner vein also holds less ore per metre explored, and this swarm explores by digging. A first look at one mine (seed 1, 7 days) fits that: waste dug more than 1.5 m from any ore was 1.1 t per tonne of ore on default veins, 3.4 at 0.7 m and 8.8 at 0.5 m, against 0.8, 1.5 and 2.4 beside the ore.
+**The swarm breaks more waste than a crewed mine at every width we tried.** It beat the 2.4 m stope on one mine in 20 at the two wider settings and on none at the thinner ones, and it never beat the 1.5 m stope. A narrower tunnel saves waste beside the vein, but a thinner vein also holds less ore per metre explored, and this swarm explores by digging. A check on three mines (`scripts/waste_by_distance.py`, 7 days) agrees. Tonnes of waste per tonne of ore, by where it was dug:
+
+| Vein setting | Within 1.5 m of ore (mines 1, 2, 3) | Further from any ore (mines 1, 2, 3) |
+|---|---|---|
+| Default | 0.8, 1.1, 1.6 | 1.1, 6.3, 6.1 |
+| 0.7 m | 1.5, 1.5, 2.1 | 3.4, 10.8, 8.0 |
+| 0.5 m | 2.4, 2.0, 2.5 | 8.8, 21.4, 17.6 |
+
+Most of the waste, and nearly all of the growth on thinner veins, is dug away from the ore. Between a third and a half of that comes after day 4.
 
 Two things to keep in mind:
 - The crewed figure assumes the crew already knows where the vein is, from drilling. It counts development tunnels, not the cost of finding the ore. The swarm's figure includes its search.
