@@ -9,7 +9,8 @@ truth, so the 3D view shows exactly the run the README reports (seed 42, one wee
 What it holds (cells are [row, col]; 1 cell = 0.5 m; 1 tick = 1 minute):
 - static: the hidden grade, leachability and rock-strength fields, the portal, robots and their roles,
   when every cell was dug and filled (so the viewer can jump to any minute), probe holes
-- per tick: every robot (cell, state, activity, battery, bucket fill and grade, off-map haul leg),
+- per tick: every robot (cell, state, activity, battery, bucket fill and grade, off-map haul leg,
+  the face it is working on),
   cells dug, muck piles that changed, beacons dropped or buried
 - every 10 ticks: beacon pheromone strengths; every 30 ticks: radio links
 - every 60 ticks: the swarm's grade map and its uncertainty (8-bit), and the KPIs
@@ -78,7 +79,9 @@ def main():
             robots.append([int(r.pos[0]), int(r.pos[1]), STATE_CODES[r.state.value],
                            ACTIVITY_CODES.get(getattr(r, "activity", "idle"), 0), int(round(r.battery)),
                            int(round(100 * load / cfg.payload_t)), int(round(grade * 100)),
-                           1 if getattr(r, "dwell", 0) > 0 else 0])
+                           1 if getattr(r, "dwell", 0) > 0 else 0,
+                           # the rock face it is working on or heading for, or -1, -1
+                           *([int(r.target_face[0]), int(r.target_face[1])] if r.target_face is not None else [-1, -1])])
         entry = dict(r=robots)
         if log["dug"]:
             entry["d"] = log["dug"]
@@ -117,7 +120,7 @@ def main():
             snapshot_maps(t)
             row = sim.kpi.rows[-1]
             kpis.append(dict(t=t, oxide_kg=round(row["kg_treo"], 2), ore_t=round(row["ore_t"], 2),
-                             waste_t=round(row["waste_t"], 2), cells_dug=row["cells_dug"], queue=row["queue_len"],
+                             waste_t=round(row["waste_t"], 2), waste_fill_t=round(sim.waste_fill_t, 2), cells_dug=row["cells_dug"], queue=row["queue_len"],
                              beacons=row["beacons"],
                              recovery_pct=round(100 * row["kg_treo"] / row["metal_fed_kg"], 1) if row["metal_fed_kg"] else 0.0,
                              map_known_pct=round(row.get("map_confident_pct", 0.0), 1),

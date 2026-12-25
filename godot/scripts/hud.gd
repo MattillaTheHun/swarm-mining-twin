@@ -84,6 +84,7 @@ func build(replay: Replay, layers: Dictionary) -> void:
 	_build_layers(layers)
 	_build_timeline()
 	_build_legend()
+	_no_focus(root)
 	caption_lbl = Label.new()
 	caption_lbl.add_theme_font_size_override("font_size", 20)
 	caption_lbl.add_theme_color_override("font_color", Color(1, 1, 1))
@@ -198,7 +199,7 @@ func _build_kpis() -> void:
 
 
 func _build_fleet() -> void:
-	var p := _panel(Control.PRESET_TOP_RIGHT, Vector2(16, 268), Vector2(330, 0))
+	var p := _panel(Control.PRESET_TOP_RIGHT, Vector2(16, 322), Vector2(330, 0))
 	fleet_box = VBoxContainer.new()
 	fleet_box.add_theme_constant_override("separation", 1)
 	p.add_child(fleet_box)
@@ -268,13 +269,14 @@ func _build_timeline() -> void:
 	slider.add_theme_stylebox_override("grabber_area", fill)
 	slider.add_theme_stylebox_override("grabber_area_highlight", fill)
 	v.add_child(slider)
-	var days := HBoxContainer.new()
+	var days := Control.new()
+	days.custom_minimum_size = Vector2(0, 14)
 	v.add_child(days)
-	var n_days := int(ceil(rp.ticks / 1440.0))
-	for d in n_days + 1:
-		var l := _label(days, "day %d" % d if d < n_days + 1 else "", 10, MUTED)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if d < n_days else HORIZONTAL_ALIGNMENT_RIGHT
+	# "day N" sits at the minute day N starts, matching the clock
+	for d in int(ceil(rp.ticks / 1440.0)):
+		var l := _label(days, "day %d" % (d + 1), 10, MUTED)
+		l.anchor_left = d * 1440.0 / rp.ticks
+		l.anchor_right = l.anchor_left
 
 
 func _build_legend() -> void:
@@ -297,6 +299,13 @@ func _build_legend() -> void:
 	var help := _label(timeline_box, "Space play · ←/→ ±1 h · [ ] speed · F/Tab follow · Esc overview · C cinematic · M music · N sound · H hide HUD · right-drag orbit · shift-drag pan · wheel zoom", 10, MUTED)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help.custom_minimum_size = Vector2(200, 0)
+
+
+func _no_focus(node: Node) -> void:
+	if node is Control:
+		(node as Control).focus_mode = Control.FOCUS_NONE
+	for c in node.get_children():
+		_no_focus(c)
 
 
 func show_layer(name: String, on: bool) -> void:
@@ -325,18 +334,22 @@ func update(t: float, speed: float, playing: bool, robots: RobotViews, follow_i:
 		kpi_lbl.text = "[color=#8c8d90]waiting for the first hour…[/color]"
 	else:
 		var ore: float = k.ore_t
-		var waste: float = k.waste_t
-		var dil := 100.0 * waste / maxf(ore + waste, 1e-6)
+		var out: float = k.waste_t                       # to the surface dump
+		var back: float = k.get("waste_fill_t", 0.0)    # tipped back underground as fill
+		var share := 100.0 * (out + back) / maxf(ore + out + back, 1e-6)
 		kpi_lbl.text = "\n".join([
 			_kv("Oxide recovered", "%.1f kg" % k.oxide_kg, "#fab219"),
-			_kv("Ore mined", "%.1f t" % ore),
-			_kv("Waste mined", "%.1f t  (%.0f%%)" % [waste, dil]),
+			_kv("Ore to plant", "%.1f t" % ore),
+			_kv("Waste hauled out", "%.1f t" % out),
+			_kv("Waste backfilled", "%.1f t" % back),
+			_kv("Waste share", "%.0f%%" % share),
 			_kv("Cells dug", "%d" % k.cells_dug),
 			_kv("Plant recovery", "%.0f%%" % k.recovery_pct),
 			_kv("Map known", "%.0f%%" % k.map_known_pct),
 			_kv("Ore found", "%.0f%%" % k.ore_found_pct),
 			_kv("Charger queue", "%d" % k.queue),
-			_kv("Beacons / linked", "%d / %d" % [k.beacons, k.in_contact]),
+			_kv("Beacons placed", "%d" % k.beacons),
+			_kv("Robots in contact", "%d of %d" % [k.in_contact, rp.robots.size()]),
 		])
 	for i in fleet_rows.size():
 		var v: Dictionary = robots.views[i]

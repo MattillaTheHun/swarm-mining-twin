@@ -196,12 +196,22 @@ func _update_links(t: int) -> void:
 	links_mesh.surface_end()
 
 
+const PROBE_MIN_PER_CELL := 4       # the simulation's drilling rate
+
+
+func _drilled(h: Array, t: int) -> int:
+	## How many cells of this hole are drilled by minute t. The log stamps a hole when its first cell is done.
+	if int(h[0]) > t:
+		return 0
+	var cells := maxi(absi(int(h[3]) - int(h[1])), absi(int(h[4]) - int(h[2]))) + 1
+	return mini(1 + (t - int(h[0])) / PROBE_MIN_PER_CELL, cells)
+
+
 func _update_holes(t: int) -> void:
-	# redraw only when a new hole appears
+	# redraw only when a hole has got deeper
 	var n := 0
 	for h in rp.probe_holes:
-		if int(h[0]) <= t:
-			n += 1
+		n += _drilled(h, t)
 	if n == _holes_t:
 		return
 	_holes_t = n
@@ -210,10 +220,12 @@ func _update_holes(t: int) -> void:
 		return
 	holes_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
 	for h in rp.probe_holes:
-		if int(h[0]) > t:
+		var done := _drilled(h, t)
+		if done == 0:
 			continue
-		var a := world.cell_pos(float(h[2]), float(h[1]), 0.35)
-		var b := world.cell_pos(float(h[4]), float(h[3]), 0.35)
+		var way := Vector2(signi(int(h[4]) - int(h[2])), signi(int(h[3]) - int(h[1])))
+		var a := world.cell_pos(float(h[2]) - 0.5 * way.x, float(h[1]) - 0.5 * way.y, 0.35)     # the rock face
+		var b := world.cell_pos(float(h[2]) + (done - 0.5) * way.x, float(h[1]) + (done - 0.5) * way.y, 0.35)
 		# colour along the hole by the true grade it passed through (what the probe assays)
 		var steps := maxi(int(a.distance_to(b) / 0.25), 1)
 		for k in steps:

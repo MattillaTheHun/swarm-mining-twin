@@ -5,7 +5,7 @@ extends Node3D
 
 const ACT_COLORS := {
 	"idle": Color("#898781"), "travel": Color("#3987e5"), "dig": Color("#d95926"), "probe": Color("#d95926"),
-	"haul": Color("#199e70"), "charging": Color("#c98500"), "queue": Color("#d55181"), "blocked": Color("#0ca30c"),
+	"haul": Color("#199e70"), "charging": Color("#c98500"), "queue": Color("#d55181"), "blocked": Color("#f0413e"),
 }
 const YELLOW := Color("#fab219")
 const ROLE_TAG := {"scout": "S", "digger": "D", "hauler": "H"}
@@ -263,7 +263,8 @@ func update(t: float, speed: float, delta: float) -> void:
 		move.y = 0.0
 		var want: float = v.heading
 		if act in ["dig", "probe"]:
-			var face := _work_face(cb, t0)
+			# the log says which face it is working on; older replay files only let us infer it from what is dug next
+			var face := Vector2i(int(b[9]), int(b[8])) if b.size() > 9 else _work_face(cb, t0)
 			v["face"] = face
 			if face != Vector2i(-1, -1):
 				var dv := world.cell_pos(face.x, face.y) - world.cell_pos(cb.x, cb.y)
