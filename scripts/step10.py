@@ -8,10 +8,10 @@ Checking the model against real mines (docs/scale_sheet.md, step 10) left two qu
 - guesses: barren share, faults per slice and field XRF error have no solid source. Do the results
   depend on them, or can we stop worrying?
 
-Same 20 mines and 14 days as step 9, whose "base" runs are the reference (the sim code is unchanged
-since). Each finished run is saved on its own in runs/step10/, so an interrupted batch resumes.
+Same 20 mines and 14 days as step 9, with its own "base" runs: every setup here has the head-on traffic
+fix (swap_relocating), because narrow veins froze without it. Each finished run is saved on its own in runs/step10/, so an interrupted batch resumes.
 
-    venv/bin/python scripts/step10.py --workers 8         # 220 runs
+    venv/bin/python scripts/step10.py --workers 8         # 240 runs
     venv/bin/python scripts/step10.py --report            # table
     venv/bin/python scripts/step10.py --days 0.5 --seeds 1 2 --out runs/step10_smoke   # quick check
 
@@ -33,6 +33,7 @@ from step7 import SEEDS, SERIES_EVERY, days_to, fleet, load  # noqa: E402
 # vein width scales with vein_sigma (cells); the default 1.1 gives a median of ~1.6 m above cut-off
 NARROW = dict(vein_sigma=0.55)
 SETUPS = {   # name: (label, overrides of the realistic preset)
+    "base": ("Default (~1.6 m)", {}),
     # widths
     "width_11": ("Veins ~1.1 m", dict(vein_sigma=0.77)),
     "width_08": ("Veins ~0.8 m", NARROW),
@@ -49,6 +50,8 @@ SETUPS = {   # name: (label, overrides of the realistic preset)
     "xrf_poor": ("Field XRF without good calibration (error 0.50, offset 0.40)",
                  dict(probe_pxrf_logsd=0.50, probe_pxrf_bias_sd=0.40)),
 }
+# every setup runs with the head-on traffic fix, so step 9's runs (without it) are not the reference here
+SETUPS = {n: (label, {**over, "swap_relocating": True}) for n, (label, over) in SETUPS.items()}
 # waste a crewed mine would move: widening the stope to its minimum width, plus development drives
 CREW_WIDTHS_M = (1.5, 2.4)      # Bokan's assumed mining width; Lucky Friday's narrowest
 CREW_DEVELOPMENT = 0.38         # t of development waste per t of ore, Lucky Friday life-of-mine plan
@@ -84,12 +87,11 @@ def report(out):
     import numpy as np
     from sim.config import SimConfig
     res = load(out)
-    res["base"] = load(ROOT / "runs/step9").get("base", {})
     cell_t = SimConfig.realistic().cell_tonnes
     rows = {}
     print(f"{'setup':14s} {'mines':>5s} {'width m':>7s} {'ore t':>6s} {'d>80%':>6s} {'<80%':>4s} {'waste@80':>8s} "
           f"{'waste end':>9s} {'crew1.5':>7s} {'crew2.4':>7s} {'beats1.5':>8s} {'beats2.4':>8s} {'found':>6s} {'mined':>6s}")
-    for name, (label, over) in {"base": ("Default (~1.6 m)", {}), **SETUPS}.items():
+    for name, (label, over) in SETUPS.items():
         runs = res.get(name, {})
         if not runs:
             continue

@@ -457,3 +457,35 @@ def test_realistic_default_is_the_honest_world_and_kind_world_restores_step_7():
     step8 = SimConfig.realistic(**{**KIND_WORLD, "geology": "rough", "vein_near_portal": False,
                                    "probe_assay": "pxrf", "noise_floor_grade": 0.15})
     assert step8 == d
+
+
+# --- step 10: head-on traffic ------------------------------------------------------------------
+@pytest.mark.parametrize("fix", [False, True])
+def test_diggers_rerouting_cables_do_not_block_a_drift_forever(fix):
+    """Two tethered diggers meet in a one-lane drift, each re-routing its cable whenever it sets off again."""
+    from sim.robot import State
+    sim, m = _toy_mine(swap_relocating=fix)
+    row = m.entrance[0]
+    m.tunnel[row, m.entrance[1]:40] = True
+    sim._refresh_paths()
+    a, b = [r for r in sim.robots if r.role == "digger"][:2]
+    a.pos, b.pos = (row, 20), (row, 21)
+    goals = {a: 35, b: 5}
+
+    def set_off(r):                                        # as assign() does for a long move
+        step = 1 if goals[r] > r.pos[1] else -1
+        r.go(State.TRAVEL, [(row, c) for c in range(r.pos[1] + step, goals[r] + step, step)])
+        r.relocate = sim.cfg.tether_relocate_ticks
+
+    set_off(a)
+    a.relocate = 0                                         # out of step: one waits while the other re-routes
+    set_off(b)
+    for _ in range(200):
+        for r in (a, b):
+            r.moved = False
+            if r.state == State.IDLE and r.pos[1] != goals[r]:
+                set_off(r)
+            r.wants_move = r.state == State.TRAVEL and r.relocate == 0 and bool(r.path)
+            r.relocate = max(r.relocate - 1, 0)
+        sim.swarm.move_all()
+    assert (a.pos[1] > b.pos[1]) == fix                    # past each other only with the fix

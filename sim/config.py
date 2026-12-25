@@ -59,6 +59,8 @@ class SimConfig:
     replan_after: int = 4             # blocked ticks before choosing a new target
     swap_after: int = 3               # head-on blocked ticks before squeezing past
     resolve_cycles: bool = False      # realism: a ring of 3+ robots each waiting on the next all step at once
+    swap_relocating: bool = False     # step 10 fix: a digger re-routing its cable still lets a head-on robot past.
+                                      # Off reproduces steps 1-9, where two such diggers could block a drift for good
 
     # --- sensing & GP belief --------------------------------------------
     sensor_range: float = 2.0         # cells

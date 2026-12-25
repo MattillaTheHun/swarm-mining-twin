@@ -375,7 +375,13 @@ class SwarmManager:
             r.blocked += 1
             r.activity = "blocked"
             head_on = other.wants_move and other.path and other.path[0] == r.pos
-            if head_on and r.blocked >= cfg.swap_after and other.blocked >= cfg.swap_after - 1:
+            waiting = other.blocked >= cfg.swap_after - 1
+            if cfg.swap_relocating and other.relocate > 0:
+                # it isn't trying to move while it re-routes its cable, so its blocked count never rises:
+                # without this, two diggers meeting in a one-lane drift take turns waiting forever
+                head_on = bool(other.path) and other.path[0] == r.pos and not mine.is_yard(r.pos)
+                waiting = True
+            if head_on and waiting and r.blocked >= cfg.swap_after:
                 # squeeze past each other (slowly) instead of deadlocking forever
                 a, b = r.pos, other.pos
                 del occupied[a]
