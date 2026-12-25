@@ -540,3 +540,58 @@ def test_a_digger_rerouting_its_cable_does_not_lock_a_ring(fix):
     robots[0].relocate, robots[0].wants_move = 5, False
     sim.swarm.move_all()
     assert [r.pos for r in robots] == ([ring[(k + 1) % 4] for k in range(4)] if fix else ring)
+
+
+# --- step 11: robots that only know what they saw or were told -------------------------------------
+def _swarm_mine():
+    """Two robots in a long straight drift, and two more round a corner, out of everyone's radio reach."""
+    sim, m = _toy_mine(comms="swarm")
+    row, c0 = m.entrance
+    m.tunnel[row, c0:45] = True
+    m.tunnel[2:row, 44] = True                      # a long side drift off the far end
+    sim._refresh_paths()
+    for r in sim.robots:
+        r.pos = m.entrance
+    return sim, m, row
+
+
+def test_a_robot_does_not_know_what_nobody_told_it():
+    sim, m, row = _swarm_mine()
+    k, a, b = sim.knowledge, sim.robots[0], sim.robots[4]
+    a.pos, b.pos = (3, 44), (row, 30)               # no line of sight between them, nor from a to the nest
+    k.exchange(end_of_tick=True)
+    sim.sensing._record(5, 45, 2.0, 0, a.id, 0.2, src=a)            # a rich reading only `a` has
+    a.target_face = (5, 45)
+    k.exchange(end_of_tick=True)
+    i = len(sim.sensing.raw) - 1
+    assert k.known["grade"][a.id, i] and not k.known["grade"][b.id, i] and not k.known["grade"][k.nest, i]
+    assert (5, 45) not in sim.swarm._targets_of_others(b)
+    a.pos = (row, 40)                               # it comes back round the corner: now they can talk
+    k.exchange(end_of_tick=True)
+    assert k.known["grade"][b.id, i]
+    assert (5, 45) in sim.swarm._targets_of_others(b)
+    assert not a.in_contact or k.known["grade"][k.nest, i]
+
+
+def test_haulers_do_not_know_about_unseen_broken_rock():
+    sim, m, row = _swarm_mine()
+    k = sim.knowledge
+    h = next(r for r in sim.robots if r.role == "hauler")
+    m.muck[(4, 44)] = [[(4, 45), 1.0, 0.8, 0.5, 1.0, 0.1]]
+    k.exchange(end_of_tick=True)
+    assert sim.swarm._choose_pile(h) is None        # it's there, but nobody has told this hauler
+    h.pos = (7, 44)
+    k.exchange(end_of_tick=True)
+    assert sim.swarm._choose_pile(h)[0] == (4, 44)  # now it can see it
+
+
+def test_swarm_comms_runs_repeat_and_balance():
+    runs = []
+    for _ in range(2):
+        sim = Simulation(SimConfig.realistic(seed=5, ticks=700, comms="swarm", localization="beacons",
+                                             swap_relocating=True, ring_relocating=True), record_frames=False)
+        runs.append(sim.run())
+    assert runs[0] == runs[1]
+    left = sum(lot[3] for lots in sim.mine.muck.values() for lot in lots) + sum(r.load_t for r in sim.robots)
+    dug = sim.cells_dug * sim.cfg.cell_tonnes + sim.fill_dilution_t
+    assert np.isclose(dug, sim.leach.ore_t + sim.leach.waste_t + sim.waste_fill_t + left)

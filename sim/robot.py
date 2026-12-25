@@ -70,6 +70,7 @@ class Robot:
         self.outbox = []            # readings held while out of contact: (tick taken, function, args)
         self.view = None            # the map it last received, used while out of contact
         self.probe_progress = 0
+        self.home_tick = None       # comms="swarm": when an idle hauler got back to the nest with no work
 
     @property
     def load_t(self):
@@ -167,6 +168,8 @@ class Robot:
             if s == State.IDLE:
                 self.activity = "idle"
                 sim.swarm.assign(self)
+                if sim.knowledge is not None:
+                    sim.knowledge.announce(self)
                 if self.state == State.IDLE:
                     return
                 continue

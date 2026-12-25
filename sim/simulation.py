@@ -5,6 +5,7 @@ import numpy as np
 
 from .belief import GPBelief
 from .kpis import KPIRecorder
+from .knowledge import Knowledge
 from .localization import Localizer
 from .mine_map import FILL_CEMENT, FILL_NONE, FILL_PENDING, FILL_WASTE, MineMap, dilate4
 from .pathfinding import UNREACHABLE, bfs_distances, descend, path_from_parents
@@ -64,6 +65,11 @@ class Simulation:
             if self.sensing is None or self.beacons.radio is None:
                 raise ValueError("localization needs the realistic preset (sensing and radio)")
             self.loc = Localizer(self)
+        self.knowledge = None       # step 11: each robot knows only what it saw or was told
+        if cfg.comms == "swarm":
+            if self.sensing is None or self.beacons.radio is None:
+                raise ValueError('comms="swarm" needs the realistic preset (sensing and radio)')
+            self.knowledge = Knowledge(self)
         self.swarm = SwarmManager(self)
         self.tick = 0
         self.cells_dug = 0
@@ -91,7 +97,9 @@ class Simulation:
     # ------------------------------------------------------------- helpers
     def report(self, robot, fn, *args):
         """Deliver a reading to the shared map now, or hold it until `robot` is back in contact."""
-        if self.portal_comms and robot is not None and not robot.in_contact:
+        if self.knowledge is not None:
+            self.knowledge.take(robot, fn, args)
+        elif self.portal_comms and robot is not None and not robot.in_contact:
             robot.outbox.append((self.tick, fn, args))
             self.readings_held += 1
         else:
@@ -130,6 +138,14 @@ class Simulation:
         self.widen = np.maximum(self.mine.tunnel_neighbors8() - 1, 0)
 
     def _refit(self):
+        if self.knowledge is not None:          # step 11: this is only the nest's own map
+            if self.tick % (3 * self.cfg.swarm_refit_every) == 0:
+                self.knowledge.fit_nest()
+                self.swarm.update_value_maps()
+                self.kpi.update_map_metrics(self.mine, *self._map_as_used(self.belief.mean, self.belief.std), self.cfg)
+                if self.record_frames:
+                    self.belief_snaps.append((self.belief.mean.copy(), self.belief.std.copy(), self.recovery.mean.copy()))
+            return
         if self.sensing:            # re-enter every reading with the latest calibration
             self.sensing.rebuild(self.belief)
         self.belief.refit()
@@ -182,12 +198,16 @@ class Simulation:
             self.dig_kwh_total += self.mine.dig_kwh[face]
         self.cells_dug += 1
         self._dug_this_tick.append(face)
+        if self.knowledge is not None:
+            self.knowledge.saw_pile(robot.id, robot.pos)
+            self.knowledge.tunnel[robot.id][face] = True
         if self.sensing:
             # realistic: what the map believed about this rock goes with the muck; a sample goes to
             # the lab, and the precise result comes back 36 h later
             if lot is not None:
-                lot[4] = float(self.belief.mean[at])
-                lot.append(float(self.belief.std[at]))
+                b = self.belief if self.knowledge is None else self.knowledge.map_of(robot).grade
+                lot[4] = float(b.mean[at])
+                lot.append(float(b.std[at]))
             self.sensing.send_to_lab(at, grade, self.tick, 0.0 if self.loc is None else self.loc.grade_doubt(robot))
         else:
             # the dug rock is assayed precisely: a high-confidence reading for the map
@@ -218,7 +238,11 @@ class Simulation:
     def learn_uncuttable(self, face, robot=None):
         self.mine.known_uncuttable[face] = True
         at = face if self.loc is None else self.loc.label(robot, face)
-        self.hardness.add(at[0], at[1], np.log(self.cfg.uncuttable_ticks_cap), self.cfg.hardness_noise)
+        args = (at[0], at[1], np.log(self.cfg.uncuttable_ticks_cap), self.cfg.hardness_noise)
+        if self.knowledge is not None:
+            self.report(robot, self.hardness.add, *args)
+        else:
+            self.hardness.add(*args)
         self.uncuttable_found += 1
         self._refresh_paths()
 
@@ -248,9 +272,11 @@ class Simulation:
         near = abs(robot.pos[0] - cell[0]) + abs(robot.pos[1] - cell[1]) <= 1
         if cell in self.mine.muck and near:
             # leave what other haulers have already reserved on this pile
-            self._load(robot, cell, limit=self.muck_at(cell) - self.swarm.claims.get(cell, 0.0))
+            self._load(robot, cell, limit=self.muck_at(cell) - self.swarm.claimed(robot, cell))
         else:
             robot.pile = None
+        if self.knowledge is not None and near:
+            self.knowledge.saw_pile(robot.id, cell)
         robot.steps_since_face = 0
         robot.state = State.IDLE        # next tick: haul home if full, else keep loading or dig
 
@@ -267,7 +293,7 @@ class Simulation:
         self.swarm.release_claim(robot)
         near = abs(robot.pos[0] - cell[0]) + abs(robot.pos[1] - cell[1]) <= 1
         if near and m.fill_state[cell] == FILL_PENDING and m.fill_kind[cell] == FILL_WASTE:
-            room = self.fill_cap_t - m.fill_t[cell] - self.swarm.fill_claims.get(cell, 0.0)   # others' bookings
+            room = self.fill_cap_t - m.fill_t[cell] - self.swarm.claimed(robot, cell, fill=True)   # others' bookings
             kept, placed = [], 0.0
             for c in robot.cargo:                       # first in, first out
                 take = max(0.0, min(c[3], room - placed))
@@ -416,8 +442,11 @@ class Simulation:
     def _lay_trail(self, robot):
         """Haulers carrying ore mark the way back to it, stronger for richer, better-leaching loads."""
         cfg = self.cfg
-        grade = np.mean([c[1] for c in robot.cargo])
-        if cfg.feedback:
+        if self.knowledge is not None:      # step 11: what was measured, not the true grade
+            grade = np.mean([c[4] for c in robot.cargo])
+        else:
+            grade = np.mean([c[1] for c in robot.cargo])
+        if cfg.feedback and self.knowledge is None:
             r, c = robot.cargo[-1][0]
             grade *= np.clip(self.recovery.mean[r, c], 0.05, 1.0) / cfg.recovery_prior
         amount = cfg.pheromone_deposit * grade * np.exp(-robot.steps_since_face / cfg.pheromone_trail_len)
@@ -432,7 +461,11 @@ class Simulation:
             self._refit()
         if cfg.feedback:
             for _, cell, measured in self.leach.results_ready(self.tick):
-                self.recovery.add(cell[0], cell[1], measured, cfg.leach_noise / self.leach.frac)
+                noise = cfg.leach_noise / self.leach.frac
+                if self.knowledge is not None:
+                    self.knowledge.plant_result(cell, measured, noise)
+                else:
+                    self.recovery.add(cell[0], cell[1], measured, noise)
         if self.sensing:
             self.sensing.labs_ready(self.tick)
 
@@ -451,6 +484,8 @@ class Simulation:
 
         if self.loc is not None:
             self.loc.end_tick()
+        if self.knowledge is not None:
+            self.knowledge.exchange(end_of_tick=True)
         if self.portal_comms:
             self._update_contact()
         exposed = Sensing.exposed_rock(self.mine) if self.sensing else None
@@ -499,7 +534,7 @@ class Simulation:
         Each sub-step is one cell for every mover, with the same collision rules."""
         for r in self.robots:
             r.cells_moved = 0
-        for _ in range(self.cfg.cells_per_tick):
+        for sub in range(self.cfg.cells_per_tick):
             for r in self.robots:
                 r.moved = False
                 r.prev_pos = r.pos
@@ -510,6 +545,8 @@ class Simulation:
                     continue
                 moving = True
                 r.cells_moved += 1
+                if self.knowledge is not None:
+                    self.knowledge.walked(r)
                 if self.loc is not None:
                     self.loc.drive(r)
                     if self.mine.is_yard(r.pos) or self.loc.passed_beacon(r.pos):
@@ -524,6 +561,8 @@ class Simulation:
                         self._lay_trail(r)
             if not moving:
                 break
+            if self.knowledge is not None and sub % 10 == 9:    # robots passing each other swap news
+                self.knowledge.exchange()
         for r in self.robots:
             r.moved = r.cells_moved > 0
 

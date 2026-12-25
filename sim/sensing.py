@@ -99,6 +99,8 @@ class Sensing:
             rel = float(np.hypot(rel, loc.grade_doubt(src)))
         if src is not None:
             self.sim.report(src, self._store, r, c, raw, kind, who, rel, pair)
+        elif self.sim.knowledge is not None:            # lab results land on the nest's notice board
+            self.sim.report(None, self._store, r, c, raw, kind, who, rel, pair)
         else:
             self._store(r, c, raw, kind, who, rel, pair)
 
@@ -292,8 +294,9 @@ class Sensing:
         return robot.load_est
 
     # ------------------------------------------------------------------ rebuilding the map
-    def rebuild(self, belief):
-        """Re-enter every reading with the current calibration (offset and its remaining doubt)."""
+    def rebuild(self, belief, known=None):
+        """Re-enter every reading with the current calibration (offset and its remaining doubt).
+        `known` (step 11): only the readings one robot has heard about."""
         if not self.raw:
             return
         cfg = self.cfg
@@ -301,6 +304,9 @@ class Sensing:
         who = np.array(self.who)
         raw = np.array(self.raw)
         rel = np.array(self.rel)
+        rows, cols = np.array(self.rows), np.array(self.cols)
+        if known is not None:
+            kind, who, raw, rel, rows, cols = (a[known] for a in (kind, who, raw, rel, rows, cols))
         value = raw.copy()
         for k, cal in ((XRF, self.cal_xrf), (BUCKET, self.cal_bucket)):
             for rid in np.unique(who[(kind == k) & (who >= 0)]):
@@ -309,7 +315,7 @@ class Sensing:
                 rel[m] = np.hypot(rel[m], cal.sd(int(rid)))
         noise = rel * np.maximum(value, max(cfg.xrf_lod, cfg.noise_floor_grade))
         belief.reset()
-        belief.add(np.array(self.rows), np.array(self.cols), value, noise)
+        belief.add(rows, cols, value, noise)
 
     # ------------------------------------------------------------------ helpers
     @staticmethod

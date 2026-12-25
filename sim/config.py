@@ -212,6 +212,12 @@ class SimConfig:
     comms: str = "ideal"              # "ideal": every reading reaches the shared map at once |
                                       # "portal": readings travel over the beacon mesh to the portal's map;
                                       # a robot out of contact holds its readings and decides on its last copy
+                                      # "swarm" (step 11): no network. A robot knows what it saw or was told
+                                      # face to face; beacons carry only pheromone and a position
+    swarm_refit_every: int = 20       # ticks between rebuilds of one robot's own map
+    news_ttl_ticks: int = 240         # news of another robot older than this is ignored
+    sight_cells: float = 6.0          # a robot sees broken rock this far along a clear drift (3 m)
+    patrol_wait_ticks: int = 20       # a hauler with no known work waits this long at the nest, then goes looking
     # knowing where you are (step 11): no GPS underground
     localization: str = "perfect"     # "perfect" | "dead_reckoning" | "beacons" (dead reckoning + Kalman fixes)
     drift_pct: float = 3.0            # wheels + gyro: typical miss, % of distance driven (0.6-2.3% on firm ground,

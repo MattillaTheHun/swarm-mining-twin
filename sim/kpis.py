@@ -105,6 +105,8 @@ class KPIRecorder:
             out["sensing"] = sensing_summary(sim)
         if sim.mesh is not None:
             out["comms"] = comms_summary(sim)
+        if sim.knowledge is not None:
+            out["swarm_knowledge"] = sim.knowledge.summary()
         if sim.loc is not None:
             out["localization"] = sim.loc.summary()
         if cfg.n_diggers:

@@ -48,10 +48,13 @@ class SwarmManager:
     # ------------------------------------------------------------- value maps
     def update_value_maps(self):
         """UCB score per cell, then 'look ahead': a face is worth the best rock just behind it."""
-        sim, cfg = self.sim, self.cfg
-        mean, std = sim.belief.mean, sim.belief.std
+        sim = self.sim
+        self.value_maps.update(self.value_maps_from(sim.belief.mean, sim.belief.std, sim.recovery.mean))
+
+    def value_maps_from(self, mean, std, recovery):
+        sim, cfg, out = self.sim, self.cfg, {}
         if cfg.feedback:
-            rec_factor = np.clip(sim.recovery.mean, 0.05, 1.0) / cfg.recovery_prior
+            rec_factor = np.clip(recovery, 0.05, 1.0) / cfg.recovery_prior
         else:
             rec_factor = np.ones_like(mean)
         rock = sim.mine.solid           # unmined rock (backfill is never re-mined)
@@ -59,7 +62,20 @@ class SwarmManager:
             for key, factor in ((role, rec_factor), (role + "_grade", 1.0)):
                 ucb = (mean + kappa * std) * factor
                 ahead = maximum_filter(np.where(rock, ucb, -1.0), footprint=self.footprint, mode="constant", cval=-1.0)
-                self.value_maps[key] = np.maximum(ucb, cfg.lookahead_discount * ahead)
+                out[key] = np.maximum(ucb, cfg.lookahead_discount * ahead)
+        return out
+
+    def claimed(self, robot, cell, fill=False):
+        """Tonnes other haulers have booked at a pile (or void). `robot` must have released its own booking."""
+        if self.sim.knowledge is not None:
+            return self.sim.knowledge.claimed(robot, cell, fill)
+        return (self.fill_claims if fill else self.claims).get(cell, 0.0)
+
+    def _targets_of_others(self, robot):
+        """Faces other robots are working on or heading for, as far as this one knows."""
+        if self.sim.knowledge is not None:
+            return [n[3] for _, n in self.sim.knowledge.heard(robot) if n[3] is not None]
+        return [r.target_face for r in self.sim.robots if r is not robot and r.target_face is not None]
 
     # ---------------------------------------------------------------- choosing
     def assign(self, robot):
@@ -120,27 +136,78 @@ class SwarmManager:
         if target is None:
             if robot.cargo and self._take_to_fill(robot):
                 return
-            if robot.cargo or not in_yard:
+            if sim.knowledge is not None and not robot.cargo:
+                self._patrol(robot)
+            elif robot.cargo or not in_yard:
                 self.send_home(robot, charge=False)          # haul a part load / wait at the nest
             return
         cell, path = target
-        amount = min(sum(lot[3] for lot in sim.mine.muck[cell]) - self.claims.get(cell, 0.0),
-                     cfg.payload_t - robot.load_t)
+        there = sim.muck_at(cell) if sim.knowledge is None else sim.knowledge.known_piles(robot)[cell]
+        amount = min(there - self.claimed(robot, cell), cfg.payload_t - robot.load_t)
         self.claims[cell] = self.claims.get(cell, 0.0) + amount
         robot.claim = (cell, amount)
         robot.fetch, robot.target_face = cell, None
         robot.go(State.TRAVEL, path)
 
+    def _patrol(self, robot):
+        """Step 11: an empty hauler that knows of no broken rock goes looking, the way ants do. First where it
+        last heard a digger was; then beacon to beacon, always toward the strongest scent it can pick up;
+        and home again when there is nothing left to follow."""
+        sim, cfg, k = self.sim, self.cfg, self.sim.knowledge
+        i, now = robot.id, sim.tick
+        if sim.mine.is_yard(robot.pos):
+            if robot.home_tick is None:
+                robot.home_tick = now
+                k.patrolled[i] = set()
+            if now - robot.home_tick < cfg.patrol_wait_ticks:
+                return
+        dist, parent = bfs_distances(sim.mine.tunnel, robot.pos)
+        goal = None
+        leads = [(d, n[1]) for d, n in sorted(k.notes[i].items()) if sim.robots[d].role == "digger"
+                 and now - k.checked[i].get(d, -10 ** 9) >= 3 * cfg.patrol_wait_ticks
+                 and not sim.mine.is_yard(n[1]) and 0 < dist[n[1]] < UNREACHABLE]
+        if leads:
+            d, goal = leads[i % len(leads)]
+            k.checked[i][d] = now
+        else:
+            b = sim.beacons
+            cells = [tuple(int(x) for x in p) for p in b.pos]
+            here = [j for j, c in enumerate(cells) if c not in k.patrolled[i] and 0 < dist[c] < UNREACHABLE]
+            here = [j for j, ok in zip(here, b.radio.linked([robot.pos] * len(here), [cells[j] for j in here])) if ok]
+            if here:
+                scent = b.current(now) * (cfg.pheromone_weight > 0)
+                j = max(here, key=lambda j: (round(float(scent[j]), 3), int(sim.dist_home[cells[j]]), -j))
+                goal = cells[j]
+                k.patrolled[i].add(goal)
+        path = path_from_parents(parent, robot.pos, goal) if goal is not None else None
+        if not path:
+            if not sim.mine.is_yard(robot.pos):
+                self.send_home(robot, charge=False)
+            else:
+                robot.home_tick = now               # nothing to follow yet: wait and try again
+                k.patrolled[i] = set()
+            return
+        if robot.home_tick is not None:
+            k.patrols += 1
+        robot.home_tick = None
+        robot.fetch = robot.target_face = None
+        robot.go(State.TRAVEL, path[:-1] if leads and len(path) > 1 else path)
+
     def _choose_pile(self, robot):
         """Nearest worthwhile pile, with priority for piles that are holding a digger up."""
         sim, cfg, mine = self.sim, self.cfg, self.sim.mine
-        if not mine.muck:
+        if sim.knowledge is not None:
+            piles = sim.knowledge.known_piles(robot)
+            working = {n[1] for _, n in sim.knowledge.heard(robot) if n[2]}
+        else:
+            piles = {c: sum(lot[3] for lot in lots) for c, lots in mine.muck.items()}
+            working = {r.pos for r in sim.robots if r is not robot and r.state == State.DIG}
+        if not piles:
             return None
         dist, parent = bfs_distances(mine.tunnel, robot.pos)
-        working = {r.pos for r in sim.robots if r is not robot and r.state == State.DIG}
         best = None
-        for cell, lots in mine.muck.items():             # insertion order: deterministic
-            left = sum(lot[3] for lot in lots) - self.claims.get(cell, 0.0)
+        for cell, tonnes in piles.items():               # insertion order: deterministic
+            left = tonnes - self.claimed(robot, cell)
             if left <= 1e-6:
                 continue
             spots = [cell] + [n for n in mine.neighbors(cell) if mine.tunnel[n]]
@@ -178,7 +245,7 @@ class SwarmManager:
         best = None
         for r, c in zip(*np.nonzero(waiting)):
             cell = (int(r), int(c))
-            room = sim.fill_cap_t - mine.fill_t[cell] - self.fill_claims.get(cell, 0.0)
+            room = sim.fill_cap_t - mine.fill_t[cell] - self.claimed(robot, cell, fill=True)
             if room <= 1e-6:
                 continue
             for spot in mine.neighbors(cell):
@@ -231,17 +298,21 @@ class SwarmManager:
             need = (travel + home_from_face) * cfg.move_cost + cells_left * cfg.dig_ticks * cfg.dig_cost + cfg.battery_margin
         if need is None:
             cand = faces & np.isfinite(travel) & (home_from_face <= cfg.tether_len_m / 0.5)
-            for o in sim.robots:
-                if o is robot or not o.tethered:
-                    continue
-                for spot in (o.pos, o.target_face):
+            if sim.knowledge is not None:
+                cables = [(n[1], n[3]) for i, n in sim.knowledge.heard(robot) if sim.robots[i].tethered]
+            else:
+                cables = [(o.pos, o.target_face) for o in sim.robots if o is not robot and o.tethered]
+            for spots in cables:
+                for spot in spots:
                     if spot is None or sim.mine.is_yard(spot):
                         continue
                     rr, cc = np.ogrid[:mine.h, :mine.w]
                     cand &= np.hypot(rr - spot[0], cc - spot[1]) > cfg.tether_exclusion_cells
         else:
             cand = faces & np.isfinite(travel) & (robot.battery >= need)
-        others = [r.target_face for r in sim.robots if r is not robot and r.target_face is not None]
+        if sim.knowledge is not None:
+            cand &= sim.knowledge.known_faces(robot)
+        others = self._targets_of_others(robot)
         for f in others:
             cand[f] = False
         if not cand.any():
@@ -251,12 +322,16 @@ class SwarmManager:
         if robot.view is not None:      # step 7: out of contact, it decides from the map it last received
             vm, dig_ticks = robot.view["value_maps"], robot.view["dig"]
             sim.stale_decisions += 1
+        if sim.knowledge is not None:   # step 11: its own map
+            own = sim.knowledge.map_of(robot)
+            vm, dig_ticks = own.value_maps, own.dig
         if sim.loc is not None:         # step 11: it reads the map where it thinks each face is
             keys = (key, key + "_grade", "scout")
             *maps, dig_ticks = sim.loc.at_true(*(vm[k] for k in keys), dig_ticks, robot=robot)
             vm = dict(zip(keys, maps))
         score = vm[key] - cfg.travel_weight * np.where(np.isfinite(travel), travel, 0)
-        smell = cfg.pheromone_weight * sim.beacons.field(sim.tick)
+        smell = cfg.pheromone_weight * (sim.beacons.field(sim.tick) if sim.knowledge is None
+                                        else sim.beacons.field_heard(sim.tick, robot.pos))
         score = score + smell
         score = score - cfg.widen_penalty * sim.widen
         if cfg.rock_field:      # prefer rock the swarm believes is quicker to break (minus work already done)
@@ -279,7 +354,7 @@ class SwarmManager:
             worth = cand & (gate >= cfg.forager_min_score)
             if worth.any():
                 cand = worth
-            elif robot.role == "digger" and not self._haulage_backlogged():
+            elif robot.role == "digger" and not self._haulage_backlogged(robot):
                 # development: a digger with no ore to mine doesn't wait to be recruited. It drives a
                 # drift toward the best prospect (the explorers' score), as a mine develops toward a target
                 score = score - vm["forager"] + vm["scout"]
@@ -297,9 +372,11 @@ class SwarmManager:
             return None
         return (int(r), int(c)), path
 
-    def _haulage_backlogged(self):
+    def _haulage_backlogged(self, robot):
         """Pull system: development (waste) digging pauses while too much broken rock awaits haulage."""
         cap = self.cfg.muck_wip_cap_t
+        if self.sim.knowledge is not None:
+            return bool(cap) and sum(self.sim.knowledge.known_piles(robot).values()) >= cap
         return bool(cap) and sum(lot[3] for lots in self.sim.mine.muck.values() for lot in lots) >= cap
 
     def choose_probe(self, robot):
@@ -318,12 +395,17 @@ class SwarmManager:
         if robot.view is not None:      # step 7: out of contact, it decides from the map it last received
             mean, std = robot.view["mean"], robot.view["std"]
             sim.stale_decisions += 1
+        if sim.knowledge is not None:
+            own = sim.knowledge.map_of(robot).grade
+            mean, std = own.mean, own.std
         if sim.loc is not None:
             mean, std = sim.loc.at_true(mean, std, robot=robot)
         worth = np.where(mean + cfg.kappa_scout * std >= cfg.cutoff_grade, std, 0.0)
         worth[sim.sensing.probed] = 0.0
         drill_pct = cfg.probe_len_cells * cfg.probe_kwh_per_cell * 100.0 / cfg.battery_kwh
-        others = {r.target_face for r in sim.robots if r is not robot and r.target_face is not None}
+        others = set(self._targets_of_others(robot))
+        if sim.knowledge is not None:
+            faces &= sim.knowledge.known_faces(robot)
         solid = mine.solid & ~mine.yard
         best = None
         for fr, fc in zip(*np.nonzero(faces)):

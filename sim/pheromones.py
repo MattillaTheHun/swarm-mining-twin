@@ -153,6 +153,14 @@ class BeaconNetwork:
         self.t_written[:] = tick
         self._map_cache = (None, None)
 
+    def field_heard(self, tick, cell):
+        """Step 11: the same, but only from beacons a robot standing at `cell` can hear itself."""
+        if not len(self):
+            return np.zeros(self.shape)
+        near = np.hypot(*(self.pos - np.asarray(cell)).T) <= self.radio.max_cells
+        near[near] = self.radio.linked(np.repeat([cell], int(near.sum()), 0), self.pos[near])
+        return self._field_tunnel(tick, near)
+
     def field(self, tick):
         """Pheromone each cell would 'smell': the strongest beacon within radio range."""
         if self._map_cache[0] == tick:
@@ -169,10 +177,12 @@ class BeaconNetwork:
         self._map_cache = (tick, out)
         return out
 
-    def _field_tunnel(self, tick):
+    def _field_tunnel(self, tick, only=None):
         """Step 6: a tunnel cell smells beacons it can hear within read range. A face is smelled from
         the tunnel beside it, where the robot would stand."""
         s = self.current(tick)
+        if only is not None:
+            s = np.where(only, s, 0.0)
         pos = self.pos.astype(np.int64)
         k = len(self._read_offsets)
         src = np.repeat(pos, k, 0)
