@@ -15,7 +15,8 @@ extends Node3D
 ##   --nohud  --mute  --cinematic
 
 const DEFAULT_REPLAY := "res://data/seed42_7d.json.gz"
-const OTHER_REPLAY := "res://data/seed42_7d_nogps.json.gz"      # the same mine with no GPS and no network
+# the same mine three ways: exact positions and a shared map; no GPS and no network; the same with lidar
+const RUNS := [DEFAULT_REPLAY, "res://data/seed42_7d_nogps.json.gz", "res://data/seed42_7d_lidar.json.gz"]
 static var chosen := ""         # set when the viewer switches runs
 const SPEEDS := [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 240.0, 480.0, 1440.0]
 
@@ -236,7 +237,7 @@ func _follow(i: int) -> void:
 
 
 func _switch_run() -> void:
-	chosen = OTHER_REPLAY if chosen == DEFAULT_REPLAY else DEFAULT_REPLAY
+	chosen = RUNS[(RUNS.find(chosen) + 1) % RUNS.size()]
 	get_tree().reload_current_scene()
 
 

@@ -132,7 +132,7 @@ func _bars(terms: Array, total: float) -> void:
 
 func _draw_position() -> void:
 	var e := rp.estimate_at(robot, _t)
-	_head("WHERE IT THINKS IT IS", "no GPS")
+	_head("WHERE IT THINKS IT IS", "no GPS: " + {"beacons": "beacons", "lidar": "lidar", "fusion": "lidar + beacons"}.get(rp.localization, "wheels only"))
 	_y += 18.0
 	if int(rp.robots_at(_t)[robot][7]) == 1 or rp.in_yard(robot, _t):
 		_text("At the portal, where its position is known.", 0, 11)

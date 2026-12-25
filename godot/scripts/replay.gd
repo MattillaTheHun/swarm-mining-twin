@@ -39,6 +39,7 @@ var activities: Array = []
 var beacons: Array = []               # [{cell: Vector2i, t0, t1}] built from drop/bury events
 var dig_events: Array = []            # [[t, row, col]] in time order
 var title := ""
+var localization := "perfect"
 var has_estimates := false            # true when the robots had no GPS and no network
 var whys: Array = []                  # per robot: [{t, w: the sum behind that choice}]
 var groups: Array = []                # [{t, g: [[ids that can hear each other, -1 = portal]]}]
@@ -100,6 +101,7 @@ func load_file(path: String) -> bool:
 	kpis = d.kpis
 	probe_holes = d.probe_holes
 	title = d.get("title", "")
+	localization = d.get("localization", "beacons" if tick_data[0].has("e") else "perfect")
 	own_maps = d.get("own_maps", [])
 	has_estimates = tick_data[0].has("e")
 	for k in d.get("beacon_err", {}):
@@ -160,14 +162,14 @@ func _build_feed() -> void:
 			for i in robots.size():
 				if i in nest:
 					if out_since.has(i) and tick - int(out_since[i]) >= 60:
-						_event(tick, "%s back in touch after %.1f h: shares what it found" % [robot_name(i), (tick - out_since[i]) / 60.0], "radio")
+						_event(tick, "%s back in touch after %.1f h" % [robot_name(i), (tick - out_since[i]) / 60.0], "radio")
 					out_since.erase(i)
 				elif not out_since.has(i):
 					out_since[i] = tick
 		for i in e.r.size():
 			var now := int(e.r[i][3])
 			if now == queue and was.size() > i and was[i] != queue:
-				_event(tick, "%s queues: every charger is busy" % robot_name(i), "queue")
+				_event(tick, "%s waits for a charger" % robot_name(i), "queue")
 		was = e.r.map(func(row): return int(row[3]))
 		for rc in e.get("d", []):
 			if not ore_seen and ore[idx(int(rc[1]), int(rc[0]))] == 1:

@@ -5,6 +5,7 @@ extends Node3D
 
 const AMBER := Color("#fab219")
 const CYAN := Color("#59d9ff")
+const SCAN := Color("#7dff9b")
 const TOP := 0.80           # just above the cut surface of the rock
 
 var rp: Replay
@@ -110,6 +111,8 @@ func update(t: float, i: int) -> void:
 			last = p
 		_ribbon(o - Vector3(0.05, 0, 0), o + Vector3(0.05, 0, 0), 0.015, CYAN)
 		_ribbon(o - Vector3(0, 0, 0.05), o + Vector3(0, 0, 0.05), 0.015, CYAN)
+		if rp.localization in ["lidar", "fusion"]:
+			_draw_scan(here, ti, t)
 		for h in rp.hears(i, ti):
 			if h == i:
 				continue
@@ -120,6 +123,34 @@ func update(t: float, i: int) -> void:
 				there = (robots.views[h].root as Node3D).global_position
 			_ribbon(Vector3(here.x, 1.0, here.z), Vector3(there.x, 1.0, there.z), 0.015, Color(CYAN, 0.35))
 	mesh.surface_end()
+
+
+func _draw_scan(here: Vector3, ti: int, t: float) -> void:
+	## The laser scan: the same 72 beams and 10 m reach as the simulation, cast through the same open drifts.
+	var head := fmod(Time.get_ticks_msec() * 0.004, TAU)          # a bright sweep going round, for show
+	for k in 72:
+		var a := deg_to_rad(2.5 + 5.0 * k)
+		var way := Vector3(cos(a), 0, sin(a))
+		var hit := -1.0
+		var s := 0.1
+		while s < 10.0:
+			var p := here + way * s
+			var c := int(p.x / rp.cell)
+			var r := int(p.z / rp.cell)
+			if c < 0 or r < 0 or c >= rp.w or r >= rp.h or not rp.is_open(rp.idx(c, r), ti):
+				hit = s
+				break
+			s += 0.05
+		if hit < 0.0:
+			continue
+		var from := Vector3(here.x, 0.42, here.z)
+		var to := from + way * hit
+		var lag := fposmod(head - a, TAU) / TAU
+		_ribbon(from, to, 0.008, Color(SCAN, 0.10 + 0.5 * pow(1.0 - lag, 6.0)))
+		var d := 0.022 * _thin
+		for q in [Vector3(-d, 0, 0), Vector3(0, 0, -d), Vector3(d, 0, 0), Vector3(-d, 0, 0), Vector3(d, 0, 0), Vector3(0, 0, d)]:
+			mesh.surface_set_color(Color(SCAN, 0.95))
+			mesh.surface_add_vertex(to + q)
 
 
 func _tag(k: int, c: Vector2i, text: String, col: Color) -> void:

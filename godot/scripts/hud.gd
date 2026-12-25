@@ -165,7 +165,7 @@ func _build_top_left() -> void:
 	_label(v, "3D replay of the Python run · seed %d · %d robots" % [rp.run_seed, rp.robots.size()], 11, MUTED)
 	var run := Button.new()
 	run.text = "%s  ⇄" % rp.title
-	run.tooltip_text = "Switch between the two runs of the same mine (R)"
+	run.tooltip_text = "Switch between the three runs of the same mine (R)"
 	run.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	run.add_theme_font_size_override("font_size", 11)
 	run.add_theme_color_override("font_color", Color("#59d9ff"))
