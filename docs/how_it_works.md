@@ -109,6 +109,7 @@ Corners need no special rule. The straight line between two radios around a bend
 - **The nest is a notice board.** Lab and plant results are posted there, and robots pick them up when they're in reach. It gives no orders.
 - **Haulers have to find work.** One that knows of no broken rock first checks where it last heard a digger was. Then it goes beacon to beacon toward the strongest scent, and goes home if the trail runs out.
 - **Still shared, to keep the code readable:** the layout used for route finding, the lab calibration of the analysers, marks on rock too strong to cut, which rock already has a probe hole, and the list of voids waiting for backfill. So this is much closer to a real swarm, but not a perfect one.
+- **What it cost:** nothing measurable over 20 mines. The pheromone trails didn't pay here either, which we had expected them to ([results](scale_sheet.md#step-11-no-gps-no-network-what-each-one-costs)).
 
 ## 6. The leach column: kinetics and the mass and energy balance
 
@@ -219,6 +220,8 @@ The new doubt (0.19 m) is smaller than either one we started with. Then the robo
 *Lidar has a blind spot, and beacons cover it.* In a long straight drift the side walls say exactly how far away they are, but the drift looks the same one metre further on. So lidar knows where you are *across* the tunnel and not *along* it, unless it can see a corner, a side opening or a dead end. Researchers call this degeneracy. A beacon straight ahead is the opposite: sharp along the tunnel, vague across it. The filter mixes the two without being told, because each sensor only shrinks the doubt it can see. Field teams pair lidar with UWB radio in mine tunnels for this reason ([sources](sources.md#localisation-and-navigation-explainer-how_it_works-9)).
 
 *What the first check showed.* Three mines, 15 hours each, rough ground (10% drift): the error against the swarm's own map was about 0.10 m with lidar, and about 1 m with beacons alone (two of those mines). Adding beacons to lidar made no clear difference here, because these drifts are short and twisty, so there is nearly always a corner in view. Long straight haulage drifts would be another story.
+
+*What 20 mines showed.* Over 14 days, robots with no GPS and rough-ground drift recovered 2% less oxide than robots with exact positions when they fused lidar and beacons, and 34% less with beacons alone. Beacons cut the error to about 1.2 m, but a cell is 0.5 m, so readings still land in the wrong place. With no network either (at 3% drift), the lidar-and-beacon swarm also lost about 2% ([full table](scale_sheet.md#step-11-no-gps-no-network-what-each-one-costs)).
 
 *Two bugs worth telling.* The first version was too sure of itself: only 75% of true positions fell inside its 95% ellipse. A test caught it. One cause was in the filter's logic: scanning the same wall twice is not new evidence, so a robot is now never allowed to be surer than its map is accurate. The other was in the yardstick: a robot matches all the walls around it, but was being compared with a single wall cell. Now it is about 92%.
 

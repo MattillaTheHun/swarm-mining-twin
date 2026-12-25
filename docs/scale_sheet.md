@@ -493,6 +493,31 @@ Two things to keep in mind:
 
 So "less waste than a crewed mine" is **not** a claim this model supports today.
 
+### Step 11: no GPS, no network: what each one costs
+
+The same 20 mines, 14 days, taking one thing away at a time (`scripts/step11.py`; medians, each mine compared with itself). "Drift" is how far the wheels and gyro typically miss, as a share of the distance driven.
+
+| Setup | Oxide vs exact positions | Better / worse mines | Mines short of 80% mined | Error vs the swarm's own map |
+|---|---|---|---|---|
+| Exact positions, shared map | – | – | 1 of 20 | – |
+| No network: news travels robot to robot | +0.6% (p = 0.19) | 13 / 7 | 1 | – |
+| No GPS, 3% drift, nothing to correct it | −21% | 1 / 19 | 16 | 1.5 m |
+| No GPS, 3% drift, beacons + Kalman filter | −12% | 0 / 20 | 9 | 0.43 m |
+| No GPS, 10% drift, nothing to correct it | −28% | 0 / 20 | 16 | 4.9 m |
+| No GPS, 10% drift, beacons + Kalman filter | −34% | 0 / 20 | 20 | 1.2 m |
+| **No GPS, 10% drift, lidar + beacons + Kalman filter** | **−2.1%** (p = 0.001) | 3 / 17 | 1 | 0.10 m |
+| No GPS (3%, beacons) and no network | −10% | 0 / 20 | 7 | 0.40 m |
+| The same, without pheromone trails | −8.5% | 0 / 20 | 9 | 0.40 m |
+| **No GPS (3%, lidar + beacons) and no network** | **−2.0%** (p = 0.002) | 3 / 17 | 1 | 0.09 m |
+
+- **With lidar and beacons fused, losing GPS and the network costs about 2% of the oxide.** The loss is small but real: 17 of 20 mines did a little worse.
+- **Losing the network costs nothing measurable.** Our reading, not tested: in one small mine, robots meet often enough to pass the news on.
+- **Lidar makes the difference.** On rough ground (10% drift), adding it to the beacons recovered 47% more oxide, and more on all 20 mines. A cell is 0.5 m wide: with lidar 76% of readings were filed in the right cell, against 3% with beacons alone.
+- **On rough ground, beacons alone didn't help.** They cut the position error from 4.9 m to 1.2 m, but that is still two cells out, and the oxide was level with no correction at all (better on 9 of 20, p = 0.33). At 3% drift they did help (17 of 20).
+- **Pheromone trails still don't pay, even with no network** (10 of 20 mines each way, p = 0.99). We expected this to be where they would.
+
+What these runs leave out: dust (which shortens a real lidar's range), and drift in heading. Lidar without beacons wasn't run on the 20 mines. "No network" still shares a few things for simplicity, including the tunnel layout for route finding ([how_it_works §5](how_it_works.md#5-digital-pheromones-on-beacons-how-coordination-works-without-gps-or-radio)). The combined runs used 3% drift, not 10%.
+
 ### Step 12: is it worth digging any further? (pilot)
 
 Until now, a digger with no ore in reach always drove a search tunnel. With `weigh_the_bet` it compares the ore it can expect with the waste on the way, drives toward the best bet, and stops if none pays ([how_it_works §11](how_it_works.md#11-is-it-worth-digging-any-further)). A pilot on three mines at two vein widths, 5 days each. Each cell is the share of the ore metal mined, then tonnes of waste per tonne of ore:
@@ -541,10 +566,9 @@ So the barren share is the number to find a source for: how much of a real vein 
 
 - **Fix the head-on deadlock** between tethered diggers (step 9), then re-run the fragile mines and judge the fix on the worst case.
 - **A stopping rule** ([pilot](#step-12-is-it-worth-digging-any-further-pilot)). On the GIF's mine, oxide stops rising around day 5, but the swarm keeps driving barren exploration drifts for the rest of the fortnight. Stop exploring when the expected ore behind the next face no longer pays for breaking it. One framing: a newsvendor trade-off between the cost of stopping too early (ore left behind) and of mining too long (waste broken, robot-days).
-- **Step 11 results** (built, 20-mine batch running): swarm-only comms with no portal brain, and no GPS with beacons, lidar or both ([how_it_works §9](how_it_works.md#9-how-a-robot-knows-where-it-is-and-where-to-go)).
 - **Drill first, tunnel second.** Thin veins were [tested](#thinner-veins-tested) and the swarm loses to a crewed mine on waste. Waiting for 4 m probe holes made things worse in the [pilot](#step-12-is-it-worth-digging-any-further-pilot). Next: longer holes and holes from surface.
 - **A fairer crewed mine.** The crew's formula assumes the vein is already known. Charge it for its drilling, or give the swarm the same drilling.
-- **Dust.** Let digging shorten the lidar's range near the face, where beacons may earn their keep.
+- **Dust.** Let digging shorten the lidar's range near the face, where beacons may earn their keep. Then repeat the no-GPS, no-network runs at 10% drift.
 - **A harsher, honest plant:** hot acid leaching, with its heat and acid priced in (step 10).
 - **Firm up what still has no source:** barren share, pinch and swell, faults per slice.
 - **Playable demo on the realistic model.**

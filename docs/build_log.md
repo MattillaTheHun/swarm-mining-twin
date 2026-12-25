@@ -226,7 +226,12 @@ So we did three things:
 - Robots with no network: each has its own map and hears only who is in radio reach (`sim/knowledge.py`).
 - A robot inspector in the 3D view: why this rock, where it thinks it is, who it can hear, and its own map.
 
-**Learned so far** (single mines and short checks; the 20-mine batch decides):
+**Learned** (20 mines, 14 days; [full table](scale_sheet.md#step-11-no-gps-no-network-what-each-one-costs)):
+- **No GPS and no network cost about 2% of the oxide,** if the robots fuse lidar with beacons. With beacons alone the loss is 10–34%.
+- **A smaller error isn't always a useful one.** On rough ground beacons cut the position error to a quarter and the oxide didn't improve, because 1.2 m is still two cells out.
+- **Pheromones didn't pay even without a network.** We had expected that to be their moment.
+
+From single mines and short checks along the way:
 - **Lidar beats beacons here,** by about ten to one on rough ground, and beacons add little on top. We expected the pair to beat either alone. In short, twisty drifts there is nearly always a corner in view, so lidar's blind spot rarely bites.
 - **Check the confidence, not just the error.** The first lidar filter was accurate and still wrong about itself: 75% of true positions fell inside its 95% ellipse.
 - **Looking at the robots finds things.** The inspector showed both diggers idle on day 4. The cause was haulage: after a digging burst all four haulers ran flat out for a day while the muck backed up.
