@@ -466,6 +466,25 @@ Sim figures are medians over the 20 mines of step 9's default fleet unless noted
 - it borrows a silver mine's development ratio, which leaves out shafts already sunk
 - it treats ore and waste as equally dense
 
+### Thinner veins, tested
+
+The break-even above assumed the swarm's 1.9 t of waste would hold on thinner veins. It doesn't. Same 20 mines and 14 days, with only the vein width changed (`scripts/step10.py`; medians):
+
+| Median vein width | Waste per t of ore, at 80% of the metal | After 14 days | Crewed mine, 1.5 m stope | Crewed mine, 2.4 m stope | Mines that never reached 80% |
+|---|---|---|---|---|---|
+| 1.5 m (default) | 2.0 | 3.8 | 0.5 | 1.0 | 1 of 20 |
+| 1.0 m | 3.5 | 6.5 | 0.9 | 1.9 | 2 of 20 |
+| 0.7 m | not reached | 10.6 | 1.5 | 3.0 | 12 of 20 |
+| 0.5 m | not reached | 24.2 | 2.9 | 5.3 | 20 of 20 |
+
+**The swarm breaks more waste than a crewed mine at every width we tried.** It beat the 2.4 m stope on one mine in 20 at the two wider settings and on none at the thinner ones, and it never beat the 1.5 m stope. A narrower tunnel saves waste beside the vein, but a thinner vein also holds less ore per metre explored, and this swarm explores by digging. A first look at one mine (seed 1, 7 days) fits that: waste dug more than 1.5 m from any ore was 1.1 t per tonne of ore on default veins, 3.4 at 0.7 m and 8.8 at 0.5 m, against 0.8, 1.5 and 2.4 beside the ore.
+
+Two things to keep in mind:
+- The crewed figure assumes the crew already knows where the vein is, from drilling. It counts development tunnels, not the cost of finding the ore. The swarm's figure includes its search.
+- The crewed figure is a formula built on one silver mine's plan, not a simulation of a crew.
+
+So "less waste than a crewed mine" is **not** a claim this model supports today. The obvious next test is to find the vein with drill holes first and tunnel second, and to stop once the ore runs out.
+
 **About half of our waste comes after the job is done.** On the median mine, 48% of the waste is dug after 80% of the ore metal has reached the plant. Stopping there would cut waste from 3.9 t to 1.9 t per tonne of ore, at the price of the last fifth of the metal. Among the step 9 setups with tethered diggers, the best only reached 3.6 t (3 haulers). All-battery fleets dug less waste, but mostly because they mined far less.
 
 **Useful context, not modelled**
@@ -483,7 +502,7 @@ Sim figures are medians over the 20 mines of step 9's default fleet unless noted
 - **Fix the head-on deadlock** between tethered diggers (step 9), then re-run the fragile mines and judge the fix on the worst case.
 - **A stopping rule.** On the GIF's mine, oxide stops rising around day 5, but the swarm keeps driving barren exploration drifts for the rest of the fortnight. Stop exploring when the expected ore behind the next face no longer pays for breaking it. One framing: a newsvendor trade-off between the cost of stopping too early (ore left behind) and of mining too long (waste broken, robot-days).
 - **Step 11 results** (built, 20-mine batch running): swarm-only comms with no portal brain, and no GPS with beacons, lidar or both ([how_it_works §9](how_it_works.md#9-how-a-robot-knows-where-it-is-and-where-to-go)).
-- **Test the case the project is about:** veins under 1 m wide, against the break-even in step 10.
+- **Drill first, tunnel second.** Thin veins were [tested](#thinner-veins-tested) and the swarm loses to a crewed mine on waste. Try mapping with probe and surface holes before driving any exploration tunnel.
 - **A harsher, honest plant:** hot acid leaching, with its heat and acid priced in (step 10).
 - **Firm up what still has no source:** barren share, pinch and swell, faults per slice.
 - **Playable demo on the realistic model.**
