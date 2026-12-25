@@ -97,6 +97,8 @@ class SwarmManager:
             if choice is None:
                 if not in_yard:
                     self.send_home(robot, charge=False)
+                elif cfg.scout_tops_up and robot.battery < 95.0:
+                    self.send_home(robot, charge=True)
                 return
             face, path, cells = choice
             robot.target_face, robot.probe, robot.probe_progress = face, cells, 0

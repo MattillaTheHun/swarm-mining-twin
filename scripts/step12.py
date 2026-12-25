@@ -8,6 +8,8 @@ Same 20 mines and 14 days as step 10, at the default vein width and a thin one (
 - bet_wait  the bet, but it also waits while the scouts still have holes worth drilling
 - perfect   the bet with a perfect map: nobody has this, it shows what the best possible survey could save
 - lean, lean_aim, lean_perfect      step 13: bet_wait and perfect without the old look-ahead rule
+- top_up, holes_8m                 step 14: lean_aim with scouts that top up their battery, then with 8 m holes
+- surface_*                        step 14: lean_aim with a surface hole every 15 or 5 m along each vein first
 
     venv/bin/python scripts/step12.py               # 200 runs
     venv/bin/python scripts/step12.py --report
@@ -37,6 +39,13 @@ RULES = {"base": {}, "bet": dict(weigh_the_bet=True), "bet3": dict(weigh_the_bet
          "lean": dict(weigh_the_bet=True, survey_first=True, lookahead_discount=0.0),
          "lean_aim": dict(weigh_the_bet=True, survey_first=True, lookahead_discount=0.0, aim_at_ore=True),
          "lean_perfect": dict(weigh_the_bet=True, perfect_map=True, lookahead_discount=0.0, aim_at_ore=True)}
+# step 14: can better drilling, not tunnelling, find the vein? All on top of lean_aim, whose holes are 4 m.
+# No 15 m probe holes: one would take 90% of a scout's battery, so it could never drill it and get home
+TOP_UP = dict(RULES["lean_aim"], scout_tops_up=True)
+RULES.update({"top_up": TOP_UP, "holes_8m": dict(TOP_UP, probe_len_cells=16),
+              "surface_15m": dict(RULES["lean_aim"], surface_hole_spacing_m=15.0),
+              "surface_5m": dict(RULES["lean_aim"], surface_hole_spacing_m=5.0),
+              "surface_5m_8m": dict(TOP_UP, surface_hole_spacing_m=5.0, probe_len_cells=16)})
 WIDTHS = {"default": {}, "thin": dict(vein_sigma=0.55)}
 MARKS = (50, 80)        # % of the ore metal broken
 
@@ -76,7 +85,7 @@ def report(out):
         r = json.loads(f.read_text())
         res[(r["width"], r["rule"], r["seed"])] = r
     per = lambda r: r["waste_cells"] / r["ore_cells"] if r["ore_cells"] else np.inf     # noqa: E731
-    print(f"{'vein':8s} {'rule':12s} {'mines':>5s} {'metal':>6s} {'waste/ore':>9s} {'@50%':>6s} {'@80%':>6s} {'day@80%':>7s} "
+    print(f"{'vein':8s} {'rule':20s} {'mines':>5s} {'metal':>6s} {'waste/ore':>9s} {'@50%':>6s} {'@80%':>6s} {'day@80%':>7s} "
           f"{'<80%':>4s} {'last dig':>8s} {'oxide':>6s} {'less waste than base':>21s}")
     for w in WIDTHS:
         for k in RULES:
@@ -89,7 +98,7 @@ def report(out):
             a, b = np.array([per(r) for r in R]), np.array([per(r) for r in B])
             ok = np.isfinite(a) & np.isfinite(b)
             p = wilcoxon(a[ok], b[ok]).pvalue if k != "base" and ok.sum() > 5 and np.any(a[ok] != b[ok]) else 1.0
-            print(f"{w:8s} {k:12s} {len(R):5d} {np.median([r['metal_pct'] for r in R]):5.0f}% {np.median(a):9.2f} "
+            print(f"{w:8s} {k:20s} {len(R):5d} {np.median([r['metal_pct'] for r in R]):5.0f}% {np.median(a):9.2f} "
                   f"{mark(50, 'waste_per_ore'):6.2f} {mark(80, 'waste_per_ore'):6.2f} {mark(80, 'day'):7.1f} "
                   f"{sum(r['at']['80'] is None for r in R):4d} {np.median([r['last_dig_day'] for r in R]):8.1f} "
                   f"{np.median([r['oxide_kg'] for r in R]):6.0f} {int((a < b).sum()):6d} of {len(R)}, p={p:.3f}")

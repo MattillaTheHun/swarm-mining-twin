@@ -717,3 +717,17 @@ def test_without_look_ahead_the_swarm_stops_shaving_barren_rock_beside_the_vein(
         assert (dug & ore).sum() > 20
         waste[ahead] = (dug & ~ore).sum() / (dug & ore).sum()
     assert waste[0.0] < 0.6 * waste[0.8]
+
+
+def test_a_scout_that_cannot_afford_its_next_hole_tops_up():
+    waiting = {}
+    for tops_up in (False, True):
+        cfg = SimConfig.realistic(seed=5, ticks=1000, weigh_the_bet=True, survey_first=True, lookahead_discount=0.0,
+                                  aim_at_ore=True, probe_len_cells=16, scout_tops_up=tops_up)
+        sim = Simulation(cfg, record_frames=False)
+        n = 0
+        for _ in range(cfg.ticks):
+            sim.step()
+            n += sum(r.role == "scout" and r.state.name == "IDLE" and r.battery < 90 for r in sim.robots)
+        waiting[tops_up] = n
+    assert waiting[True] < 0.5 * waiting[False]

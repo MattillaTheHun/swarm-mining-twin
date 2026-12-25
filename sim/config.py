@@ -191,6 +191,7 @@ class SimConfig:
     gamma_count_rel: float = 0.05     # counting noise of a 1-minute count
     gamma_spread_rel: float = 0.30    # one cell vs the footprint average it shares
     probe_len_cells: int = 8          # 4 m probe hole
+    scout_tops_up: bool = False       # step 14: a scout at the base that can't afford its next hole charges, not waits
     probe_ticks_per_cell: int = 4     # ~30 min per hole
     probe_kwh_per_cell: float = 0.12  # ~1 kWh per hole
     probe_smear: tuple = (0.2, 0.6, 0.2)   # cuttings mix with the intervals either side
