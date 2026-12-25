@@ -15,7 +15,7 @@ signal dumped(pos: Vector3)
 const MAX_CHUNKS := 300
 const NEAR := 14.0                      # metres from the camera: further off, stones are a few pixels, so only heaps show
 const SETTLE_S := 4.0                   # seconds a piece may tumble before it is locked in place
-const SLAB := Vector3(0.46, 0.66, 0.24)    # the half cell still standing when the digger breaks through
+const SLAB := Vector3(0.5, 0.69, 0.25)    # the half cell still standing when the digger breaks through
 
 var rp: Replay
 var world: World
@@ -30,8 +30,6 @@ var chips := {}                        # robot index -> GPUParticles3D
 var _falling: Array = []              # [body, seconds since it was let go]
 var _held: Array = []                  # [body, seconds until it lets go, velocity]: a cracked slab still standing
 var _growing := {}                     # Vector2i -> [tonnes before, tonnes now, grade, seconds]: heaps building up
-var grain_tex: ImageTexture
-var grain_nrm: ImageTexture
 var piles := {}                        # Vector2i -> [tonnes, grade] (from the log)
 var mound_mm: MultiMesh
 var mound_index := {}                  # Vector2i -> instance id
@@ -134,44 +132,12 @@ func _rock_mat(col: Color, emit := 0.0) -> StandardMaterial3D:
 func _make_materials() -> void:
 	mats.waste = _rock_mat(Color(0.30, 0.31, 0.33))
 	mats.margin = _rock_mat(Color(0.42, 0.34, 0.22))
-	mats.ore = _rock_mat(Color(0.60, 0.42, 0.13), 0.08)
-	mats.rich = _rock_mat(Color(0.85, 0.6, 0.16), 0.35)
-
-
-func _make_grain() -> void:
-	var nz := FastNoiseLite.new()
-	nz.seed = 11
-	nz.frequency = 0.03
-	nz.fractal_octaves = 5
-	var img := nz.get_seamless_image(256, 256)
-	img.convert(Image.FORMAT_RGB8)
-	var bump := img.duplicate() as Image
-	bump.bump_map_to_normal_map(3.0)
-	for y in img.get_height():          # keep only a faint mottling, so the pieces read as stone, not granite tile
-		for x in img.get_width():
-			var k := 0.8 + 0.3 * (img.get_pixel(x, y).r - 0.35)
-			img.set_pixel(x, y, Color(k, k, k))
-	img.generate_mipmaps()
-	bump.generate_mipmaps()
-	grain_tex = ImageTexture.create_from_image(img)
-	grain_nrm = ImageTexture.create_from_image(bump)
-
-
-func _slab_mat(i: int) -> StandardMaterial3D:
-	## Fresh broken rock from cell i: the wall's own colour with a mineral grain; ore keeps its amber glint.
-	if grain_tex == null:
-		_make_grain()
-	var g := rp.grade[i]
-	var m := StandardMaterial3D.new()
-	var c := world.rock_color(i, rng)
-	m.albedo_color = (c.lerp(_mat_for(g).albedo_color, 0.1) if g >= rp.cutoff else c.lightened(0.08))
-	m.albedo_texture = grain_tex
-	m.normal_enabled = true
-	m.normal_texture = grain_nrm
-	m.uv1_triplanar = true
-	m.uv1_scale = Vector3.ONE * 3.0
-	m.roughness = 0.9
-	return m
+	mats.ore = _rock_mat(Color(0.43, 0.345, 0.21))
+	mats.rich = _rock_mat(Color(0.56, 0.43, 0.21))
+	mats.piece = ShaderMaterial.new()        # pieces off the face wear the wall's own surface
+	mats.piece.shader = load("res://shaders/rock_piece.gdshader")
+	for k in ["rock_tex", "grade_max", "cutoff", "block_h", "grid", "cell", "open_tex"]:
+		mats.piece.set_shader_parameter(k, world.rock_mat.get_shader_parameter(k))
 
 
 func _mat_for(grade: float) -> StandardMaterial3D:
@@ -804,19 +770,20 @@ func _break_cell(face: Vector2i, pile: Vector2i, recent: bool) -> void:
 
 func _collapse(face: Vector2i, pile: Vector2i, weak: float) -> void:
 	## The slab left standing cracks into pieces that fit together, then comes down toward the digger.
-	var i := rp.idx(face.x, face.y)
-	var from: Vector2i = rp.cuts[i][2] if rp.cuts.has(i) else pile
+	var from: Vector2i = rp.cuts.get(rp.idx(face.x, face.y), [0, 0, pile])[2]
 	var back := world.cell_pos(from.x, from.y) - world.cell_pos(face.x, face.y)
 	back = back.normalized() if back.length() > 0.01 else Vector3.BACK
-	var basis := Basis(Vector3.UP, atan2(back.x, back.z))        # the pattern's +Z faces the digger
-	var ctr := world.cell_pos(face.x, face.y, SLAB.y * 0.5 + 0.02) - back * rp.cell * 0.25
+	var yaw := atan2(back.x, back.z)
+	var basis := Basis(Vector3.UP, yaw)        # the pattern's +Z faces the digger
+	var ctr := world.cell_pos(face.x, face.y, SLAB.y * 0.5 + 0.005) - back * rp.cell * 0.25
 	var set_name := "weak" if weak > 0.66 else ("mid" if weak > 0.33 else "hard")
 	var pattern: Array = slabs[set_name][rng.randi() % slabs[set_name].size()]
-	var mat := _slab_mat(i)
 	for p in pattern:
 		var c: Vector3 = p.center
-		var body := _add_body(p.mesh, p.points, mat, 1.0, pile)
+		var body := _add_body(p.mesh, p.points, mats.piece, 1.0, pile)
 		body.global_transform = Transform3D(basis, ctr + basis * c)
+		var at := body.global_position
+		(body.get_child(0) as MeshInstance3D).set_instance_shader_parameter("rest", Vector4(at.x, at.y, at.z, yaw))
 		body.freeze = true
 		# the front of the slab lets go first, the back leans on it a moment longer
 		var wait := 0.04 + 0.24 * (0.5 - c.z / SLAB.z) + rng.randf_range(0.0, 0.12)

@@ -193,13 +193,16 @@ func _make_robot(role: String, id: int) -> Dictionary:
 	# headlamp
 	var head := SpotLight3D.new()
 	head.position = Vector3(0, 0.2, -0.2)
-	head.spot_range = 2.5
-	head.spot_angle = 38.0
-	head.spot_angle_attenuation = 2.0
-	head.spot_attenuation = 1.6
-	head.light_energy = 0.55
+	head.spot_range = 4.5
+	head.spot_angle = 42.0
+	head.spot_angle_attenuation = 1.2
+	head.spot_attenuation = 1.3
+	head.light_energy = 1.6
+	head.light_volumetric_fog_energy = 2.5
+	head.shadow_bias = 0.02
 	head.light_color = Color(1.0, 0.95, 0.85)
 	body.add_child(head)
+	v["head"] = head
 	# floating tag (labels layer)
 	var tag := Label3D.new()
 	tag.text = "%s%d" % [ROLE_TAG.get(role, "?"), id]
@@ -245,7 +248,18 @@ func _along(v: Dictionary, f: float) -> Vector3:
 	return pts[-1]
 
 
+func _update_lamps() -> void:
+	## Only lamps near the camera cast shadows: each one costs a render of the rock around it.
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	for v in views:
+		var near: float = cam.global_position.distance_to((v.root as Node3D).global_position)
+		(v.head as SpotLight3D).shadow_enabled = near < 6.0
+
+
 func update(t: float, speed: float, delta: float) -> void:
+	_update_lamps()
 	var t0 := int(floor(t))
 	var f := t - float(t0)
 	var rows0: Array = rp.robots_at(t0)
@@ -319,7 +333,7 @@ func update(t: float, speed: float, delta: float) -> void:
 			ld.scale = Vector3(1, maxf(pct, 0.15), 1)
 			var ore := float(b[6]) / 100.0 >= rp.cutoff
 			var lm: StandardMaterial3D = v.load_mat
-			lm.albedo_color = Color(0.62, 0.43, 0.12) if ore else Color(0.3, 0.3, 0.31)
+			lm.albedo_color = Color(0.45, 0.355, 0.21) if ore else Color(0.3, 0.3, 0.31)
 		v["act"] = act
 		v["cell"] = cb
 		v["load_pct"] = float(b[5])
@@ -348,28 +362,42 @@ func work_point(v: Dictionary) -> Vector3:
 	return root.global_position + root.global_transform.basis * Vector3(0, 0.15, -0.36)
 
 
-static var _hazard_trim: StandardMaterial3D
+static var _worn := {}       # material name -> ShaderMaterial, shared by all robots
+
+# how each painted or bare part wears: [colour, metal, roughness, stripes, chips, dust]
+const WEAR := {
+	"hull_gunmetal": [Color(0.27, 0.285, 0.30), 0.45, 0.5, 0.0, 0.55, 0.65],
+	"plate_blackened": [Color(0.12, 0.125, 0.135), 0.5, 0.5, 0.0, 0.5, 0.6],
+	"paint_yellow": [Color(0.66, 0.46, 0.10), 0.1, 0.55, 0.0, 0.7, 0.6],
+	"trim_hazard": [Color(0.66, 0.46, 0.10), 0.1, 0.55, 1.0, 0.7, 0.55],
+	"hazard_decal": [Color(0.66, 0.46, 0.10), 0.1, 0.55, 1.0, 0.75, 0.6],
+	"brass": [Color(0.36, 0.29, 0.16), 0.8, 0.45, 0.0, 0.3, 0.6],
+	"rubber": [Color(0.11, 0.108, 0.105), 0.0, 0.85, 0.0, 0.0, 0.8],
+	"steel": [Color(0.50, 0.51, 0.52), 0.85, 0.35, 0.0, 0.2, 0.45],
+	"dark_steel": [Color(0.20, 0.205, 0.21), 0.8, 0.42, 0.0, 0.3, 0.55],
+	"cable_orange": [Color(0.62, 0.26, 0.10), 0.0, 0.7, 0.0, 0.0, 0.55],
+}
 
 
 static func dress(model: Node) -> void:
-	## Paint yellow-and-black hazard stripes on every part exported with the "trim_hazard" material.
-	## Object-space triplanar mapping, so the stripes fit any part and travel with the robot.
-	if _hazard_trim == null:
-		var img := Image.create(32, 32, false, Image.FORMAT_RGB8)
-		for y in 32:
-			for x in 32:
-				img.set_pixel(x, y, Color(0.98, 0.70, 0.1) if ((x + y) / 8) % 2 == 0 else Color(0.03, 0.03, 0.035))
-		_hazard_trim = StandardMaterial3D.new()
-		_hazard_trim.albedo_texture = ImageTexture.create_from_image(img)
-		_hazard_trim.uv1_triplanar = true
-		_hazard_trim.uv1_scale = Vector3(14, 14, 14)
-		_hazard_trim.roughness = 0.5
-		_hazard_trim.metallic = 0.2
+	## Swap the clean model materials for worn ones; lamps, lenses and status strips keep their own.
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var m: Mesh = (mi as MeshInstance3D).mesh
 		if m == null:
 			continue
 		for k in m.get_surface_count():
 			var sm := m.surface_get_material(k)
-			if sm != null and sm.resource_name.begins_with("trim_hazard"):
-				(mi as MeshInstance3D).set_surface_override_material(k, _hazard_trim)
+			if sm == null:
+				continue
+			for name in WEAR:
+				if sm.resource_name.begins_with(name):
+					if not _worn.has(name):
+						var w: Array = WEAR[name]
+						var mat := ShaderMaterial.new()
+						mat.shader = load("res://shaders/worn_metal.gdshader")
+						var keys := ["tint", "metal", "rough", "stripes", "chips", "dust_amt"]
+						for j in keys.size():
+							mat.set_shader_parameter(keys[j], w[j])
+						_worn[name] = mat
+					(mi as MeshInstance3D).set_surface_override_material(k, _worn[name])
+					break

@@ -10,15 +10,13 @@ static func slab(rng: RandomNumberGenerator, size: Vector3, n: int) -> Array:
 	var seeds: Array[Vector3] = []
 	for k in n:
 		seeds.append(Vector3(rng.randf_range(-h.x, h.x), rng.randf_range(-h.y, h.y), rng.randf_range(-h.z, h.z)))
-	# the slab's own outside: box sides knocked slightly askew and corners broken off, so it never reads as a box
-	var skin: Array[Plane] = [Plane(Vector3.DOWN, h.y)]
-	for s in [[Vector3.RIGHT, h.x], [Vector3.LEFT, h.x], [Vector3.UP, h.y], [Vector3.BACK, h.z], [Vector3.FORWARD, h.z]]:
-		var tilt := Vector3(rng.randf_range(-0.16, 0.16), rng.randf_range(-0.16, 0.16), rng.randf_range(-0.16, 0.16))
-		skin.append(Plane((s[0] + tilt).normalized(), s[1] * rng.randf_range(0.92, 1.0)))
-	for sx in [-1.0, 1.0]:
-		for sy in [0.0, 1.0]:
-			var nrm := Vector3(sx, sy * rng.randf_range(0.4, 1.0), rng.randf_range(0.5, 1.0)).normalized()
-			skin.append(Plane(nrm, nrm.abs().dot(h) * rng.randf_range(0.72, 0.85)))
+	# the slab's own outside fills the half cell, so it takes the wall's place without a gap; only the edges
+	# facing the digger (+Z) are knocked off, like the rounded wall it replaces
+	var skin: Array[Plane] = [Plane(Vector3.DOWN, h.y), Plane(Vector3.UP, h.y), Plane(Vector3.RIGHT, h.x),
+		Plane(Vector3.LEFT, h.x), Plane(Vector3.BACK, h.z), Plane(Vector3.FORWARD, h.z)]
+	for nrm in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(0, 1, 1)]:
+		var d: Vector3 = (nrm + Vector3(0, rng.randf_range(-0.2, 0.2), 0)).normalized()
+		skin.append(Plane(d, d.abs().dot(h) * rng.randf_range(0.86, 0.94)))
 	var out: Array = []
 	for k in n:
 		var planes: Array[Plane] = skin.duplicate()

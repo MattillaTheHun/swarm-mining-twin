@@ -369,30 +369,46 @@ func _build_floor_and_base() -> void:
 	fcol.shape = plane
 	floor_body.add_child(fcol)
 	add_child(floor_body)
-	# pedestal: the diorama sits on a dark steel base with a thin safety-amber trim
-	var base := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(size.x + 0.8, 0.7, size.y + 0.8)
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.075, 0.078, 0.085)
-	steel.metallic = 0.6
-	steel.roughness = 0.45
-	bm.material = steel
-	base.mesh = bm
-	base.position = center() + Vector3(0, -0.351, 0)
-	add_child(base)
-	var trim := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(size.x + 0.84, 0.04, size.y + 0.84)
-	var amber := StandardMaterial3D.new()
-	amber.albedo_color = Color(0.98, 0.70, 0.10)
-	amber.emission_enabled = true
-	amber.emission = Color(0.98, 0.62, 0.08)
-	amber.emission_energy_multiplier = 0.6
-	tm.material = amber
-	trim.mesh = tm
-	trim.position = center() + Vector3(0, -0.12, 0)
-	add_child(trim)
+	_build_rock_body(size)
+
+
+const BODY_DEPTH := 3.2
+
+
+func _build_rock_body(size: Vector2) -> void:
+	## The slice is cut out of a mountain, so it stands on a thick block of torn rock (looks only: the model
+	## is one level deep). The shader breaks the faces up, using the same function as the slice's own edge.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ys: Array = [0.0]
+	for k in 16:
+		ys.append(-BODY_DEPTH * (k + 1) / 16.0)
+	for side in 4:
+		var a: Vector2 = [Vector2(0, size.y), size, Vector2(size.x, 0), Vector2.ZERO][side]
+		var b: Vector2 = [size, Vector2(size.x, 0), Vector2.ZERO, Vector2(0, size.y)][side]
+		var n := int(a.distance_to(b) / 0.2)
+		var inward := (size * 0.5 - (a + b) * 0.5).normalized() * 0.02
+		for k in n:
+			var p := a.lerp(b, float(k) / n)
+			var q := a.lerp(b, float(k + 1) / n)
+			_quad(st, p + inward, q + inward, p, q, 0.0, 0.0)          # a lip that closes the gap to the drift floor
+			for j in 16:
+				_quad(st, p, q, p, q, ys[j], ys[j + 1])
+	var mat: ShaderMaterial = rock_mat.duplicate()
+	mat.set_shader_parameter("body", 1.0)
+	st.set_material(mat)
+	var mi := MeshInstance3D.new()
+	mi.name = "RockBody"
+	mi.mesh = st.commit()
+	mi.custom_aabb = AABB(Vector3(-2, -BODY_DEPTH, -2), Vector3(size.x + 4, BODY_DEPTH + 1, size.y + 4))
+	add_child(mi)
+
+
+func _quad(st: SurfaceTool, a: Vector2, b: Vector2, c: Vector2, d: Vector2, y0: float, y1: float) -> void:
+	var v := [Vector3(a.x, y0, a.y), Vector3(b.x, y0, b.y), Vector3(c.x, y1, c.y), Vector3(d.x, y1, d.y)]
+	for k in [0, 1, 2, 1, 3, 2]:
+		st.set_normal(Vector3.UP)
+		st.add_vertex(v[k])
 
 
 func _build_portal() -> void:
@@ -454,14 +470,14 @@ func _build_portal() -> void:
 	# the surface: a raised pad where the decline comes out, with the plant on it
 	var pad := MeshInstance3D.new()
 	var padm := BoxMesh.new()
-	padm.size = Vector3(4.2, 1.52, 4.6)
+	padm.size = Vector3(4.2, 0.78 + BODY_DEPTH, 4.6)
 	var padmat := StandardMaterial3D.new()
 	padmat.albedo_color = Color(0.085, 0.088, 0.095)
 	padmat.metallic = 0.5
 	padmat.roughness = 0.5
 	padm.material = padmat
 	pad.mesh = padm
-	pad.position = Vector3(e.x - 2.95 - 2.1, 0.78 - 0.76, e.z - 0.9)
+	pad.position = Vector3(e.x - 2.95 - 2.1, 0.78 - (0.78 + BODY_DEPTH) * 0.5, e.z - 0.9)
 	pad.name = "SurfacePad"
 	add_child(pad)
 	var edge := MeshInstance3D.new()
@@ -469,12 +485,10 @@ func _build_portal() -> void:
 	edm.size = Vector3(4.24, 0.04, 4.64)
 	var amber_edge := StandardMaterial3D.new()
 	amber_edge.albedo_color = Color(0.98, 0.70, 0.10)
-	amber_edge.emission_enabled = true
-	amber_edge.emission = Color(0.98, 0.62, 0.08)
-	amber_edge.emission_energy_multiplier = 0.6
+	amber_edge.roughness = 0.7
 	edm.material = amber_edge
 	edge.mesh = edm
-	edge.position = pad.position + Vector3(0, 0.76 - 0.12, 0)
+	edge.position = Vector3(pad.position.x, 0.66, pad.position.z)
 	add_child(edge)
 func ramp_top(e: Vector3, x: float) -> float:
 	## Height of the decline's road surface at world x.
@@ -672,7 +686,7 @@ void fragment() {
 	smat.set_shader_parameter("center", center())
 	fm.material = smat
 	floor.mesh = fm
-	floor.position = center() + Vector3(0, -0.72, 0)
+	floor.position = center() + Vector3(0, -BODY_DEPTH + 0.02, 0)
 	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(floor)
 

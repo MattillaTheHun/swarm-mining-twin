@@ -119,14 +119,14 @@ func _setup_environment() -> void:
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color(0.02, 0.021, 0.024)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.55, 0.6, 0.7)
-	e.ambient_light_energy = 0.2
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 1.0
+	e.ambient_light_color = Color(0.62, 0.62, 0.64)
+	e.ambient_light_energy = 0.16
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	e.tonemap_exposure = 1.75
 	e.glow_enabled = true
-	e.glow_intensity = 0.7
-	e.glow_bloom = 0.08
-	e.glow_hdr_threshold = 0.9
+	e.glow_intensity = 0.45
+	e.glow_bloom = 0.02
+	e.glow_hdr_threshold = 1.2
 	e.ssao_enabled = true
 	e.ssao_radius = 0.6
 	e.ssao_intensity = 1.6
@@ -134,14 +134,22 @@ func _setup_environment() -> void:
 	e.ssr_max_steps = 48
 	e.ssr_depth_tolerance = 0.3
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.06
-	e.adjustment_saturation = 1.05
+	e.adjustment_contrast = 1.12
+	e.adjustment_saturation = 1.08
+	# dusty air: headlamps show as beams
+	e.volumetric_fog_enabled = true
+	e.volumetric_fog_density = 0.008
+	e.volumetric_fog_albedo = Color(0.75, 0.70, 0.62)
+	e.volumetric_fog_length = 40.0
+	e.volumetric_fog_ambient_inject = 0.0
+	e.volumetric_fog_sky_affect = 0.0
 	env.environment = e
 	add_child(env)
 	var key := DirectionalLight3D.new()
 	key.name = "KeyLight"
-	key.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(-62.0), 0)
-	key.light_energy = 1.55
+	key.rotation = Vector3(deg_to_rad(-33.0), deg_to_rad(-62.0), 0)
+	key.light_energy = 1.7
+	key.light_volumetric_fog_energy = 0.15
 	key.light_color = Color(1.0, 0.95, 0.88)
 	key.shadow_enabled = true
 	key.directional_shadow_max_distance = 60.0
@@ -149,8 +157,10 @@ func _setup_environment() -> void:
 	var fill := DirectionalLight3D.new()
 	fill.name = "FillLight"
 	fill.rotation = Vector3(deg_to_rad(-30.0), deg_to_rad(140.0), 0)
-	fill.light_energy = 0.25
-	fill.light_color = Color(0.6, 0.72, 1.0)
+	fill.light_energy = 0.22
+	fill.light_color = Color(0.80, 0.86, 1.0)
+	fill.light_specular = 0.0
+	fill.light_volumetric_fog_energy = 0.0
 	add_child(fill)
 
 

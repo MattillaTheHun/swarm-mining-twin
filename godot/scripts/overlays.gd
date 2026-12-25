@@ -4,7 +4,7 @@ extends Node3D
 ##  beacons + pheromone glow · radio links (and cut-off beacons) · probe holes · tether cables ·
 ##  the swarm's belief map and uncertainty fog (painted onto the rock by the rock shader).
 
-const CABLE_COL := Color("#e8611a")
+const CABLE_COL := Color("#a8481c")
 const LINK_COL := Color(0.35, 0.85, 1.0)
 
 var rp: Replay

@@ -60,7 +60,7 @@ func build(font: Font) -> void:
 		var ld := inst.find_child("load", true, false)
 		if ld:
 			var lm := StandardMaterial3D.new()
-			lm.albedo_color = Color(0.62, 0.43, 0.12)
+			lm.albedo_color = Color(0.45, 0.355, 0.21)
 			lm.roughness = 0.9
 			(ld as MeshInstance3D).material_override = lm
 		var title := Label3D.new()

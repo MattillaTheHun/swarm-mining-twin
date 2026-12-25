@@ -40,10 +40,9 @@ void fragment() {
 	float grit = vnoise(p * 40.0);
 	vec3 col = vec3(0.15, 0.142, 0.132) * (0.65 + 0.7 * m) * mix(1.0, 0.8 + 0.4 * grit, fine);
 	col = mix(col, vec3(0.04, 0.038, 0.036), smoothstep(0.7, 0.85, vnoise(p * 23.0 + 9.0)) * fine * 0.6);   // dark chips
-	float water = smoothstep(0.6, 0.68, fbm(p * 0.9 + vec3(3.0, 0.0, 7.0)));
+	float water = smoothstep(0.66, 0.72, fbm(p * 0.9 + vec3(3.0, 0.0, 7.0)));
 	col *= 1.0 - 0.45 * water;
 	float hgt = (m - 0.5) * 0.006 + (grit - 0.5) * 0.002 * fine;
-	hgt *= 1.0 - water;
 	vec3 dpdx = dFdx(VERTEX);
 	vec3 dpdy = dFdy(VERTEX);
 	vec3 n = NORMAL;
@@ -51,8 +50,8 @@ void fragment() {
 	vec3 r2 = cross(n, dpdx);
 	float det = dot(dpdx, r1);
 	vec3 grad = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2);
-	NORMAL = normalize(abs(det) * n - grad);
+	NORMAL = normalize(mix(normalize(abs(det) * n - grad), n, water));
 	ALBEDO = pow(col, vec3(2.2));
-	ROUGHNESS = mix(0.92, 0.08, water);
-	SPECULAR = mix(0.4, 0.7, water);
+	ROUGHNESS = mix(0.95, 0.35, water);
+	SPECULAR = mix(0.3, 0.25, water);
 }
