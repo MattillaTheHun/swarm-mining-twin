@@ -61,6 +61,7 @@ class SimConfig:
     resolve_cycles: bool = False      # realism: a ring of 3+ robots each waiting on the next all step at once
     swap_relocating: bool = False     # step 10 fix: a digger re-routing its cable still lets a head-on robot past.
                                       # Off reproduces steps 1-9, where two such diggers could block a drift for good
+    ring_relocating: bool = False     # step 11 fix: the same digger can also take part in clearing a ring of robots
 
     # --- sensing & GP belief --------------------------------------------
     sensor_range: float = 2.0         # cells
@@ -211,6 +212,14 @@ class SimConfig:
     comms: str = "ideal"              # "ideal": every reading reaches the shared map at once |
                                       # "portal": readings travel over the beacon mesh to the portal's map;
                                       # a robot out of contact holds its readings and decides on its last copy
+    # knowing where you are (step 11): no GPS underground
+    localization: str = "perfect"     # "perfect" | "dead_reckoning" | "beacons" (dead reckoning + Kalman fixes)
+    drift_pct: float = 3.0            # wheels + gyro: typical miss, % of distance driven (0.6-2.3% on firm ground,
+    drift_ref_m: float = 50.0         # ... 10%+ for wheels alone on rough ground), at this distance
+    range_sd_m: float = 0.15          # UWB ranging error, clear line of sight (estimate: cm in labs, dm in mines)
+    proximity_sd_m: float = 0.20      # fix when passing right over a beacon (estimate)
+    max_anchors: int = 4              # beacons ranged to per fix
+    position_grade_logsd: float = 1.2     # how much log-grade varies near ore (measured on the generated mines)
 
     def to_dict(self):
         return asdict(self)

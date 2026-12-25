@@ -251,6 +251,10 @@ class SwarmManager:
         if robot.view is not None:      # step 7: out of contact, it decides from the map it last received
             vm, dig_ticks = robot.view["value_maps"], robot.view["dig"]
             sim.stale_decisions += 1
+        if sim.loc is not None:         # step 11: it reads the map where it thinks each face is
+            keys = (key, key + "_grade", "scout")
+            *maps, dig_ticks = sim.loc.at_true(*(vm[k] for k in keys), dig_ticks, robot=robot)
+            vm = dict(zip(keys, maps))
         score = vm[key] - cfg.travel_weight * np.where(np.isfinite(travel), travel, 0)
         smell = cfg.pheromone_weight * sim.beacons.field(sim.tick)
         score = score + smell
@@ -314,6 +318,8 @@ class SwarmManager:
         if robot.view is not None:      # step 7: out of contact, it decides from the map it last received
             mean, std = robot.view["mean"], robot.view["std"]
             sim.stale_decisions += 1
+        if sim.loc is not None:
+            mean, std = sim.loc.at_true(mean, std, robot=robot)
         worth = np.where(mean + cfg.kappa_scout * std >= cfg.cutoff_grade, std, 0.0)
         worth[sim.sensing.probed] = 0.0
         drill_pct = cfg.probe_len_cells * cfg.probe_kwh_per_cell * 100.0 / cfg.battery_kwh
@@ -396,6 +402,8 @@ class SwarmManager:
             elif r.blocked >= cfg.replan_after:
                 self._replan(r, occupied)
         if cfg.resolve_cycles:
+            if cfg.ring_relocating:         # a digger re-routing its cable can still shuffle round with the rest
+                movers = movers + [r for r in sim.robots if r.relocate > 0 and r.path and not r.moved and r not in movers]
             self._rotate_cycles(movers, occupied)
 
     def _rotate_cycles(self, movers, occupied):

@@ -489,3 +489,54 @@ def test_diggers_rerouting_cables_do_not_block_a_drift_forever(fix):
             r.relocate = max(r.relocate - 1, 0)
         sim.swarm.move_all()
     assert (a.pos[1] > b.pos[1]) == fix                    # past each other only with the fix
+
+
+# --- step 11: robots that have to work out where they are ----------------------------------------
+def test_kalman_gain_is_the_whiteboard_formula():
+    """One axis, one range: new doubt must be (1 - K) P with K = P / (P + R)."""
+    sim, m = _toy_mine(localization="beacons", drift_pct=0.0, range_sd_m=0.2)
+    row, c0 = m.entrance
+    m.tunnel[row, c0:40] = True
+    r, loc = sim.robots[0], sim.loc
+    sim.beacons.pos = np.zeros((0, 2))              # only the surveyed portal radio is left to range to
+    r.pos = (row, c0 + 20)
+    loc.err[0], loc.P[0] = (0.0, 0.5), np.diag([0.09, 0.09])
+    loc.correct(r)
+    k = 0.09 / (0.09 + 0.2 ** 2)
+    assert np.isclose(loc.P[0][1, 1], (1 - k) * 0.09)       # along the drift: sharper
+    assert np.isclose(loc.P[0][0, 0], 0.09)                 # across it: a range says nothing
+
+
+def test_beacon_fixes_keep_robots_in_step_with_the_map():
+    """Rough ground (10% drift): beacon fixes must cut the error, and each robot's own doubt must be fair."""
+    out = {}
+    for mode in ("dead_reckoning", "beacons"):
+        sim = Simulation(SimConfig.realistic(seed=5, ticks=900, localization=mode, drift_pct=10.0), record_frames=False)
+        sim.run()
+        out[mode] = sim.loc.summary()
+        assert out[mode]["within_95pct_ellipse_pct"] > 80
+    assert out["beacons"]["error_vs_swarm_map_m"] < 0.6 * out["dead_reckoning"]["error_vs_swarm_map_m"], out
+
+
+def test_localization_run_is_repeatable():
+    runs = [Simulation(SimConfig.realistic(seed=5, ticks=1000, localization="beacons"), record_frames=False).run()
+            for _ in range(2)]
+    assert runs[0] == runs[1]
+
+
+@pytest.mark.parametrize("fix", [False, True])
+def test_a_digger_rerouting_its_cable_does_not_lock_a_ring(fix):
+    """Four robots in a 2 x 2 block, each waiting for the next one's cell; one is re-routing its cable."""
+    from sim.robot import State
+    sim, m = _toy_mine(resolve_cycles=True, ring_relocating=fix)
+    ring = [(10, 30), (10, 31), (11, 31), (11, 30)]
+    for c in ring:
+        m.tunnel[c] = True
+    robots = sim.robots[:4]
+    for k, r in enumerate(robots):
+        r.pos = ring[k]
+        r.go(State.TRAVEL, [ring[(k + 1) % 4], ring[(k + 2) % 4]])
+        r.wants_move, r.moved = True, False
+    robots[0].relocate, robots[0].wants_move = 5, False
+    sim.swarm.move_all()
+    assert [r.pos for r in robots] == ([ring[(k + 1) % 4] for k in range(4)] if fix else ring)

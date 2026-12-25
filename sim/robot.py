@@ -200,7 +200,7 @@ class Robot:
         cfg, mine = self.cfg, sim.mine
         self.activity = "dig"
         if not np.isfinite(mine.dig_need[face]):       # tool makes no progress: too strong to cut
-            sim.learn_uncuttable(face)
+            sim.learn_uncuttable(face, self)
             self.target_face, self.state = None, State.IDLE
             return False
         if cfg.n_diggers and sim.muck_at(self.pos) >= cfg.face_muck_cap_t - 1e-9:

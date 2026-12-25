@@ -96,6 +96,13 @@ class Radio:
     def linked(self, src, dst):
         return self.loss(src, dst) <= self.cfg.radio_budget_db
 
+    def clear(self, src, dst):
+        """Clear line of sight: the path loss is the open-tunnel loss, with no rock on the straight line."""
+        cfg = self.cfg
+        d_m = np.hypot(*(np.asarray(dst) - np.asarray(src)).T) * cfg.cell_m
+        open_loss = cfg.radio_l0_db + cfg.radio_tunnel_db_m * np.maximum(d_m - 1.0, 0.0)
+        return self.loss(src, dst) <= open_loss + 1e-6
+
     def hears_any(self, cell, points):
         """Can a radio at `cell` reach at least one of `points`?"""
         if not len(points):

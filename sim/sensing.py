@@ -67,6 +67,7 @@ class Sensing:
         self.probe_cells = 0
         self.probe_kwh = 0.0
         self.xrf_at = {}                                      # cell -> [(robot id, raw reading)] for calibration
+        self.label_doubt = {}                                 # step 11: dug cell (as labelled) -> position doubt
         self.lab_queue = []                                   # (ready tick, cell, value), in time order
         self.lab_value = {}
         self.bucket_pending = []                              # (robot id, raw, [(cell, tonnes)]) awaiting labs
@@ -86,9 +87,16 @@ class Sensing:
             self.chip_offset = {r.id: g.normal(0, cfg.probe_pxrf_bias_sd) for r in sim.robots}
 
     # ------------------------------------------------------------------ recording
-    def _record(self, r, c, raw, kind, who, rel, src=None, pair=False):
+    def _record(self, r, c, raw, kind, who, rel, src=None, pair=False, labelled=False):
         """A reading taken by robot `src` reaches the map only when that robot is in contact with the
-        portal (step 7, comms="portal"); until then the robot holds it."""
+        portal (step 7, comms="portal"); until then the robot holds it.
+
+        Step 11: the robot files it under the cell where it thinks it is, and owns up to its position doubt
+        (`labelled`: the cell was already written down by whoever dug it)."""
+        loc = self.sim.loc
+        if loc is not None and src is not None and not labelled:
+            r, c = loc.label(src, (r, c))
+            rel = float(np.hypot(rel, loc.grade_doubt(src)))
         if src is not None:
             self.sim.report(src, self._store, r, c, raw, kind, who, rel, pair)
         else:
@@ -158,8 +166,11 @@ class Sensing:
         r, c = cells[i]
         if cfg.probe_assay == "lab":        # step 8: bagged and sent up; the result reaches the map later
             raw = g * np.exp(self.rng.normal(0, cfg.lab_rel_sd))
-            self.lab_queue.append((self.sim.tick + cfg.lab_delay_ticks, (r, c), max(raw, cfg.xrf_lod / 2),
-                                   cfg.probe_rel_sd, PROBE))
+            at, rel = (r, c), cfg.probe_rel_sd
+            if self.sim.loc is not None and robot is not None:
+                at = self.sim.loc.label(robot, at)
+                rel = float(np.hypot(rel, self.sim.loc.grade_doubt(robot)))
+            self.lab_queue.append((self.sim.tick + cfg.lab_delay_ticks, at, max(raw, cfg.xrf_lod / 2), rel, PROBE))
         elif cfg.probe_assay == "pxrf":     # step 8: unprepared chips read on the spot
             off = self.chip_offset[robot.id] if robot is not None else 0.0
             raw = g * np.exp(off + self.rng.normal(0, cfg.probe_pxrf_logsd))
@@ -178,8 +189,11 @@ class Sensing:
         self.probe_cells += 1
         if cfg.rock_field:      # drilling rate is also a measure of rock strength (measure-while-drilling)
             need = min(mine.dig_need[r, c], cfg.uncuttable_ticks_cap)
-            self.sim.report(robot, self.sim.hardness.add, r, c,
-                            np.log(need) + self.rng.normal(0, cfg.probe_hardness_noise), cfg.probe_hardness_noise)
+            noise = doubt = cfg.probe_hardness_noise
+            if self.sim.loc is not None and robot is not None:
+                r, c = self.sim.loc.label(robot, (r, c))
+                doubt = float(np.hypot(noise, self.sim.loc.hardness_doubt(robot)))
+            self.sim.report(robot, self.sim.hardness.add, r, c, np.log(need) + self.rng.normal(0, noise), doubt)
 
     # ------------------------------------------------------------------ step 8: surface drilling
     def surface_holes(self):
@@ -203,7 +217,9 @@ class Sensing:
         return holes
 
     # ------------------------------------------------------------------ lab assays
-    def send_to_lab(self, cell, grade, tick):
+    def send_to_lab(self, cell, grade, tick, position_doubt=0.0):
+        if position_doubt:
+            self.label_doubt[cell] = position_doubt
         value = grade * np.exp(self.rng.normal(0, self.cfg.lab_rel_sd))
         self.lab_queue.append((tick + self.cfg.lab_delay_ticks, cell, max(value, self.cfg.xrf_lod / 2)))
 
@@ -222,7 +238,7 @@ class Sensing:
             n += 1
             if cfg.lab_fusion == "off":
                 continue
-            self._record(cell[0], cell[1], value, LAB, -1, cfg.lab_rel_sd)
+            self._record(cell[0], cell[1], value, LAB, -1, self._with_doubt(cfg.lab_rel_sd, cell))
             if cfg.lab_fusion == "full":
                 for rid, raw in self.xrf_at.get(cell, ()):
                     self.cal_xrf.add(rid, np.log(raw) - np.log(value))
@@ -237,6 +253,11 @@ class Sensing:
                     keep.append((rid, raw, parts))
             self.bucket_pending = keep
         return n
+
+    def _with_doubt(self, rel, cell):
+        """Step 11: a reading of dug rock carries the digger's doubt about where that rock came from."""
+        extra = self.label_doubt.get(cell)
+        return rel if extra is None else float(np.hypot(rel, extra))
 
     # ------------------------------------------------------------------ hauler's bucket XRF + routing
     def classify_load(self, robot):
@@ -260,7 +281,8 @@ class Sensing:
                 parts[c[0]] = parts.get(c[0], 0.0) + c[3]
             if len(parts) == 1:                      # a single-cell load also tells the map about that cell
                 (cell, _), = parts.items()
-                self._record(cell[0], cell[1], raw, BUCKET, robot.id, cfg.bucket_xrf_logsd, src=robot)
+                self._record(cell[0], cell[1], raw, BUCKET, robot.id, self._with_doubt(cfg.bucket_xrf_logsd, cell),
+                             src=robot, labelled=True)
             self.bucket_pending.append((robot.id, raw, list(parts.items())))
         else:
             est = min(prior_m, cfg.xrf_lod)

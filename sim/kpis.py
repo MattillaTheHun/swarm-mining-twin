@@ -15,13 +15,13 @@ class KPIRecorder:
         self.swaps = 0
         self.map_metrics = {"map_confident_pct": 0.0, "ore_found_pct": 0.0, "map_rmse": np.nan}
 
-    def update_map_metrics(self, mine, belief, cfg):
+    def update_map_metrics(self, mine, mean, std, cfg):
         area = ~mine.yard
         ore = mine.ore_mask() & area
         self.map_metrics = {
-            "map_confident_pct": 100.0 * float((belief.std[area] < cfg.confident_std).mean()),
-            "ore_found_pct": 100.0 * float((belief.mean[ore] >= cfg.cutoff_grade).mean()) if ore.any() else 0.0,
-            "map_rmse": float(np.sqrt(((belief.mean - mine.grade)[area] ** 2).mean())),
+            "map_confident_pct": 100.0 * float((std[area] < cfg.confident_std).mean()),
+            "ore_found_pct": 100.0 * float((mean[ore] >= cfg.cutoff_grade).mean()) if ore.any() else 0.0,
+            "map_rmse": float(np.sqrt(((mean - mine.grade)[area] ** 2).mean())),
         }
 
     def record(self, sim):
@@ -105,6 +105,8 @@ class KPIRecorder:
             out["sensing"] = sensing_summary(sim)
         if sim.mesh is not None:
             out["comms"] = comms_summary(sim)
+        if sim.loc is not None:
+            out["localization"] = sim.loc.summary()
         if cfg.n_diggers:
             out["power_mode"] = cfg.power_mode
             out["tether_kwh"] = round(sim.tether_kwh, 1)

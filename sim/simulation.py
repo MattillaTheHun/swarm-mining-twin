@@ -5,6 +5,7 @@ import numpy as np
 
 from .belief import GPBelief
 from .kpis import KPIRecorder
+from .localization import Localizer
 from .mine_map import FILL_CEMENT, FILL_NONE, FILL_PENDING, FILL_WASTE, MineMap, dilate4
 from .pathfinding import UNREACHABLE, bfs_distances, descend, path_from_parents
 from .pheromones import BeaconNetwork
@@ -57,6 +58,12 @@ class Simulation:
         self.readings_held = 0
         self.hold_ticks = []        # how long each held reading waited before reaching the map
         self.stale_decisions = 0    # faces and probe holes chosen from an old copy of the map
+        self.record_frames = record_frames
+        self.loc = None             # step 11: robots that have to work out where they are
+        if cfg.localization != "perfect":
+            if self.sensing is None or self.beacons.radio is None:
+                raise ValueError("localization needs the realistic preset (sensing and radio)")
+            self.loc = Localizer(self)
         self.swarm = SwarmManager(self)
         self.tick = 0
         self.cells_dug = 0
@@ -73,7 +80,6 @@ class Simulation:
         self.paste_queue = []       # voids waiting for the paste line, first come first served
         self._cures = []            # (tick cured, cell) in time order
         self._fill_events = []
-        self.record_frames = record_frames
         self.frames = []            # snapshots for the GIF
         self.belief_snaps = []      # (mean, std, recovery_mean) per refit
         self.log_ticks = []         # per-tick robot states for Godot replay
@@ -133,9 +139,13 @@ class Simulation:
             self.hardness.refit()
             self.expected_dig_ticks = np.exp(self.hardness.mean)
         self.swarm.update_value_maps()
-        self.kpi.update_map_metrics(self.mine, self.belief, self.cfg)
+        self.kpi.update_map_metrics(self.mine, *self._map_as_used(self.belief.mean, self.belief.std), self.cfg)
         if self.record_frames:
             self.belief_snaps.append((self.belief.mean.copy(), self.belief.std.copy(), self.recovery.mean.copy()))
+
+    def _map_as_used(self, *maps):
+        """What the swarm's map says about each real spot (the same thing unless positions are uncertain)."""
+        return self.loc.at_true(*maps) if self.loc is not None else maps
 
     def battery_critical(self, robot):
         if robot.tethered:
@@ -147,9 +157,10 @@ class Simulation:
     def excavate(self, robot, face):
         grade, leach = self.mine.excavate(face, self.tick)
         lot = None
+        at = face if self.loc is None else self.loc.label(robot, face)     # the cell the robot writes down
         if self.cfg.payload_t:
-            # where it came from, true grade, leachability, tonnes, measured grade (set below)
-            lot = [face, float(grade), float(leach), self.cfg.cell_tonnes, float(grade)]
+            # where it came from (as labelled), true grade, leachability, tonnes, measured grade (set below)
+            lot = [at, float(grade), float(leach), self.cfg.cell_tonnes, float(grade)]
             if self.cfg.n_diggers:
                 # roles: broken rock is pushed back to where the breaker stands; haulers take it from there
                 self.mine.muck.setdefault(robot.pos, []).append(lot)
@@ -165,8 +176,9 @@ class Simulation:
         robot.steps_since_face = 0
         if self.cfg.rock_field:     # measure-while-digging: how long the cut took tells us how hard it was
             need = self.mine.dig_need[face]
-            self.report(robot, self.hardness.add, face[0], face[1],
-                        np.log(need) + self.rng.normal(0, self.cfg.hardness_noise), self.cfg.hardness_noise)
+            noise = self.cfg.hardness_noise
+            doubt = noise if self.loc is None else float(np.hypot(noise, self.loc.hardness_doubt(robot)))
+            self.report(robot, self.hardness.add, at[0], at[1], np.log(need) + self.rng.normal(0, noise), doubt)
             self.dig_kwh_total += self.mine.dig_kwh[face]
         self.cells_dug += 1
         self._dug_this_tick.append(face)
@@ -174,9 +186,9 @@ class Simulation:
             # realistic: what the map believed about this rock goes with the muck; a sample goes to
             # the lab, and the precise result comes back 36 h later
             if lot is not None:
-                lot[4] = float(self.belief.mean[face])
-                lot.append(float(self.belief.std[face]))
-            self.sensing.send_to_lab(face, grade, self.tick)
+                lot[4] = float(self.belief.mean[at])
+                lot.append(float(self.belief.std[at]))
+            self.sensing.send_to_lab(at, grade, self.tick, 0.0 if self.loc is None else self.loc.grade_doubt(robot))
         else:
             # the dug rock is assayed precisely: a high-confidence reading for the map
             assay = grade + self.rng.normal(0, self.cfg.assay_noise)
@@ -203,9 +215,10 @@ class Simulation:
         kwh_per_min = self.mine.dig_kwh[face] / self.mine.dig_need[face]
         return 100.0 * kwh_per_min / self.cfg.battery_kwh
 
-    def learn_uncuttable(self, face):
+    def learn_uncuttable(self, face, robot=None):
         self.mine.known_uncuttable[face] = True
-        self.hardness.add(face[0], face[1], np.log(self.cfg.uncuttable_ticks_cap), self.cfg.hardness_noise)
+        at = face if self.loc is None else self.loc.label(robot, face)
+        self.hardness.add(at[0], at[1], np.log(self.cfg.uncuttable_ticks_cap), self.cfg.hardness_noise)
         self.uncuttable_found += 1
         self._refresh_paths()
 
@@ -322,9 +335,10 @@ class Simulation:
         vm = self.swarm.value_maps
         # a face someone still wants keeps its drift open: ore worth mining now (miners' score), or a
         # prospect still worth developing toward (explorers' score) - never bury a half-driven drift
-        wanted = (vm["forager_grade"] >= cfg.cutoff_grade) | (vm["scout_grade"] >= cfg.cutoff_grade)
+        now, later = self._map_as_used(vm["forager_grade"], vm["scout_grade"])
+        wanted = (now >= cfg.cutoff_grade) | (later >= cfg.cutoff_grade)
         cand &= ~dilate4(wanted & self.faces_mask)
-        ucb = self.belief.mean + cfg.kappa_forager * self.belief.std
+        ucb, = self._map_as_used(self.belief.mean + cfg.kappa_forager * self.belief.std)
         ore_rock = (ucb >= cfg.cutoff_grade) & m.solid
         if cfg.rock_field:
             ore_rock &= ~m.known_uncuttable
@@ -435,6 +449,8 @@ class Simulation:
         else:
             self.swarm.move_all()
 
+        if self.loc is not None:
+            self.loc.end_tick()
         if self.portal_comms:
             self._update_contact()
         exposed = Sensing.exposed_rock(self.mine) if self.sensing else None
@@ -494,10 +510,15 @@ class Simulation:
                     continue
                 moving = True
                 r.cells_moved += 1
+                if self.loc is not None:
+                    self.loc.drive(r)
+                    if self.mine.is_yard(r.pos) or self.loc.passed_beacon(r.pos):
+                        self.loc.update(r)
                 if not self.mine.is_yard(r.pos):
                     if self.ground:
                         self.mine.last_use[r.pos] = self.tick
-                    self.beacons.maybe_drop(r.pos, self.tick, r.prev_pos)
+                    if self.beacons.maybe_drop(r.pos, self.tick, r.prev_pos) and self.loc is not None:
+                        self.loc.dropped(r)
                     if r.cargo:
                         r.steps_since_face += 1
                         self._lay_trail(r)
