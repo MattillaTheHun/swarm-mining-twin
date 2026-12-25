@@ -41,7 +41,7 @@ In mining language, the feedback row is **mine-to-mill** or **geometallurgy**: w
 All three use the same maths: Bayes' rule with bell curves. They differ in *what* they estimate.
 
 - **Gaussian sensor fusion (one number).** Two thermometers read 20.0 °C (±0.5) and 21.0 °C (±1.0). Weight each by 1/variance, so the precise one counts 4×. The fused answer is 20.2 °C (±0.45), more certain than either reading alone. In this repo, every reading of the *same* rock cell is fused this way. That's step 1 in `sim/belief.py`.
-- **Kalman filter (one number that changes over time).** The same fusion, repeated. First *predict* where the thing is now (your uncertainty grows), then *correct* with a new measurement (it shrinks). It's used for tracking: an aircraft, a drone, or a robot's own position without GPS. It isn't in this repo yet; it's on the backlog for GPS-denied localisation.
+- **Kalman filter (one number that changes over time).** The same fusion, repeated. First *predict* where the thing is now (your uncertainty grows), then *correct* with a new measurement (it shrinks). It's used for tracking: an aircraft, a drone, or a robot's own position without GPS. Here it keeps each robot's position honest underground (`sim/localization.py`, optional; worked by hand in section 9).
 - **Gaussian process, GP (a whole map).** Fusion across *space*. The key assumption is that nearby rock has similar grade (the "kernel" and its length scale say how near counts as similar). So a reading informs its neighbours too, and you get a full map plus an uncertainty map. Far from any reading, the GP honestly says "I don't know" and falls back to the prior. That's step 2 in `sim/belief.py`.
 
 One-liner: *fusion is for one value, Kalman is for one value over time, GP is for a whole field over space. A Kalman filter is essentially a GP over time.*
@@ -100,7 +100,15 @@ Corners need no special rule. The straight line between two radios around a bend
 - **Connection is the problem.** With realistic radio, robots can reach the portal 99.7% of the time.
 - **What the realistic model does (step 7).** The map lives at the portal. A robot out of radio contact holds its readings until it reconnects and keeps deciding from the last copy of the map it received. Sensor noise is drawn when the reading is taken, so only the delivery time changes.
 - **What that cost.** Nothing measurable: on 16 of 20 mines the result was identical to instant sharing, because blackouts are rare and short: a median of 11 a week across the fleet, the longest typically an hour (2.5 hours at worst), and a robot decided from an old map only once or twice a week.
-- **How swarm-like is that?** It's central knowledge with decentralised decisions: each robot still chooses for itself, but from a shared map. Real ants have no shared map at all. The next comms experiment is the other end of the ladder: swarm only, where each robot and beacon holds its own piece of the map, robots merge what they know when they meet, and pheromones carry the coordination.
+- **How swarm-like is that?** It's central knowledge with decentralised decisions: each robot still chooses for itself, but from a shared map. Real ants have no shared map at all. Step 11 builds the other end of the ladder, below.
+
+**No network at all (`comms="swarm"`, optional, step 11).** Take the shared map away, and a robot knows only two things: what it saw itself, and what another robot told it while the two could hear each other directly.
+- **Beacons** carry only a scent strength and a position. They pass no messages.
+- **Meeting is how news travels.** Two robots within direct radio reach swap everything: readings, plans, where broken rock is waiting. News moves as fast as the robots carrying it. Engineers call that store-and-forward, or "data mules".
+- **Each scout and digger builds its own map** from the readings it has heard about, so two robots can disagree.
+- **The nest is a notice board.** Lab and plant results are posted there, and robots pick them up when they're in reach. It gives no orders.
+- **Haulers have to find work.** One that knows of no broken rock first checks where it last heard a digger was. Then it goes beacon to beacon toward the strongest scent, and goes home if the trail runs out.
+- **Still shared, to keep the code readable:** the layout used for route finding, the lab calibration of the analysers, marks on rock too strong to cut, which rock already has a probe hole, and the list of voids waiting for backfill. So this is much closer to a real swarm, but not a perfect one.
 
 ## 6. The leach column: kinetics and the mass and energy balance
 
@@ -147,12 +155,12 @@ And on honest geology (steps 8 and 9, 20 mines × 14 days): veins with barren st
 
 ## 9. How a robot knows where it is, and where to go
 
-**What the simulation assumes today.** Every robot knows exactly which 0.5 m cell it's in. That is an assumption, not something the model earns. The rest follows from it:
+**What the simulation assumes by default.** Every robot knows exactly which 0.5 m cell it's in. That is an assumption, not something the model earns (step 11, below, takes it away). The rest follows from it:
 - **The tunnel map is known by construction.** The swarm dug every tunnel itself, so each dug cell goes into a shared map of the mine.
 - **Route finding** is a shortest-path search (breadth-first) over that tunnel map.
 - **Where the ore is** comes from the shared GP grade map, built from the sensors (section 3).
 - **Where the others are:** robots share their positions and the faces they're heading for, so no two robots go for the same face or step into the same cell. Head-on meetings squeeze past slowly; rings of waiting robots rotate together.
-- **Beacons are not used for positioning.** In the model they carry pheromones and relay radio (section 5).
+- **Beacons are not used for positioning** by default. They carry pheromones and relay radio (section 5).
 
 **What a real micro-miner would use.** No single sensor does it. Real systems fuse several, the same way the GP fuses grade readings:
 1. **Dead reckoning.** Wheel odometry plus a gyroscope give a running estimate of position that slowly drifts. Desert ants do exactly this, which biologists call *path integration*: they count strides and keep a compass heading, so they always know the way home.
@@ -166,7 +174,24 @@ To know which cell it's in, a robot needs about ±0.25 m. Lidar matching plus be
 
 **Knowing where the others are:** robots broadcast position and intent over the beacon mesh, which reaches the portal over 99% of the time in the realistic preset. Short-range lidar or UWB ranging handles near-misses. Real mines manage traffic of autonomous machines in zones, much like railway block signalling.
 
-**Not modelled yet:** position error. The backlog has the experiment: give each robot drifting dead reckoning, correct it with lidar and beacon fixes in a Kalman filter, and see when mistakes start costing ore (overbreak, digging the wrong cell).
+**Step 11: robots that have to work it out** (`localization="dead_reckoning"` or `"beacons"`, both optional). Each robot now carries a position error that grows with every metre it drives, and a running estimate of how wrong it might be. With `"beacons"`, a Kalman filter corrects it from distances to beacons in clear line of sight.
+
+*The filter by hand, in one dimension.* A robot believes it is 12.0 m from a beacon, give or take 0.5 m. It pings the beacon and measures 11.4 m, give or take 0.2 m. Where is it?
+1. Square the doubts: P = 0.5² = 0.25 (mine), R = 0.2² = 0.04 (the measurement's).
+2. How far to trust the measurement: K = P / (P + R) = 0.25 / 0.29 = **0.86**.
+3. Move that share of the way: 12.0 + 0.86 × (11.4 − 12.0) = **11.5 m**.
+4. Shrink the doubt: (1 − 0.86) × 0.25 = 0.034, and its square root is **0.19 m**.
+
+The new doubt (0.19 m) is smaller than either one we started with. Then the robot drives on, P grows again, and the next beacon pulls it back: a saw-tooth. A lost robot (big P) gets K near 1 and trusts the beacon; a confident one gets K near 0 and mostly ignores it. The code does the same with a 2 × 2 table, because a distance only corrects the error *along* the line to the beacon, not across it.
+
+*The beacons are the map.* A robot drops a beacon where it *thinks* it is, so the beacon inherits its error. The swarm's map can end up slightly bent compared with the real mine while the robots still agree with each other, and agreeing is what they need. Survey pegs in old mines work the same way: each is measured from the last. The model reports both numbers, the error against the real mine and the error against the swarm's own map.
+
+*What an error costs.* Robots don't get lost here, because they follow the tunnels. They mislabel rock: a reading taken in one cell is filed under its neighbour, and the map smears. Each robot owns up to this by adding its position doubt to every reading.
+
+*Simplifications.*
+- The error grows like a random walk, sized to miss by 3% of the distance over 50 m. Published figures run from 0.6–2.3% for wheels plus an inertial sensor on a ground vehicle to 10% or worse for wheels alone on rough ground, so the experiment also runs 10%.
+- There is no lidar here. Lidar matching would do better than beacons alone, so this is a cautious case.
+- The filter is a little overconfident: the truth falls inside its own 95% ellipse about 88% of the time. It reuses the same beacons and treats their errors as fresh each time, a known weakness of simple filters.
 
 **Is it still an ant swarm?** Partly, and honestly a hybrid:
 - **Ant-like:**
