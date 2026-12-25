@@ -48,7 +48,7 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if chosen == "":
-		chosen = args.get("replay", DEFAULT_REPLAY)
+		chosen = args.get("replay", RUNS[2] if args.get("reel", "") == "story" else DEFAULT_REPLAY)
 	if not rp.load_file(chosen):
 		get_tree().quit(1)
 		return
@@ -117,6 +117,8 @@ func _ready() -> void:
 		_apply_cam_arg(args.cam)
 	if args.has("reel"):
 		reel_t = 0.0
+		if args.reel == "story":
+			hud.set_film(true)
 		_run_reel(0.0)
 	if args.has("shot"):
 		playing = args.has("play")
@@ -326,14 +328,35 @@ const REEL := [
 		"caption": "One week: the swarm found most of the vein · illustrative model, not fitted to a real mine"}],
 	[49.0, {"end": true}],
 ]
+# --reel=story: no GPS, no network, nobody in charge (played on the lidar run)
+const STORY := [
+	[0.0, {"seek": 20, "speed": 75, "cam": "overview", "layers": "beacons,cables,fill,labels", "cinematic": true,
+		"caption": "Eight robots, a hidden rare-earth vein. No GPS, no network, nobody controlling them"}],
+	[8.0, {"seek": 1143, "speed": 0.8, "cam": "follow:4", "dist": 3.6, "cinematic": false,
+		"caption": "This scout drills where its map is least sure: what it would learn, minus the trip"}],
+	[16.0, {"seek": 3860, "speed": 0.8, "cam": "follow:2", "dist": 4.6,
+		"caption": "This digger scores every face it knows. Gold is its choice, white came close"}],
+	[24.0, {"seek": 3896, "speed": 0.6, "cam": "follow:1",
+		"caption": "Out of radio range, it works alone. Lidar on the tunnel walls corrects its drifting wheels (Kalman filter)"}],
+	[32.0, {"seek": 3879.6, "speed": 0.35, "cam": "follow:2", "dist": 3.0, "mind": false, "caption": "The last slab lets go. The pace comes from rock strength; the falling pieces are for show"}],
+	[40.0, {"seek": 600, "speed": 600, "cam": "overview", "layers": "map,cables,fill",
+		"caption": "Noisy readings become an ore map (a Gaussian process). This is the portal's copy; each robot carries its own"}],
+	[48.0, {"seek": 5400, "speed": 300, "layers": "veins,xray,holes",
+		"caption": "The truth they never see: the real vein, and the probe holes that found it"}],
+	[55.0, {"seek": 9000, "speed": 120, "layers": "beacons,cables,fill,labels", "cinematic": true,
+		"caption": "One week: 86% of this slice's ore mined. A simulation with illustrative numbers, not a real mine"}],
+	[62.0, {"end": true}],
+]
 var reel_t := -1.0
+var show_mind := true
 var _reel_i := 0
 
 
 func _run_reel(delta: float) -> void:
+	var reel: Array = STORY if args.reel == "story" else REEL
 	reel_t += delta
-	while _reel_i < REEL.size() and reel_t >= float(REEL[_reel_i][0]):
-		var act: Dictionary = REEL[_reel_i][1]
+	while _reel_i < reel.size() and reel_t >= float(reel[_reel_i][0]):
+		var act: Dictionary = reel[_reel_i][1]
 		_reel_i += 1
 		if act.has("end"):
 			get_tree().quit()
@@ -358,6 +381,9 @@ func _run_reel(delta: float) -> void:
 			elif c.begins_with("follow:"):
 				follow_i = int(c.substr(7))
 				rig.follow_node(robots.views[follow_i].root)
+		if act.has("dist"):
+			rig.dist = act.dist
+		show_mind = act.get("mind", true)
 		if act.has("caption"):
 			hud.caption(act.caption)
 	playing = true
@@ -425,6 +451,6 @@ func _tick(delta: float) -> void:
 	world.update_bays(rp.robots_at(int(clock_t) + 1), rp.activities)
 	effects.update(clock_t, prev_applied, speed, delta)
 	overlays.update(clock_t, layers)
-	mind.update(clock_t, follow_i if hud.visible or args.has("mind") else -1)
+	mind.update(clock_t, follow_i if show_mind and (hud.visible or args.has("mind")) else -1)
 	audio.update(clock_t, speed, delta, rig.cam)
 	hud.update(clock_t, speed, playing, robots, follow_i)

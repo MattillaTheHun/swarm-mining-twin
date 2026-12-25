@@ -110,7 +110,7 @@ godot/tools/shot.sh /abs/path/fleet.png --showroom --nohud --cam=orbit:-168,-18,
 /Applications/Godot.app/Contents/MacOS/Godot --path godot -- --smoke --mute       # click through 150 random seeks, speeds, layers and follows, then quit
 ```
 
-**Demo video.** `--reel` plays a scripted 49-second tour with captions. Godot's Movie Maker records it, and a small AVFoundation script turns the frames and the soundtrack into an MP4, so no ffmpeg is needed:
+**Demo video.** `--reel` plays a scripted 49-second tour with captions, and `--reel=story` a 62-second one about robots with no GPS and no network. Godot's Movie Maker records it, and a small AVFoundation script turns the frames and the soundtrack into an MP4, so no ffmpeg is needed:
 
 ```bash
 cd godot

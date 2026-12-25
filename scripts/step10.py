@@ -112,13 +112,14 @@ def report(out):
         if not crew:
             continue
         crew, w80 = np.array(crew), np.array(w80)
-        # a mine that never reaches 80% counts as a loss: it did not finish the job
+        # a mine that never reaches 80% counts as a loss, and as endless waste in the median: leaving it out
+        # would make a setup look better the more often it fails
         beats = [int((w80 < crew[:, k]).sum()) for k in range(2)]
         S = lambda k, rr=runs: float(np.median([r["summary"][k] for r in rr.values()]))  # noqa: E731
         rows[name] = dict(label=label, mines=len(runs), vein_width_m=float(np.median(med_w)),
                           slice_ore_t=float(np.median([r["slice_ore_t"] for r in runs.values()])),
                           days_to_80=float(np.median(d80)), mines_not_at_80=int(np.isinf(d80).sum()),
-                          waste_at_80=float(np.nanmedian(w80)), waste_end=float(np.nanmedian(wend)),
+                          waste_at_80=float(np.median(np.where(np.isfinite(w80), w80, np.inf))), waste_end=float(np.nanmedian(wend)),
                           crew_waste_1_5=float(np.median(crew[:, 0])), crew_waste_2_4=float(np.median(crew[:, 1])),
                           mines_beating_crew_1_5=beats[0], mines_beating_crew_2_4=beats[1],
                           ore_found_pct=S("ore_found_pct"), ore_mined_pct=S("ore_cells_mined_pct"),

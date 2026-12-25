@@ -48,6 +48,8 @@ var inspect_panel: PanelContainer
 var layers_panel: PanelContainer
 var feed_lbl: RichTextLabel
 var _feed_key := ""
+var film := false            # recording: only the clock, the inspector and the caption
+var panels: Array = []       # side panels hidden while filming
 
 
 func build(replay: Replay, layers: Dictionary) -> void:
@@ -214,6 +216,7 @@ func _build_kpis() -> void:
 
 func _build_fleet() -> void:
 	var p := _panel(Control.PRESET_TOP_RIGHT, Vector2(16, 322), Vector2(330, 0))
+	panels.append(p)
 	fleet_box = VBoxContainer.new()
 	fleet_box.add_theme_constant_override("separation", 1)
 	p.add_child(fleet_box)
@@ -239,6 +242,7 @@ func _build_inspector() -> void:
 
 func _build_feed() -> void:
 	var p := _panel(Control.PRESET_BOTTOM_RIGHT, Vector2(16, 16), Vector2(330, 0))
+	panels.append(p)
 	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	p.offset_right = -16
@@ -301,6 +305,7 @@ func _build_layers(layers: Dictionary) -> void:
 
 func _build_timeline() -> void:
 	var p := _panel(Control.PRESET_BOTTOM_WIDE, Vector2(0, 0))
+	panels.append(p)
 	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	p.offset_left = 380
 	p.offset_right = -380
@@ -371,6 +376,18 @@ func _no_focus(node: Node) -> void:
 		_no_focus(c)
 
 
+func set_film(on: bool) -> void:
+	film = on
+	for p in panels:
+		p.visible = not on
+	caption_lbl.offset_top = -96 if on else -170
+	caption_lbl.offset_bottom = -36 if on else -110
+	caption_lbl.add_theme_font_size_override("font_size", 25 if on else 20)
+	if on:
+		caption_lbl.offset_left = -420
+		caption_lbl.offset_right = 760
+
+
 func show_layer(name: String, on: bool) -> void:
 	if layer_btns.has(name):
 		layer_btns[name].set_pressed_no_signal(on)
@@ -393,7 +410,7 @@ func update(t: float, speed: float, playing: bool, robots: RobotViews, follow_i:
 		slider.set_value_no_signal(t)
 	follow_lbl.text = ("● following %s  (Esc: overview)" % fleet_name(follow_i)) if follow_i >= 0 else ""
 	inspect_panel.visible = follow_i >= 0
-	layers_panel.visible = follow_i < 0
+	layers_panel.visible = follow_i < 0 and not film
 	inspector.show_robot(follow_i, int(t))
 	_update_feed(int(t))
 	var k := rp.kpi_at(int(t))
