@@ -312,3 +312,15 @@ It drives toward the spot worth most. If nothing is worth more than zero, it sto
 **Lean digging** (`lookahead_discount=0` and `aim_at_ore`, step 13, optional). The older look-ahead rule scores a face by the best rock behind it, which helped robots start toward a vein. Once the bet does that job, look-ahead only makes diggers shave the barren rock beside the vein. Switching it off cut waste by about a quarter with the swarm's own map, and by about three-quarters with the true map ([results](scale_sheet.md#step-13-a-crewed-mine-on-the-same-rock)).
 
 *A lesson in finding causes.* Two sensible guesses came first: rock just under the cut-off grade, and drives aimed near ore instead of at it. The grades ruled out the first, and a trial ruled out the second. What settled it was writing down who cut each wasted cell and why.
+
+## 12. When robots break down
+
+**Set it and forget it** only means something if the swarm copes when things go wrong. In step 15 some robots die on day 3, with the mine in full swing (`robot_losses`), and nobody repairs, replaces or re-plans anything.
+
+- **The wreck stays where it died and blocks its drift.** Others drive round it if there's another way. In a one-lane drift, a robot shoves it one cell back, which takes 5 minutes (our estimate; we have no source for it).
+- **What only it knew is lost.** With no network, readings it hadn't passed on die with it, and the others keep avoiding its last target until that news is 4 hours old.
+- **Nobody tells the others.** They carry on with the same rules. If the swarm adapts, that comes from the rules and not from a plan.
+
+**What we expected before running it.** Losing half the robots should cost less than half the oxide over the fortnight, because the full fleet has slack near the end, but the job should take clearly longer. The weak point should be the diggers: there are only two, and no other robot can do their job. Ant colonies cope better because workers switch jobs. Ours can't, so losing both diggers would simply stop the mine.
+
+The test: the same 20 mines for 14 days, each compared with the same swarm on the same mine with nobody lost (`scripts/step15.py`). Results will go in the [scale sheet](scale_sheet.md).

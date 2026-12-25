@@ -240,6 +240,9 @@ class SimConfig:
     aim_at_ore: bool = False          # the bet's target must be ore or unexplored rock itself, not barren rock near ore
     survey_first: bool = False        # True: also wait while the scouts still have a hole worth drilling
     hole_min_score: float = 0.30      # a hole teaching less than this (mean doubt along it) isn't worth waiting for
+    # robots that break down (step 15)
+    robot_losses: tuple = ()          # ((tick, robot id), ...): it stops there for good and blocks its drift
+    shove_ticks: int = 5              # minutes to shove a wreck one cell back in a one-lane drift (estimate)
     perfect_map: bool = False         # yardstick only: the swarm knows the true grades (what would a perfect survey save?)
 
     def to_dict(self):

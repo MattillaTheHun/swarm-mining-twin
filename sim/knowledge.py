@@ -112,7 +112,7 @@ class Knowledge:
     def exchange(self, end_of_tick=False):
         """Everyone within direct radio reach of each other (in a chain, robot to robot) swaps what they know."""
         sim, mine, radio = self.sim, self.sim.mine, self.sim.beacons.radio
-        awake = [r for r in sim.robots if r.state.value != "stranded"]
+        awake = [r for r in sim.robots if r.state.value not in ("stranded", "broken")]
         ids = [r.id for r in awake] + [self.nest]
         pts = [mine.entrance if mine.is_yard(r.pos) else r.pos for r in awake] + [mine.entrance]
         label, _ = radio.components(pts)

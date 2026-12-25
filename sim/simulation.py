@@ -111,6 +111,8 @@ class Simulation:
         and gets the current map; on losing contact, it keeps working from its last copy."""
         pts = self.beacons.routed_points()
         for r in self.robots:
+            if r.state == State.BROKEN:
+                continue
             ok = self.mine.is_yard(r.pos) or self.beacons.radio.hears_any(r.pos, pts)
             if ok and not r.in_contact:
                 for t, fn, args in r.outbox:
@@ -173,6 +175,19 @@ class Simulation:
         return robot.battery < home * self.cfg.move_cost + 0.5 * self.cfg.battery_margin
 
     # ------------------------------------------------------------- events
+    def break_down(self, robot):
+        """Step 15: this robot is dead. It stays where it is, with its load and anything only it knew."""
+        if robot.state == State.CHARGE:
+            self.swarm.release_bay(robot)
+        elif robot.state == State.QUEUE:
+            self.swarm.queue.remove(robot)
+        self.swarm.release_claim(robot)
+        robot.go(State.BROKEN, [])
+        robot.target_face = robot.probe = robot.pile = robot.fetch = robot.fill_to = robot.queue_since = None
+        robot.relocate = robot.dwell = robot.cells_moved = 0
+        robot.wants_move = robot.moved = robot.dug = robot.in_contact = False
+        robot.outbox = []
+
     def excavate(self, robot, face):
         grade, leach = self.mine.excavate(face, self.tick)
         lot = None
@@ -462,6 +477,9 @@ class Simulation:
         cfg = self.cfg
         self.tick += 1
         self._dug_this_tick = []
+        for when, i in cfg.robot_losses:
+            if when == self.tick:
+                self.break_down(self.robots[i])
         if self.tick % cfg.gp_refit_every == 0:
             self._refit()
         if cfg.feedback:
@@ -495,6 +513,8 @@ class Simulation:
             self._update_contact()
         exposed = Sensing.exposed_rock(self.mine) if self.sensing else None
         for r in self.robots:                       # 3. energy, sensing, pheromones
+            if r.state == State.BROKEN:
+                continue
             if r.state in (State.CHARGE, State.STRANDED):
                 pass
             elif r.tethered:                        # cable power: nothing comes out of the battery

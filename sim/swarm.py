@@ -533,6 +533,9 @@ class SwarmManager:
             if other is None or mine.is_yard(nxt):
                 self._step(r, nxt, occupied)
                 continue
+            if other.state == State.BROKEN:
+                self._pass_wreck(r, other, occupied)
+                continue
             r.blocked += 1
             r.activity = "blocked"
             head_on = other.wants_move and other.path and other.path[0] == r.pos
@@ -551,7 +554,7 @@ class SwarmManager:
                 occupied[b], occupied[a] = r, other
                 for x in (r, other):
                     x.path.pop(0)
-                    x.moved, x.blocked = True, 0
+                    x.moved, x.blocked, x.shoving = True, 0, None
                     x.activity = {"travel": "travel", "haul": "haul", "to_charge": "charging"}.get(x.state.value, "travel")
                 sim.kpi.swaps += 1
             elif r.blocked >= cfg.replan_after:
@@ -560,6 +563,27 @@ class SwarmManager:
             if cfg.ring_relocating:         # a digger re-routing its cable can still shuffle round with the rest
                 movers = movers + [r for r in sim.robots if r.relocate > 0 and r.path and not r.moved and r not in movers]
             self._rotate_cycles(movers, occupied)
+
+    def _pass_wreck(self, r, wreck, occupied):
+        """Step 15: a dead robot is in the way. Drive round it if there is another way; in a one-lane drift,
+        shove it one cell back the way you came, which takes a few minutes."""
+        mine, goal = self.sim.mine, r.path[-1]
+        if r.shoving != wreck.id:
+            wrecks = {x.pos for x in self.sim.robots if x.state == State.BROKEN and x.pos != goal}
+            _, parent = bfs_distances(mine.tunnel, r.pos, blocked=wrecks)
+            path = path_from_parents(parent, r.pos, goal)
+            if path and path[0] != wreck.pos:
+                r.path = path
+                return
+            r.shoving, r.relocate, r.wants_move = wreck.id, self.cfg.shove_ticks, False
+            r.activity = "blocked"
+            return
+        here, there = r.pos, wreck.pos
+        wreck.pos = here
+        self._step(r, there, occupied)
+        if not mine.is_yard(here):
+            occupied[here] = wreck
+        self.sim.kpi.swaps += 1
 
     def _rotate_cycles(self, movers, occupied):
         """A ring of 3+ robots, each waiting for the cell the next one holds, can never clear by
@@ -593,7 +617,7 @@ class SwarmManager:
         mine = self.sim.mine
         if not mine.is_yard(r.pos):
             occupied.pop(r.pos, None)
-        r.pos = nxt
+        r.pos, r.shoving = nxt, None
         r.path.pop(0)
         if not mine.is_yard(nxt):
             occupied[nxt] = r

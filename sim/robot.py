@@ -21,6 +21,7 @@ class State(str, Enum):
     QUEUE = "queue"            # waiting for a free charging bay
     CHARGE = "charge"
     STRANDED = "stranded"      # battery ran out away from the portal (should never happen)
+    BROKEN = "broken"          # step 15: broke down; stays where it is until something shoves it aside
 
 
 STATE_CODES = {s.value: i for i, s in enumerate(State)}
@@ -71,6 +72,7 @@ class Robot:
         self.outbox = []            # readings held while out of contact: (tick taken, function, args)
         self.view = None            # the map it last received, used while out of contact
         self.probe_progress = 0
+        self.shoving = None         # step 15: id of the wreck it is moving out of its way
         self.home_tick = None       # comms="swarm": when an idle hauler got back to the nest with no work
 
     @property
@@ -96,7 +98,7 @@ class Robot:
         self.wants_move = self.moved = self.dug = False
         for _ in range(4):          # allow a few instant transitions in one tick
             s = self.state
-            if s == State.STRANDED:
+            if s in (State.STRANDED, State.BROKEN):
                 self.activity = "idle"
                 return
             if s == State.CHARGE:
