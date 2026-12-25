@@ -230,6 +230,15 @@ class SimConfig:
     lidar_wall_sd_m: float = 0.10     # how well one patch of rough wall matches the map (estimate)
     lidar_map_sd_m: float = 0.05      # a scan can't be better than the map it is matched to (estimate)
     position_grade_logsd: float = 1.2     # how much log-grade varies near ore (measured on the generated mines)
+    # is it worth digging any further? (step 12, sim/search.py)
+    weigh_the_bet: bool = False       # True: a digger with no ore in reach drives where the bet is best, or stops
+    waste_per_ore: float = 6.0        # t of waste one t of ore pays for (the break-even; illustrative, swept)
+    ore_share_prior: float = 0.05     # the geologist's guess: this share of unexplored rock is ore ...
+    ore_share_weight: float = 400.0   # ... held as firmly as if it came from 400 surveyed cells (100 m2)
+    unknown_std: float = 0.7          # a cell counts as unexplored while its doubt is above 70% of knowing nothing
+    survey_first: bool = False        # True: also wait while the scouts still have a hole worth drilling
+    hole_min_score: float = 0.30      # a hole teaching less than this (mean doubt along it) isn't worth waiting for
+    perfect_map: bool = False         # yardstick only: the swarm knows the true grades (what would a perfect survey save?)
 
     def to_dict(self):
         return asdict(self)

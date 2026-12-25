@@ -91,6 +91,10 @@ Read via search summaries; each link is where the claim was found. The geology a
 - [Bioleaching of rare earth elements, review, Minerals 2023](https://www.mdpi.com/2075-163X/13/9/1186): recovery by mineral and microbe; why biology suits waste better than vein ore.
 - C&EN news stories, used for context only, not for model numbers: [Pentagon loans for rare-earth processing](https://doi.org/10.47287/cen.511094.newsarticle) (June 2026), [biotechnology in mining](https://doi.org/10.47287/cen.648862.newsarticle) (October 2026), [Alta Resource Technologies](https://doi.org/10.47287/cen.570649.featurearticle) (October 2026).
 
+## Designed experiments and Bayesian optimisation (how_it_works §6)
+
+- Rummukainen et al. (2024), *Heliyon*, "Traditional or adaptive design of experiments? A pilot-scale comparison on wood delignification", [doi](https://doi.org/10.1016/j.heliyon.2024.e24484). Three factors: a 15-run Box-Behnken design against 5 + 10 Bayesian runs. Similar optimum, no fewer experiments with BO, and the DOE's model was the better one away from the optimum.
+
 ## Localisation and navigation (explainer, how_it_works §9)
 - [Sandvik AutoMine](https://magazine.cim.org/en/technology/a-heavy-machine-with-a-light-touch) (CIM Magazine) and [AutoMine mapping solutions brochure](https://www.mining.sandvik/siteassets/product-documents/automation/automine-mapping-solutions-product-brochure_2026.1.pdf): autonomous loaders navigate underground without GPS using lasers, sensors and gyroscopes; lidar builds the 3D mine map.
 - [Ebadi et al. 2022, Present and future of SLAM in extreme underground environments](https://arxiv.org/pdf/2208.01787): the best underground lidar SLAM drifts about 0.1–0.5% of distance travelled; loop closure keeps error bounded; repetitive tunnels can distort maps.

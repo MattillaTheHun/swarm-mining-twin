@@ -139,7 +139,7 @@ Corners need no special rule. The straight line between two radios around a bend
 | One factor at a time | 89 | 90 |
 | Random settings | 88 | 90 |
 
-**The DOE wins here,** and that's worth saying plainly. Three smooth factors and a sensible starting range are exactly what it was built for. A DOE's 15 batches can also run side by side, while basic BO waits for each result. BO tied it only when the DOE's first guess was poor, and the DOE caught up on the second round. BO's usual selling points (many factors, odd-shaped surfaces, no idea where to start) were not tested here.
+**The DOE wins here,** and that's worth saying plainly. Three smooth factors and a sensible starting range are exactly what it was built for. A DOE's 15 batches can also run side by side, while basic BO waits for each result. BO tied it only when the DOE's first guess was poor, and the DOE caught up on the second round. BO's usual selling points (many factors, odd-shaped surfaces, no idea where to start) were not tested here. A pilot-plant study of wood pulping, also with three factors, found much the same: the two reached a similar optimum, and BO did not need fewer runs ([Rummukainen et al. 2024](https://doi.org/10.1016/j.heliyon.2024.e24484)).
 
 **The lesson behind the lesson.** The first version of this script had BO winning on 104 of 120 plants. The DOE was badly set up: it stretched one curved surface across the whole range. Tuning both methods fairly on separate practice plants reversed the result. If a new method crushes the old one, check how the old one was run.
 
@@ -259,12 +259,14 @@ The 3D view only answers "what was true at minute *t*?" That means the numbers o
   - which beacons exist and how strong their trails are;
   - the radio mesh, the probe holes;
   - the belief and uncertainty maps, and every KPI;
-  - the robot inspector. The laser scan is redrawn from the log's tunnels with the simulation's beams, and the bright sweep is for show.
+  - the robot inspector. The laser scan is redrawn from the log's tunnels. The bright ring of dots is the simulation's: 72 beams in one flat plane. The dimmer rings above and below show what a real multi-ring scanner would also see, and the simulation doesn't use them;
+  - the wheel ruts, which deepen with every recorded crossing.
 - **Decoration:**
   - the rock chunks that tumble off the face;
   - the sparks and dust;
   - chunks flying into a hauler's bucket;
-  - the bucket tipping at the portal, and the bubbling leach column.
+  - the bucket tipping at the portal, and the leach plant's tanks, pipes and pump;
+  - the studio lighting. The robots need no tunnel lights: press **O** to see the mine as it would be.
 
   They're triggered by events in the log (a cell dug, a muck pile shrinking, a bucket emptied), so they happen at the right place and time, but they're physics-engine eye candy, not part of the model.
 - **Interpolated:** robot motion between logged minutes. A robot follows the shortest open route between its two logged cells. That's a fair guess, because it's how the simulation routes robots too.
@@ -283,3 +285,23 @@ The 3D view only answers "what was true at minute *t*?" That means the numbers o
 Toggling between belief and truth is the quickest way to see sensor fusion working: the amber the swarm believes in should sit on top of the amber that's really there, and the fog should lift first where the robots have been.
 
 **Why Godot, and what about Unreal?** Godot scenes and scripts are plain text, it runs well on a laptop, and it was the fastest way to a working 3D proof of concept. Unreal Engine is the planned next step for a photoreal, "digital factory" version. It hasn't been built yet.
+
+## 11. Is it worth digging any further?
+
+**The question.** A digger has no ore in reach. Should it drive a tunnel to look for more, and when should it give up? The swarm used to search for ever, and that is where most of its waste came from.
+
+**The bet** (`weigh_the_bet`, optional, off by default). For every spot it could drive to, the digger works out:
+
+> worth = 6 × (ore the map shows there + ore the unexplored rock there probably holds) − waste to break on the way
+
+It drives toward the spot worth most. If nothing is worth more than zero, it stops. This is a net-present-value test with rock in place of dollars: the 6 says one tonne of ore pays for breaking six tonnes of waste. The time value of money is left out, because a slice lasts days.
+
+**What does unexplored rock "probably hold"?** The digger starts with a geologist's guess (5% of it is ore) and corrects it with what the swarm finds. Barren ground makes it gloomier, and a strike makes it hopeful.
+
+*An example.* Unexplored ground with 100 cells of rock in reach should hold about 5 cells of ore, worth 30 cells of waste. A 12-cell drive to get there is a good bet: +18. After much barren ground the guess falls to 1%, the same spot is worth 6, and the digger stays put.
+
+**Nobody decides for the swarm.** Each digger does this sum from the map it has. Without a network, two diggers can disagree.
+
+**Ant or honeybee?** Drilling first and mining second is close to what [Tan, Melkoumian & Harvey](https://doi.org/10.1002/ntls.70049) call a honeybee strategy: survey the whole area, remember where the ore is, then collect it. Ours is a hybrid: scouts survey, trails recruit, and the bet decides whether to go.
+
+**What it's missing.** The 6, the 5% and the 4 m of reach are guesses. In a mine with no ore, the bet halves the digging but doesn't end it, because untouched ground keeps some promise. The sum ignores the price of energy and robot time, and it treats all ore as equal whatever its grade. First results are in the [scale sheet](scale_sheet.md#step-12-is-it-worth-digging-any-further-pilot).

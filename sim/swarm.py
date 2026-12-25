@@ -14,6 +14,7 @@ from collections import deque
 import numpy as np
 from scipy.ndimage import maximum_filter
 
+from . import search
 from .mine_map import FILL_PENDING, FILL_WASTE
 from .pathfinding import UNREACHABLE, bfs_distances, descend, path_from_parents
 from .robot import State
@@ -356,6 +357,12 @@ class SwarmManager:
             worth = cand & (gate >= cfg.forager_min_score)
             if worth.any():
                 cand = worth
+            elif cfg.weigh_the_bet and robot.role == "digger":
+                target = self._weigh_the_bet(robot, cand)
+                if target is None:
+                    return None
+                cand = np.zeros_like(cand)
+                cand[target] = True
             elif robot.role == "digger" and not self._haulage_backlogged(robot):
                 # development: a digger with no ore to mine doesn't wait to be recruited. It drives a
                 # drift toward the best prospect (the explorers' score), as a mine develops toward a target
@@ -375,6 +382,24 @@ class SwarmManager:
         if path is None:
             return None
         return (int(r), int(c)), path
+
+    def _weigh_the_bet(self, robot, faces):
+        """Step 12: no ore in reach. The face to cut toward the best bet, or None to wait or stop (sim/search.py)."""
+        sim, cfg = self.sim, self.cfg
+        if self._haulage_backlogged(robot) or sim.tick < robot.wait_until:
+            return None
+        target = None
+        if not (cfg.survey_first and self._hole_worth_waiting_for(robot)):
+            target, _, _ = search.best_drive(cfg, sim.mine, *self._believed(robot), faces)
+        if target is None:
+            robot.wait_until = sim.tick + cfg.gp_refit_every        # nothing changes until the map does
+        return target
+
+    def _hole_worth_waiting_for(self, robot):
+        if any(r.role == "scout" and r.probe is not None for r in self.sim.robots) and self.sim.knowledge is None:
+            return True             # a hole is being drilled right now
+        best, _ = self._rank_holes(robot)
+        return best is not None and best[0] >= self.cfg.hole_min_score
 
     def _explain_face(self, robot, score, face, travel, smell, dig_ticks, others):
         """Record the sum behind a choice of face, for the viewer. Changes nothing."""
@@ -419,6 +444,24 @@ class SwarmManager:
         swarm is still unsure (high uncertainty): drilling into rock already known to be ore or waste
         teaches little. Minus the cost of getting there; and the scout must have the battery to drill
         it and get home."""
+        sim, cfg = self.sim, self.cfg
+        sim.stale_decisions += robot.view is not None       # step 7: decided from an old copy of the map
+        best, ranked = self._rank_holes(robot)
+        if best is None or best[0] <= 0:
+            return None
+        _, face, acc, cells, d_acc, mean, std, parent = best
+        if sim.why is not None:
+            ranked.sort(key=lambda s: -s[0])
+            sim.why[robot.id] = dict(
+                kind="probe", cell=face, score=float(best[0]), learn=float(best[0] + cfg.travel_weight * d_acc),
+                travel=float(-cfg.travel_weight * d_acc), cells=float(d_acc), holes=len(cells),
+                mean=float(np.mean([mean[x] for x in cells])), std=float(np.mean([std[x] for x in cells])),
+                others=[[f[0], f[1], float(s)] for s, f in ranked[1:4]])
+        path = path_from_parents(parent, robot.pos, acc)
+        return (face, path, cells) if path is not None else None
+
+    def _rank_holes(self, robot):
+        """Every hole this robot could name, scored. Returns the best one and the (score, face) list."""
         sim, cfg, mine = self.sim, self.cfg, self.sim.mine
         dist, parent = bfs_distances(mine.tunnel, robot.pos)
         d = np.where(dist >= UNREACHABLE, np.inf, dist.astype(float))
@@ -426,7 +469,6 @@ class SwarmManager:
         mean, std = sim.belief.mean, sim.belief.std
         if robot.view is not None:      # step 7: out of contact, it decides from the map it last received
             mean, std = robot.view["mean"], robot.view["std"]
-            sim.stale_decisions += 1
         if sim.knowledge is not None:
             own = sim.knowledge.map_of(robot).grade
             mean, std = own.mean, own.std
@@ -464,19 +506,8 @@ class SwarmManager:
             score = sum(worth[x] for x in cells) / cfg.probe_len_cells - cfg.travel_weight * d[acc]
             ranked.append((score, face))
             if best is None or score > best[0]:
-                best = (score, face, acc, cells)
-        if best is None or best[0] <= 0:
-            return None
-        _, face, acc, cells = best
-        if sim.why is not None:
-            ranked.sort(key=lambda s: -s[0])
-            sim.why[robot.id] = dict(
-                kind="probe", cell=face, score=float(best[0]), learn=float(best[0] + cfg.travel_weight * d[acc]),
-                travel=float(-cfg.travel_weight * d[acc]), cells=float(d[acc]), holes=len(cells),
-                mean=float(np.mean([mean[x] for x in cells])), std=float(np.mean([std[x] for x in cells])),
-                others=[[f[0], f[1], float(s)] for s, f in ranked[1:4]])
-        path = path_from_parents(parent, robot.pos, acc)
-        return (face, path, cells) if path is not None else None
+                best = (score, face, acc, cells, d[acc], mean, std, parent)
+        return best, ranked
 
     def send_home(self, robot, charge):
         path = descend(self.sim.dist_home, robot.pos) or []

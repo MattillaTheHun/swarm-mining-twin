@@ -150,6 +150,8 @@ class Simulation:
         if self.sensing:            # re-enter every reading with the latest calibration
             self.sensing.rebuild(self.belief)
         self.belief.refit()
+        if self.cfg.perfect_map:
+            self.belief.mean, self.belief.std = self.mine.grade.copy(), np.full(self.mine.grade.shape, 0.02)
         if self.cfg.feedback:
             self.recovery.refit()
         if self.cfg.rock_field:

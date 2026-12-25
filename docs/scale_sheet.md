@@ -491,7 +491,27 @@ Two things to keep in mind:
 - The crewed figure assumes the crew already knows where the vein is, from drilling. It counts development tunnels, not the cost of finding the ore. The swarm's figure includes its search.
 - The crewed figure is a formula built on one silver mine's plan, not a simulation of a crew.
 
-So "less waste than a crewed mine" is **not** a claim this model supports today. The obvious next test is to find the vein with drill holes first and tunnel second, and to stop once the ore runs out.
+So "less waste than a crewed mine" is **not** a claim this model supports today.
+
+### Step 12: is it worth digging any further? (pilot)
+
+Until now, a digger with no ore in reach always drove a search tunnel. With `weigh_the_bet` it compares the ore it can expect with the waste on the way, drives toward the best bet, and stops if none pays ([how_it_works §11](how_it_works.md#11-is-it-worth-digging-any-further)). A pilot on three mines at two vein widths, 5 days each. Each cell is the share of the ore metal mined, then tonnes of waste per tonne of ore:
+
+| Mine | Always search (before) | Weigh the bet | Bet, but wait for drill holes first* |
+|---|---|---|---|
+| Default 1 | 60%, 2.0 | 69%, 1.8 | 53%, 1.8 |
+| Default 2 | 76%, 5.3 | 68%, 4.1 | 16%, 8.0 |
+| Default 3 | 16%, 6.1 | 85%, 1.5 | 67%, 1.5 |
+| 0.7 m vein 1 | 53%, 5.8 | 76%, 3.8 | 56%, 3.6 |
+| 0.7 m vein 2 | 71%, 9.4 | 71%, 6.0 | 13%, 17.7 |
+| 0.7 m vein 3 | 12%, 16.7 | 82%, 3.9 | 58%, 3.4 |
+
+\* Run with ore valued at 3 t of waste instead of 6. The plain bet at 3 t also did at least as well on waste as always searching in all six.
+
+- **Weighing the bet broke less waste per tonne on all six.** Six runs are a hint, not a result, and the 6 t setting was picked on these same mines. The 20-mine, 14-day comparison (`scripts/step12.py`) is the real test.
+- **Waiting for drill holes mined less metal than the plain bet on all six.** Holes start from open tunnels and reach 4 m, so a swarm that waits opens no new ground to drill from. An earlier version that waited longer and gave up sooner often mined nothing. Drilling first needs longer holes, or holes from surface.
+- **A perfect map doesn't get to zero waste.** Given the true vein from the start (with that earlier rule), the swarm still broke 1.5–3.4 t of waste per tonne of ore on the default mines and 3.1–5.9 on thin veins. That part is access tunnels and corners, not blind searching.
+- **It searches less, but doesn't quite stop.** The diggers were still finding bets worth taking on day 5. In a mine with no ore at all, the bet dug 160 cells in four days where always searching dug 316, and it was still digging slowly. Fresh ground keeps looking worth a peek until most of the slice has been surveyed.
 
 **About half of our waste comes after the job is done.** On the median mine, 48% of the waste is dug after 80% of the ore metal has reached the plant. Stopping there would cut waste from 3.9 t to 1.9 t per tonne of ore, at the price of the last fifth of the metal. Among the step 9 setups with tethered diggers, the best only reached 3.6 t (3 haulers). All-battery fleets dug less waste, but mostly because they mined far less.
 
@@ -508,9 +528,11 @@ So "less waste than a crewed mine" is **not** a claim this model supports today.
 ## Steps still to come
 
 - **Fix the head-on deadlock** between tethered diggers (step 9), then re-run the fragile mines and judge the fix on the worst case.
-- **A stopping rule.** On the GIF's mine, oxide stops rising around day 5, but the swarm keeps driving barren exploration drifts for the rest of the fortnight. Stop exploring when the expected ore behind the next face no longer pays for breaking it. One framing: a newsvendor trade-off between the cost of stopping too early (ore left behind) and of mining too long (waste broken, robot-days).
+- **A stopping rule** ([pilot](#step-12-is-it-worth-digging-any-further-pilot)). On the GIF's mine, oxide stops rising around day 5, but the swarm keeps driving barren exploration drifts for the rest of the fortnight. Stop exploring when the expected ore behind the next face no longer pays for breaking it. One framing: a newsvendor trade-off between the cost of stopping too early (ore left behind) and of mining too long (waste broken, robot-days).
 - **Step 11 results** (built, 20-mine batch running): swarm-only comms with no portal brain, and no GPS with beacons, lidar or both ([how_it_works §9](how_it_works.md#9-how-a-robot-knows-where-it-is-and-where-to-go)).
-- **Drill first, tunnel second.** Thin veins were [tested](#thinner-veins-tested) and the swarm loses to a crewed mine on waste. Try mapping with probe and surface holes before driving any exploration tunnel.
+- **Drill first, tunnel second.** Thin veins were [tested](#thinner-veins-tested) and the swarm loses to a crewed mine on waste. Waiting for 4 m probe holes made things worse in the [pilot](#step-12-is-it-worth-digging-any-further-pilot). Next: longer holes and holes from surface.
+- **A fairer crewed mine.** The crew's formula assumes the vein is already known. Charge it for its drilling, or give the swarm the same drilling.
+- **Dust.** Let digging shorten the lidar's range near the face, where beacons may earn their keep.
 - **A harsher, honest plant:** hot acid leaching, with its heat and acid priced in (step 10).
 - **Firm up what still has no source:** barren share, pinch and swell, faults per slice.
 - **Playable demo on the realistic model.**

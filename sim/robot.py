@@ -67,6 +67,7 @@ class Robot:
         self.load_est = None        # measured grade of the load in the bucket (realistic sensing)
         self.probe = None           # scouts: the probe hole being drilled (cells along it)
         self.in_contact = True      # comms="portal": can it reach the portal through the beacons?
+        self.wait_until = 0         # ... nothing new to decide before this tick
         self.outbox = []            # readings held while out of contact: (tick taken, function, args)
         self.view = None            # the map it last received, used while out of contact
         self.probe_progress = 0

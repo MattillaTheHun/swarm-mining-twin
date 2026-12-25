@@ -53,13 +53,15 @@ Three replay files are committed (about 0.5 MB each), so it runs out of the box.
 | 1 | True veins | The real ore, glowing amber. The robots never see this. |
 | 2 | Swarm belief | The shared Gaussian-process grade map, painted on the rock (dark = barren, amber = believed ore, 0.1–1.2 % TREO). |
 | 3 | Uncertainty | Pale fog where the map is still unsure. It lifts as scouts probe and diggers cut. |
-| 4 | Beacons + pheromones | Dropped beacons. The amber glow on the floor is the strength of the "this way to ore" trail. |
+| 4 | Beacons + pheromones | Dropped beacons. The amber ring around a beacon is the strength of the "this way to ore" trail. |
 | 5 | Radio links | The beacon mesh back to the portal radio. A red X marks a beacon cut off from the portal. |
 | 6 | Probe holes | The scouts' drill holes, gold where they crossed ore. |
 | 7 | Tether cables | The diggers run on cable power. Each cable follows the drifts back to the portal, the same path length the simulation limits. |
 | 8 | X-ray rock | Sinks barren rock so the ore stands up in 3D. |
 | 9 | Backfill | Mined-out drifts refilled: loose waste rock (most of it), or cemented paste held by a hazard-striped bulkhead. Fill sits lower than the rock so a filled drift reads at a glance. |
 | 0 | Robot tags | Id and battery for each robot. |
+| L | Lidar | Click a robot in a lidar run: dots where its laser lands. The bright ring is the one flat plane the simulation uses; the dimmer rings show what a real multi-ring scanner would also see. |
+| O | Lights out | Turns the studio lighting off. The robots need no tunnel lights. |
 
 ## What's on screen
 
@@ -129,7 +131,7 @@ render/encode_mp4 render/frames 30 render/out/swarm_3d_demo.mp4 render/frames/f.
 | [shaders/mine_common.gdshaderinc](shaders/mine_common.gdshaderinc) | Shared by rock and fill: noise, and where a drift wall ends up (rounded corners, broken back into the rock) |
 | [shaders/drift_floor.gdshader](shaders/drift_floor.gdshader), [shaders/fill.gdshader](shaders/fill.gdshader) | Wet drift floor; backfill (loose waste rock, or cemented paste behind a bulkhead) |
 | [scripts/robots.gd](scripts/robots.gd) | Robot models, motion along the drifts, status lamps, moving parts |
-| [scripts/overlays.gd](scripts/overlays.gd) | Beacons and pheromone glow, radio links, probe holes, tether cables, the belief texture |
+| [scripts/overlays.gd](scripts/overlays.gd) | Beacons and pheromone rings, radio links, probe holes, tether cables, the belief texture |
 | [scripts/effects.gd](scripts/effects.gd) | Cosmetic physics: rock chunks, gravel spills, stone heaps, sparks, dust, loading, dumping, the leach column |
 | [scripts/showroom.gd](scripts/showroom.gd) | `--showroom`: the three robot models on a lit pad |
 | [scripts/audio.gd](scripts/audio.gd) | Music, room tone, cutter and drill loops on the machines, impacts |

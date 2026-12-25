@@ -630,3 +630,49 @@ def test_swarm_comms_runs_repeat_and_balance():
     left = sum(lot[3] for lots in sim.mine.muck.values() for lot in lots) + sum(r.load_t for r in sim.robots)
     dug = sim.cells_dug * sim.cfg.cell_tonnes + sim.fill_dilution_t
     assert np.isclose(dug, sim.leach.ore_t + sim.leach.waste_t + sim.waste_fill_t + left)
+
+
+# ---------------------------------------------------------------- step 12: is it worth digging further?
+def _bet(ore=(), unknown=True, **over):
+    """A bare 60 x 40 slice with one access drift, a map we write by hand, and the bet a digger would make."""
+    from sim.search import best_drive
+    cfg = SimConfig.realistic(seed=3, **over)
+    mine = Simulation(cfg, record_frames=False).mine
+    mean = np.full(mine.grade.shape, 0.05)
+    std = np.full(mine.grade.shape, cfg.gp_signal_std if unknown else 0.05)
+    for c in ore:
+        mean[c], std[c] = 1.5, 0.05
+    return best_drive(cfg, mine, mean, std, mine.faces()), mine
+
+
+def test_the_bet_drives_to_ore_it_knows_and_stops_when_nothing_is_left():
+    (_, _, _), mine = _bet()
+    faces = np.argwhere(mine.faces())
+    r, c = faces[np.argmax(faces[:, 1])]                     # the face furthest into the rock
+    ore = [(r + i, c + 6 + j) for i in (-1, 0, 1) for j in (0, 1, 2)]
+    (face, worth, waste), _ = _bet(ore=ore, unknown=False)
+    assert face is not None and worth > 0 and 0 < waste <= 8
+    (face, worth, _), _ = _bet(unknown=False)               # everything surveyed, all of it barren
+    assert face is None and worth <= 0
+
+
+def test_the_bet_gets_gloomier_as_ore_pays_for_less_waste():
+    worths = [_bet(waste_per_ore=k)[0][1] for k in (0.0, 1.0, 3.0, 6.0)]
+    assert worths == sorted(worths) and worths[0] <= 0 < worths[-1]
+    assert _bet(ore_share_prior=0.0)[0][0] is None          # sure there is no ore: don't start
+
+
+def test_bet_runs_repeat():
+    cfg = dict(seed=5, ticks=900, weigh_the_bet=True)
+    a, b = (Simulation(SimConfig.realistic(**cfg), record_frames=False).run() for _ in range(2))
+    assert json.dumps(a, sort_keys=True, default=float) == json.dumps(b, sort_keys=True, default=float)
+
+
+def test_in_a_barren_mine_the_bet_digs_less_and_a_sure_pessimist_never_starts():
+    def dug(**over):
+        sim = Simulation(SimConfig.realistic(seed=5, ticks=1440, **over), record_frames=False)
+        sim.mine.grade[:] = 0.05
+        sim.run()
+        return sim.cells_dug
+    assert 0 < dug(weigh_the_bet=True) < 0.75 * dug()
+    assert dug(weigh_the_bet=True, ore_share_prior=0.0) == 0
