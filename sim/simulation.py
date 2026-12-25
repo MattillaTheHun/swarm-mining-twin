@@ -175,6 +175,8 @@ class Simulation:
         grade, leach = self.mine.excavate(face, self.tick)
         lot = None
         at = face if self.loc is None else self.loc.label(robot, face)     # the cell the robot writes down
+        if self.loc is not None:
+            self.loc.broke(robot, face)
         if self.cfg.payload_t:
             # where it came from (as labelled), true grade, leachability, tonnes, measured grade (set below)
             lot = [at, float(grade), float(leach), self.cfg.cell_tonnes, float(grade)]

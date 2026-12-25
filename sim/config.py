@@ -220,11 +220,15 @@ class SimConfig:
     patrol_wait_ticks: int = 20       # a hauler with no known work waits this long at the nest, then goes looking
     # knowing where you are (step 11): no GPS underground
     localization: str = "perfect"     # "perfect" | "dead_reckoning" | "beacons" (dead reckoning + Kalman fixes)
+                                      # | "lidar" (fixes from the tunnel walls) | "fusion" (lidar + beacons)
     drift_pct: float = 3.0            # wheels + gyro: typical miss, % of distance driven (0.6-2.3% on firm ground,
     drift_ref_m: float = 50.0         # ... 10%+ for wheels alone on rough ground), at this distance
     range_sd_m: float = 0.15          # UWB ranging error, clear line of sight (estimate: cm in labs, dm in mines)
     proximity_sd_m: float = 0.20      # fix when passing right over a beacon (estimate)
     max_anchors: int = 4              # beacons ranged to per fix
+    lidar_range_m: float = 10.0       # how far the laser scanner sees along a drift (estimate; dust shortens it)
+    lidar_wall_sd_m: float = 0.10     # how well one patch of rough wall matches the map (estimate)
+    lidar_map_sd_m: float = 0.05      # a scan can't be better than the map it is matched to (estimate)
     position_grade_logsd: float = 1.2     # how much log-grade varies near ore (measured on the generated mines)
 
     def to_dict(self):

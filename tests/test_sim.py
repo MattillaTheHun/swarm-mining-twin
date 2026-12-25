@@ -518,6 +518,41 @@ def test_beacon_fixes_keep_robots_in_step_with_the_map():
     assert out["beacons"]["error_vs_swarm_map_m"] < 0.6 * out["dead_reckoning"]["error_vs_swarm_map_m"], out
 
 
+def test_lidar_and_beacons_fix_different_directions():
+    """In a long straight drift lidar pins the robot between the walls, a beacon range pins it along them."""
+    sim, m = _toy_mine(localization="fusion", drift_pct=0.0)
+    row, c0 = m.entrance
+    m.tunnel[row, c0:] = True
+    r, loc = sim.robots[0], sim.loc
+    loc.wall_err[row, c0:] = 0.0
+    sim.beacons.pos = np.zeros((0, 2))
+    r.pos = (row, c0 + 24)                          # both ends further off than the laser reaches
+    loc.cfg.lidar_range_m = 5.0
+    loc.beams = loc.beams[:, :50]                   # 5 m
+    loc.err[0], loc.P[0] = (0.4, 0.4), np.diag([0.25, 0.25])
+    loc.scan(r)
+    assert loc.P[0][0, 0] < 0.02 and np.isclose(loc.P[0][1, 1], 0.25)       # across: known. along: no idea
+    loc.correct(r)
+    assert loc.P[0][1, 1] < 0.1                                              # the portal radio fills the gap
+    # a dead end does tell it how far along it is
+    m.tunnel[row, c0 + 27:] = False
+    loc.P[0] = np.diag([0.25, 0.25])
+    loc.scan(r)
+    assert loc.P[0][1, 1] < 0.02
+
+
+def test_lidar_beats_beacons_on_rough_ground():
+    """These drifts are short and twisty, so lidar alone does well; adding beacons must not make it worse."""
+    out = {}
+    for mode in ("beacons", "lidar", "fusion"):
+        sim = Simulation(SimConfig.realistic(seed=5, ticks=900, localization=mode, drift_pct=10.0), record_frames=False)
+        sim.run()
+        out[mode] = sim.loc.summary()
+        assert out[mode]["within_95pct_ellipse_pct"] > 80, out
+    err = {m: v["error_vs_swarm_map_m"] for m, v in out.items()}
+    assert err["lidar"] < 0.5 * err["beacons"] and err["fusion"] < 1.2 * err["lidar"], err
+
+
 def test_localization_run_is_repeatable():
     runs = [Simulation(SimConfig.realistic(seed=5, ticks=1000, localization="beacons"), record_frames=False).run()
             for _ in range(2)]

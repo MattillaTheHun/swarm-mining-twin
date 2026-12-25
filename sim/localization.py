@@ -20,11 +20,19 @@ needs. Old mines work the same way: survey pegs carried in from the portal, each
 What position error costs here: robots don't get lost (they follow the tunnels), they mislabel rock. A
 reading taken at one cell is filed under another, and the map smears.
 
-Modes (cfg.localization): "perfect" (steps 1-10), "dead_reckoning" (no beacon fixes underground),
-"beacons" (dead reckoning corrected by the Kalman filter). The yard is surveyed: error resets to zero.
+Lidar is the other cure. A spinning laser measures the distance to the walls all round, and the robot
+slides its map until the walls line up. In a tunnel that has a blind spot: the side walls say exactly how
+far you are from them, but a straight drift looks the same one metre further on, so nothing says how far
+ALONG you are (only a corner, a side opening or a dead end does). Beacon ranging is the opposite: it is
+sharp along the drift and says little across it. Together they cover both directions, and the Kalman
+filter does the mixing by itself, because each sensor only shrinks the doubt it can see.
+
+Modes (cfg.localization): "perfect" (steps 1-10), "dead_reckoning" (no fixes underground), "beacons" and
+"lidar" (dead reckoning corrected by one of them), "fusion" (both). The yard is surveyed: error is zero.
 Error here is `e` = believed - true position in metres [row, col]. Only the simulator knows it.
 """
 import numpy as np
+from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.stats import norm
 
 
@@ -41,7 +49,8 @@ class Localizer:
         self.sim, self.cfg = sim, sim.cfg
         cfg = self.cfg
         n = len(sim.robots)
-        self.fixes_on = cfg.localization == "beacons"
+        self.fixes_on = cfg.localization in ("beacons", "fusion")
+        self.lidar = cfg.localization in ("lidar", "fusion")
         self.rng = np.random.default_rng([cfg.seed, 21])        # own stream: other modes draw nothing extra
         # error grows like a random walk, sized so the typical miss after drift_ref_m is drift_pct of it
         self.q = cfg.drift_pct / 100.0 * np.sqrt(cfg.drift_ref_m) / np.sqrt(2.0)     # m per sqrt(m), per axis
@@ -55,6 +64,15 @@ class Localizer:
         self.filed = self.filed_right = 0
         self.history = []                       # one row per tick: per-robot [abs error, map error, own doubt]
         self.trace = [] if sim.record_frames else None
+        self.scans = 0
+        if self.lidar:
+            # the wall map: each open cell keeps the position error of the robot that mapped it (NaN = unmapped)
+            m = sim.mine
+            self.wall_err = np.full((m.h, m.w, 2), np.nan)
+            self.wall_err[m.tunnel] = 0.0       # the old access drift and yard are surveyed
+            a = np.radians(np.arange(2.5, 360.0, 5.0))[:, None]                     # 72 beams
+            s = np.arange(0.0, cfg.lidar_range_m / cfg.cell_m, 0.2)[None, :]        # steps along each, in cells
+            self.beams = np.rint(np.stack([s * np.sin(a), s * np.cos(a)], -1)).astype(int)
 
     # ------------------------------------------------------------- the filter
     def drive(self, r):
@@ -110,6 +128,46 @@ class Localizer:
             self.P[i] = 0.5 * (self.P[i] + self.P[i].T)
             self.fixes += 1
 
+    def see_walls(self, pos):
+        """Cast the beams from a cell. Returns, for each axis (north-south, east-west), the open cells whose
+        wall facing that way was hit. Each patch of wall counts once, however many beams land on it."""
+        m = self.sim.mine
+        rr = np.clip(self.beams[..., 0] + pos[0], 0, m.h - 1)
+        cc = np.clip(self.beams[..., 1] + pos[1], 0, m.w - 1)
+        solid = ~m.tunnel[rr, cc]
+        hit = solid.argmax(1)
+        b = np.nonzero(solid.any(1) & (hit > 0))[0]
+        front = np.stack([rr[b, hit[b] - 1], cc[b, hit[b] - 1]], 1)         # the open cell before the wall
+        step = np.stack([rr[b, hit[b]], cc[b, hit[b]]], 1) - front
+        # a beam that slips in diagonally past a corner tells neither axis cleanly: ignore it
+        return [np.unique(front[(step[:, ax] != 0) & (step[:, 1 - ax] == 0)], axis=0) for ax in (0, 1)]
+
+    def scan(self, r):
+        """Match a lidar scan to the walls this robot has on its map: one Kalman step per direction seen."""
+        cfg, i = self.cfg, r.id
+        knows = self.sim.knowledge.tunnel[i] if self.sim.knowledge is not None else self.sim.mine.tunnel
+        for ax, cells in enumerate(self.see_walls(r.pos)):
+            cells = cells[knows[cells[:, 0], cells[:, 1]] & np.isfinite(self.wall_err[cells[:, 0], cells[:, 1], 0])]
+            if not len(cells):
+                continue                        # no mapped wall faces this way: this direction stays unknown
+            drawn_at = self.wall_err[cells[:, 0], cells[:, 1], ax].mean()       # how far off the map has them
+            sd = cfg.lidar_wall_sd_m / np.sqrt(len(cells))
+            R = sd ** 2 + cfg.lidar_map_sd_m ** 2
+            K = self.P[i][:, ax] / (self.P[i][ax, ax] + R)
+            measured = drawn_at + sd * self.rng.normal() + cfg.lidar_map_sd_m * self.rng.normal()
+            self.err[i] += K * (measured - self.err[i][ax])
+            self.P[i] = self.P[i] - np.outer(K, self.P[i][ax])
+            self.P[i] = 0.5 * (self.P[i] + self.P[i].T)
+            # scanning the same wall again is not new evidence: a robot can't be surer than its map is true
+            self.P[i][ax, ax] = max(self.P[i][ax, ax], cfg.lidar_map_sd_m ** 2)
+            self.scans += 1
+
+    def broke(self, r, face):
+        """New walls: they go on the map where the robot that cut them thinks they are."""
+        if self.lidar:
+            self.wall_err[face] = self.err[r.id]
+            self._frame = (None, None)
+
     def update(self, r, skip=None):
         if self.sim.mine.is_yard(r.pos):        # the yard is surveyed
             self.err[r.id], self.P[r.id], self.pending_m[r.id] = 0.0, 0.0, 0.0
@@ -117,6 +175,8 @@ class Localizer:
         if self.pending_m[r.id] <= 0:
             return
         self.predict(r.id)
+        if self.lidar:
+            self.scan(r)
         if self.fixes_on:
             self.correct(r, skip)
 
@@ -159,13 +219,22 @@ class Localizer:
         return self.cfg.hardness_signal_std * self._decorrelation(r, self.cfg.hardness_length_scale)
 
     def frame(self):
-        """Per cell: how far the shared map is bent there (the error of the nearest beacon), in metres."""
+        """Per cell: how far the shared map is bent there, in metres: the error of the nearest beacon, or with
+        lidar the error of the mapped walls around it."""
         b = self.sim.beacons
         key = (b.dropped, b.buried)
         if self._frame[0] != key:
             m = self.sim.mine
             out = np.zeros((m.h, m.w, 2))
-            if self.fixes_on:
+            if self.lidar:
+                # a scan matches all the walls around, so the map's local error is their average (about 1.5 m round)
+                known = np.isfinite(self.wall_err[..., 0])
+                near = distance_transform_edt(~known, return_distances=False, return_indices=True)
+                w = gaussian_filter(known.astype(float), 3.0)
+                smooth = np.stack([gaussian_filter(np.where(known, self.wall_err[..., k], 0.0), 3.0) / np.maximum(w, 1e-12)
+                                   for k in (0, 1)], -1)
+                out = smooth[near[0], near[1]]
+            elif self.fixes_on:
                 pts, off = self.anchors()
                 rr, cc = np.indices((m.h, m.w))
                 d2 = (rr[..., None] - pts[:, 0]) ** 2 + (cc[..., None] - pts[:, 1]) ** 2
@@ -212,5 +281,5 @@ class Localizer:
             "within_95pct_ellipse_pct": round(100.0 * float((h[:, 5] <= 5.991).mean()), 1),   # should be ~95
             "readings_filed_in_right_cell_pct": round(100.0 * self.filed_right / max(self.filed, 1), 1),
             "worst_beacon_error_m": round(float(np.hypot(*be.T).max()), 2),
-            "beacon_fixes": self.fixes,
+            "beacon_fixes": self.fixes, **({"lidar_fixes": self.scans} if self.lidar else {}),
         }
