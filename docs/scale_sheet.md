@@ -580,6 +580,31 @@ The crewed figures above come from a formula that already knows where the vein i
 
 **Reading this fairly.** The planned crew has no passing bays, ventilation drives or overbreak, so a real one would break more. The swarm has real traffic but idealised robots. Drilling breaks almost no rock, so a crew that has drilled its vein well really does start with a good map. The fair next test gives the swarm better drilling too. Three of the 20 mines were used to find the fix; without them the medians and conclusions hold.
 
+### Step 14: find the vein with drills, not tunnels
+
+Finding ore by tunnelling was the biggest cost left in step 13, so here the swarm drills better first. All on top of lean digging, with its own map, on the same 20 mines for 14 days (`scripts/step12.py`; medians).
+
+| Drilling | Default vein: waste per t of ore | Ore metal | Thin vein: waste per t of ore | Ore metal | Runs that found no ore |
+|---|---|---|---|---|---|
+| 4 m probe holes (step 13) | 1.8 | 96% | 4.1 | 89% | 0 of 40 |
+| 4 m holes, scouts top up their battery | 1.8 | 94% | 3.8 | 87% | 0 of 40 |
+| **8 m probe holes** (with top-up) | **1.5** | 95% | **2.9** | 85% | **3 of 40** |
+| Surface holes every 15 m first | 1.9 | 94% | 3.9 | 88% | 0 of 40 |
+| Surface holes every 5 m first | 1.9 | 94% | 3.9 | 85% | 0 of 40 |
+| **8 m probe holes and surface holes every 5 m** | **1.5** | 95% | **2.9** | 90% | 0 of 40 |
+| Crew, 1.5 m opening, true map | 0.6 | 100% | 1.8 | 100% | |
+| Crew, 2.5 m opening, true map | 1.2 | 100% | 2.5 | 97% | |
+
+- **Longer probe holes are what helps.** With surface holes as well, waste falls by about a fifth on default veins (15 of 20 mines, p = 0.001) and more than a quarter on thin ones (17 of 20, p < 0.001), with no clear change in metal or oxide.
+- **Surface holes on their own don't cut waste.** At 15 m spacing the default mines broke slightly more (16 of 20, p = 0.009). They tell the swarm roughly where to go, not which face to cut.
+- **8 m holes alone are risky.** On three runs (mine 2 at both widths, mine 7 on the thin vein) the swarm quit after about three days with no ore at all. Counting those as the worst result, the gain over topping up alone is clear on default veins (p = 0.006) and not on thin ones (p = 0.06).
+- **It still loses to the 1.5 m crew on all 40 mines,** and the crew here is handed the true map. Against a 2.5 m crew the gap is narrow on thin veins (7 wins of 20, p = 0.12) and still clear on default ones (6 of 20, p = 0.04).
+- **15 m holes don't fit a battery scout.** One would take 90% of its charge, against 24% for 4 m and 48% for 8 m, so it couldn't drill the hole and get home. That would need a tethered drill.
+
+**Why it quit.** The bet's guess of how much ore is left falls with every barren cell surveyed, and it counted each cell as separate evidence. Neighbouring cells mostly repeat each other, so one barren patch near the portal talked it out of the whole slice. When it stopped, it had surveyed about half the rock, and 3.5–7.5% of the rest was ore.
+
+Not counted: the cost of the surface holes, and drill cuttings. The 5 m spacing is dense, and the holes are aimed near the true veins, as if a geologist had already mapped the trace.
+
 ### Other figures from the step 10 check
 
 **About half of our waste comes after the job is done.** On the median mine, 48% of the waste is dug after 80% of the ore metal has reached the plant. Stopping there would cut waste from 3.9 t to 1.9 t per tonne of ore, at the price of the last fifth of the metal. Among the step 9 setups with tethered diggers, the best only reached 3.6 t (3 haulers). All-battery fleets dug less waste, but mostly because they mined far less.
@@ -609,7 +634,7 @@ So the barren share is the number to find a source for: how much of a real vein 
 ## Steps still to come
 
 - **Fix the head-on deadlock** between tethered diggers (step 9), then re-run the fragile mines and judge the fix on the worst case.
-- **Find the vein with drills, not tunnels.** This is now the biggest source of waste ([step 13](#step-13-a-crewed-mine-on-the-same-rock)). Try longer probe holes and holes drilled from surface, with lean digging on.
+- **A tethered drill.** 8 m holes help and a battery scout can't manage 15 m ([step 14](#step-14-find-the-vein-with-drills-not-tunnels)). A cable-fed drill could, at the price of mobility.
 - **Stop on time.** With its own map the swarm still digs until about the last day ([step 12](#step-12-is-it-worth-digging-any-further)). One framing: a newsvendor trade-off between the cost of stopping too early (ore left behind) and of mining too long (waste broken, robot-days).
 - **Decide the default.** Lean digging and the bet are options for now. Making them the default means re-running the headline results.
 - **Dust.** Let digging shorten the lidar's range near the face, where beacons may earn their keep. Then repeat the no-GPS, no-network runs at 10% drift.
