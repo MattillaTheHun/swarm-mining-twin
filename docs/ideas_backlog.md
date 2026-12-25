@@ -6,7 +6,7 @@ These ideas are parked for later and are not built. They're roughly ordered by h
 1. **Comms realism: who knows what, and when.** Three levels to compare (how_it_works §5):
    - **Ideal:** the classic model; every reading reaches one shared map at once.
    - ~~**Via the portal**~~ (built in realism step 7, now the realistic default): readings travel over the beacon mesh to the portal, which fuses the map and sends it back. A robot in a blackout keeps its last copy and holds its readings until it reconnects. Result: identical to ideal on 16 of 20 mines, because the mesh reaches the portal over 99% of the time.
-   - **Swarm only:** no portal brain. This is the rung where pheromones should earn their keep: on the realistic mine with a shared map they add nothing measurable (step 7).
+   - **Swarm only** (built in step 11 as `comms="swarm"`; 20-mine test running): no portal brain. This is the rung where pheromones should earn their keep: on the realistic mine with a shared map they add nothing measurable (step 7).
      - Each robot keeps its own map.
      - Beacons store the readings made near them, so the tunnel itself holds the memory, like pheromones.
      - Robots merge what they know when they meet.
@@ -19,7 +19,7 @@ These ideas are parked for later and are not built. They're roughly ordered by h
    - Find the mechanism: development rule, haulage backlog pausing development, scouts' probe choice, or traffic.
    - Candidate fixes: a scout rule that probes toward the largest unexplored area, or development that keeps going while the map has big unknown zones.
    - Judge any fix on 20+ mines and the worst-mine outcome, not the median.
-3. **GPS-denied localisation with a Kalman filter** (a hands-on Kalman filter build). Today every robot knows its cell exactly (how_it_works §9).
+3. **GPS-denied localisation with a Kalman filter** (a hands-on Kalman filter build). **Built in step 11** (how_it_works §9), with lidar and beacons; the 20-mine test is running. Left to do: dust, heading error, and long straight drifts.
    - Give each robot drifting dead reckoning (odometry and gyroscope).
    - Correct it with lidar scan-matching against the tunnel map, UWB ranging to beacons, and a reset at the portal, in a Kalman filter.
    - Measure when position error starts costing ore: overbreak, or digging the wrong cell.

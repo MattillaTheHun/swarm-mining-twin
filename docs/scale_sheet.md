@@ -482,7 +482,7 @@ Sim figures are medians over the 20 mines of step 9's default fleet unless noted
 
 - **Fix the head-on deadlock** between tethered diggers (step 9), then re-run the fragile mines and judge the fix on the worst case.
 - **A stopping rule.** On the GIF's mine, oxide stops rising around day 5, but the swarm keeps driving barren exploration drifts for the rest of the fortnight. Stop exploring when the expected ore behind the next face no longer pays for breaking it. One framing: a newsvendor trade-off between the cost of stopping too early (ore left behind) and of mining too long (waste broken, robot-days).
-- **Swarm-only comms:** no portal brain; robots merge maps when they meet. The rung where pheromones should matter again.
+- **Step 11 results** (built, 20-mine batch running): swarm-only comms with no portal brain, and no GPS with beacons, lidar or both ([how_it_works §9](how_it_works.md#9-how-a-robot-knows-where-it-is-and-where-to-go)).
 - **Test the case the project is about:** veins under 1 m wide, against the break-even in step 10.
 - **A harsher, honest plant:** hot acid leaching, with its heat and acid priced in (step 10).
 - **Firm up what still has no source:** barren share, pinch and swell, faults per slice.

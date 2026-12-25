@@ -263,8 +263,8 @@ Every run is **seeded and deterministic**: the same seed gives byte-identical re
   - The robot is a research concept: no commercial machine narrower than about 1.1 m hauls rock today. It is scaled down from the smallest real machines, in the line of EU research robots such as ROBOMINERS.
 - **Optimistic plant.** Real vein minerals such as monazite and bastnäsite usually need much harsher processing than this 35 °C dilute-acid leach (e.g. concentrated acid at a few hundred °C). The leach column stands in for "the plant" so the feedback loop can be studied.
 - **Fast plant feedback.** Leach batch results come back after one hour. Real turnaround is usually longer. (Lab assays of the rock already take a realistic 36 hours.)
-- **Perfect positioning.** Every robot knows exactly which 0.5 m cell it's in. Real robots would fuse odometry, lidar and beacon ranging, which is plausible but not modelled; a Kalman-filter experiment is on the roadmap ([how_it_works §9](docs/how_it_works.md#9-how-a-robot-knows-where-it-is-and-where-to-go)).
-- **The map still has a home.** The realistic model fuses the map at the portal and relays it over the beacons. A true swarm, with no central map at all, is the next comms experiment.
+- **Perfect positioning by default.** In the main results every robot knows exactly which 0.5 m cell it's in. Optional modes take that away: robots drift, and a Kalman filter corrects them from beacons, lidar or both (simplified: no dust, known heading). The 20-mine results for those modes are not in yet ([how_it_works §9](docs/how_it_works.md#9-how-a-robot-knows-where-it-is-and-where-to-go)).
+- **The map still has a home by default.** The realistic model fuses the map at the portal and relays it over the beacons. An optional mode removes it: each robot knows only what it saw or was told by a robot it met.
 - **A 2D slice.** One horizontal level, one robot per tunnel cell, span limits instead of rock mechanics, and no ventilation or water.
 - **Some mines are fragile, and part of the reason is a known bug.** In step 9, three runs out of 360 froze for good, none of them on the default fleet. In the one traced tick by tick, two tethered diggers met head-on in a one-lane drift, and the squeeze-past rule never fired because both kept re-choosing their route. The haulers queued behind them for the rest of the run. The other two show the same signature. Results are reported over 20 mines, with paired statistics and the worst case, never a single run, and the fix is next on the roadmap.
 - **No stopping rule.** The swarm keeps exploring after the vein is mined out. On the GIF's mine, oxide stops rising around day 5, but the swarm digs barren drifts for the rest of the fortnight, so 73% of all the rock it breaks is waste. A real mine would stop when more exploration no longer pays. The full two-week run shows it:
@@ -279,13 +279,13 @@ Every run is **seeded and deterministic**: the same seed gives byte-identical re
 - [x] Playable game demo (pygame prototype): live fleet controls, scoreboard, challenge mode
 - [x] **Realism pass** (9 steps): robot scale, rock strength, tethered vs. battery power, drift-and-fill with span limits, realistic sensing and lab assays, radio along the tunnels, the map at the portal, fleet sizing on 20 mines, honest geology and exploration, then a re-baseline on the honest world
 - [x] **Godot 4 3D replay**: the run carved in 3D, with map layers, a chase camera, cosmetic physics and sound ([godot/README.md](godot/README.md))
-- [ ] Swarm-only comms: no central map, robots merge what they know when they meet (does that make pheromones pay again?)
+- [x] No GPS: a Kalman filter fusing drifting wheels, beacon ranging and lidar (built; 20-mine comparison running)
+- [x] Swarm-only comms: no central map, robots merge what they know when they meet (built; does that make pheromones pay again?)
 - [ ] Fragile mines: fix the head-on deadlock between tethered diggers, and judge the fix on the worst case
 - [ ] A stopping rule: when is a slice "done"? Frame it like the newsvendor problem, with the cost of stopping too early (ore left in the ground) against the cost of mining too long (waste broken, robot-days), and run the trade-off as scenarios
-- [ ] GPS-denied localisation with a Kalman filter
 - [ ] Playable demo on the realistic model
 - [ ] Economic objective (price oxide, acid and energy), so the feedback loop is judged on margin
-- [ ] Bayesian optimisation vs. classic DOE on leach conditions (pH, temperature, particle size)
+- [x] Bayesian optimisation vs. classic DOE on leach conditions (pH, temperature, time): on three smooth factors, a well-planned DOE wins ([how_it_works](docs/how_it_works.md#bayesian-optimisation-vs-a-designed-experiment-on-the-leach-plant))
 - [ ] Bioreactor version of the plant, with slower kinetics and longer feedback delays
 - [ ] Genetic algorithm to evolve the swarm's settings ("directed evolution in silico")
 - [ ] Unreal Engine photoreal version

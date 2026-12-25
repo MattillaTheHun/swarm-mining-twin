@@ -219,6 +219,20 @@ So we did three things:
 - **Rock.** Corners are rounded, from a smooth "openness" field between cells instead of the 0.5 m grid. The top has a soft lip, an irregular three-scale crack network (it replaced straight joint sets, which looked like cross-hatching from above), veinlets and block-to-block tone. Two patterns were drawing contour-like rings because their scale varied with rock strength; both now use a constant scale.
 - **Entrance and robots.** The entrance got hazard curbs, steel arch sets, lamps, a vent duct, a portal headwall and painted yard lines. The robots moved to a gunmetal, hazard-trim and brass palette.
 
+## Step 11: take away the GPS and the network
+
+**Built:**
+- Robots that drift and correct themselves with a Kalman filter, from beacons, from lidar or from both (`sim/localization.py`).
+- Robots with no network: each has its own map and hears only who is in radio reach (`sim/knowledge.py`).
+- A robot inspector in the 3D view: why this rock, where it thinks it is, who it can hear, and its own map.
+
+**Learned so far** (single mines and short checks; the 20-mine batch decides):
+- **Lidar beats beacons here,** by about ten to one on rough ground, and beacons add little on top. We expected the pair to beat either alone. In short, twisty drifts there is nearly always a corner in view, so lidar's blind spot rarely bites.
+- **Check the confidence, not just the error.** The first lidar filter was accurate and still wrong about itself: 75% of true positions fell inside its 95% ellipse.
+- **Looking at the robots finds things.** The inspector showed both diggers idle on day 4. The cause was haulage: after a digging burst all four haulers ran flat out for a day while the muck backed up.
+
+**Third visual pass (Dec 25, Matt's review: the slab "just kind of appears", the block looks "like a marble countertop", the robots "a little cartoony"):** pieces of a broken slab now wear exactly the wall's surface, so nothing changes at the moment of the break; the mine is a thick torn block of jointed rock instead of a neat tray; robots carry chipped paint, rust and dust; headlamps cast beams and shadows.
+
 ## Lessons that held across steps
 - **The bottleneck keeps moving.** It went from the charger (classic), to haulage (steps 3–4 and 7), to exploration (step 4), which probe holes then fixed (step 5), and back to exploration once the geology got honest (step 8). On the honest default (step 9), adding haulers no longer clearly helps. Each fix exposes the next constraint, as in any plant.
 - **Write the prediction down first.** Backfill, power mode and the value of lab assays all came out differently from what we expected. The model is useful because it can say "no".

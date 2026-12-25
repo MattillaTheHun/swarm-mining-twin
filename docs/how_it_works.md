@@ -123,6 +123,28 @@ Corners need no special rule. The straight line between two radios around a bend
   - **Result:** heating is over 90% of the energy per kg of oxide.
   - **ChemE takeaway:** the lever is heat integration, or a lower-temperature (e.g. biological) leach, not more efficient robots.
 
+### Bayesian optimisation vs. a designed experiment, on the leach plant
+
+`scripts/bo_leach.py` asks a question any process engineer has faced: you can afford 15 to 30 batches, each result is noisy, and you want the temperature, pH and leach time that earn the most per tonne. How do you spend them?
+- **Designed experiment (DOE).** Decide all 15 runs up front (a Box-Behnken design), fit a curved surface, go to its peak, then repeat with a smaller design around it.
+- **Bayesian optimisation (BO).** Run 6 spread-out batches, fit a Gaussian process, and let it pick each next batch where the expected improvement is largest. It's the same explore-or-exploit trade as the scouts and foragers, over plant settings instead of rock.
+
+![BO against DOE on 120 made-up plants](../media/bo_vs_doe.png)
+
+| Median score (100 = best possible) | 15 batches | 30 batches |
+|---|---|---|
+| DOE, first design centred sensibly | **95** | **96** |
+| DOE, first design in the wrong corner | 89 | 96 |
+| Bayesian optimisation | 91 | 94 |
+| One factor at a time | 89 | 90 |
+| Random settings | 88 | 90 |
+
+**The DOE wins here,** and that's worth saying plainly. Three smooth factors and a sensible starting range are exactly what it was built for. A DOE's 15 batches can also run side by side, while basic BO waits for each result. BO tied it only when the DOE's first guess was poor, and the DOE caught up on the second round. BO's usual selling points (many factors, odd-shaped surfaces, no idea where to start) were not tested here.
+
+**The lesson behind the lesson.** The first version of this script had BO winning on 104 of 120 plants. The DOE was badly set up: it stretched one curved surface across the whole range. Tuning both methods fairly on separate practice plants reversed the result. If a new method crushes the old one, check how the old one was run.
+
+*Illustrative:* the plants, prices and costs are made up, and the kinetics are the simulation's, not a real ore's.
+
 ## 7. Genetic algorithm = directed evolution in silico (stretch)
 
 Frances Arnold's directed evolution works like this: mutate an enzyme, screen the variants, keep the best, repeat. A genetic algorithm does the same to the swarm's settings:
@@ -190,8 +212,17 @@ The new doubt (0.19 m) is smaller than either one we started with. Then the robo
 
 *Simplifications.*
 - The error grows like a random walk, sized to miss by 3% of the distance over 50 m. Published figures run from 0.6–2.3% for wheels plus an inertial sensor on a ground vehicle to 10% or worse for wheels alone on rough ground, so the experiment also runs 10%.
-- There is no lidar here. Lidar matching would do better than beacons alone, so this is a cautious case.
 - The filter is a little overconfident: the truth falls inside its own 95% ellipse about 88% of the time. It reuses the same beacons and treats their errors as fresh each time, a known weakness of simple filters.
+
+**Adding lidar** (`localization="lidar"`, or `"fusion"` for lidar and beacons together, both optional). A laser scanner measures the distance to the walls all round, and the robot slides its map until the walls line up. In the code, 72 beams are cast through the real tunnels from where the robot really is; every patch of wall it recognises gives the same Kalman step as a beacon.
+
+*Lidar has a blind spot, and beacons cover it.* In a long straight drift the side walls say exactly how far away they are, but the drift looks the same one metre further on. So lidar knows where you are *across* the tunnel and not *along* it, unless it can see a corner, a side opening or a dead end. Researchers call this degeneracy. A beacon straight ahead is the opposite: sharp along the tunnel, vague across it. The filter mixes the two without being told, because each sensor only shrinks the doubt it can see. Field teams pair lidar with UWB radio in mine tunnels for this reason ([sources](sources.md#localisation-and-navigation-explainer-how_it_works-9)).
+
+*What the first check showed.* Three mines, 15 hours each, rough ground (10% drift): the error against the swarm's own map was about 0.10 m with lidar, and about 1 m with beacons alone (two of those mines). Adding beacons to lidar made no clear difference here, because these drifts are short and twisty, so there is nearly always a corner in view. Long straight haulage drifts would be another story.
+
+*Two bugs worth telling.* The first version was too sure of itself: only 75% of true positions fell inside its 95% ellipse. A test caught it. One cause was in the filter's logic: scanning the same wall twice is not new evidence, so a robot is now never allowed to be surer than its map is accurate. The other was in the yardstick: a robot matches all the walls around it, but was being compared with a single wall cell. Now it is about 92%.
+
+*Simplifications.* The walls are flat faces on a 0.5 m grid, dust never blocks the laser, other robots don't get in the way, and heading is assumed known. The 10 m reach and 10 cm wall match are estimates.
 
 **Is it still an ant swarm?** Partly, and honestly a hybrid:
 - **Ant-like:**
@@ -214,6 +245,10 @@ The new doubt (0.19 m) is smaller than either one we started with. Then the robo
 - the swarm's belief map every hour;
 - the KPIs.
 
+- the sum behind every choice of rock, and in the no-GPS runs each robot's position estimate, who it could hear, and its own map.
+
+**Click a robot** and the view shows why it chose its rock: what its map promises, plus the scent trail, minus the distance, minus slow hard rock, minus crowding. The number is the one the simulation used, and the next-best faces are marked with theirs. In the no-GPS runs it also draws where the robot *thinks* it is, with an ellipse for its doubt (it should contain the robot about 95% of the time), its laser scan and its radio links. Three runs of the same mine can be compared: exact positions, beacons only, and lidar with beacons.
+
 The 3D view only answers "what was true at minute *t*?" That means the numbers on screen are exactly the Python numbers, the same seed gives the same replay, and the 3D work can never quietly change a result.
 
 **What's real and what's decoration.**
@@ -223,7 +258,8 @@ The 3D view only answers "what was true at minute *t*?" That means the numbers o
   - how much broken rock sits in each muck pile and how full each bucket is;
   - which beacons exist and how strong their trails are;
   - the radio mesh, the probe holes;
-  - the belief and uncertainty maps, and every KPI.
+  - the belief and uncertainty maps, and every KPI;
+  - the robot inspector. The laser scan is redrawn from the log's tunnels with the simulation's beams, and the bright sweep is for show.
 - **Decoration:**
   - the rock chunks that tumble off the face;
   - the sparks and dust;

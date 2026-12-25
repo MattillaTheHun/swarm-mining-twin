@@ -27,7 +27,7 @@ The physics you see is cosmetic and feeds nothing back into the numbers:
 /Applications/Godot.app/Contents/MacOS/Godot --path godot
 ```
 
-The replay file `godot/data/seed42_7d.json.gz` (0.3 MB) is committed, so it runs out of the box.
+Three replay files are committed (about 0.5 MB each), so it runs out of the box. They are the same mine three ways: exact positions and a shared map; no GPS and no network, with beacons only; and the same with lidar. Press **R** to switch.
 
 ## Controls
 
@@ -36,7 +36,9 @@ The replay file `godot/data/seed42_7d.json.gz` (0.3 MB) is committed, so it runs
 | Space | play / pause |
 | ← / → | back / forward one hour |
 | [ / ] (or − / =) | slower / faster, from 0.5 min/s up to 1 day/s |
-| F or Tab | follow the next robot (chase camera); click a robot in the fleet list to follow it |
+| F or Tab | inspect the next robot (chase camera) |
+| Click a robot | inspect it, in the mine or in the fleet list: why it chose its rock, where it thinks it is, who it can hear, and the map it works from |
+| R | switch between the three runs |
 | Esc | back to the overview |
 | Right-drag · Shift/middle-drag · wheel | orbit · pan · zoom |
 | 1–0 | map layers (below) |
