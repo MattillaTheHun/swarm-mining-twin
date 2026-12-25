@@ -603,6 +603,20 @@ Finding ore by tunnelling was the biggest cost left in step 13, so here the swar
 
 **Why it quit.** The bet's guess of how much ore is left falls with every barren cell surveyed, and it counted each cell as separate evidence. Neighbouring cells mostly repeat each other, so one barren patch near the portal talked it out of the whole slice. When it stopped, it had surveyed about half the rock, and 3.5–7.5% of the rest was ore.
 
+**The fix: be slower to give up.** Counting four barren cells as one piece of evidence (`ore_share_weight=1600`) was tried on the three failed runs, then tested on all 20 mines:
+
+| Drilling, with the patient bet | Default vein: waste per t of ore | Ore metal | Thin vein: waste per t of ore | Ore metal | Runs that found no ore |
+|---|---|---|---|---|---|
+| 8 m probe holes | 1.5 | 95% | 3.2 | 84% | **0 of 40** |
+| 8 m probe holes and surface holes every 5 m | 1.4 | 95% | 3.0 | 89% | 0 of 40 |
+
+- **All three failed runs now mine 81–91% of the ore metal.** The price is a long search: 4.0 and 8.8 t of waste per tonne of ore on mine 2, 3.9 t on mine 7.
+- **Elsewhere it costs little.** Leaving mines 2 and 7 out, waste with 8 m holes shows no clear change (p = 0.83 and 0.23). With surface holes as well, thin veins broke slightly more (16 of 20 mines, p = 0.03).
+- **With the fix, 8 m holes are clearly better than 4 m ones at both widths:** less waste than step 13 on 15 of 20 default mines (p = 0.008) and 17 of 20 thin ones (p < 0.001), with no clear change in metal.
+- The 1.5 m crew with the true map still breaks less rock on all 40.
+
+**Where this line of work stops.** A crew that starts with a perfect map isn't a real mine. It marks the best possible result, not the swarm's opponent. Real vein mines drill ahead from their own tunnels: Lucky Friday's technical report describes definition holes on a pattern of about 50 ft (15 m), then sampling as the stopes advance ([SLR 2022](https://www.sec.gov/Archives/edgar/data/719413/000143774922004164/ex_338336.htm)). What a swarm offers is doing that without a plan, a network or people underground, so the next steps test that.
+
 Not counted: the cost of the surface holes, and drill cuttings. The 5 m spacing is dense, and the holes are aimed near the true veins, as if a geologist had already mapped the trace.
 
 ### Other figures from the step 10 check
