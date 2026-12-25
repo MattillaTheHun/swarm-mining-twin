@@ -58,6 +58,7 @@ class Simulation:
         self.portal_comms = cfg.comms == "portal" and self.beacons.radio is not None
         self.readings_held = 0
         self.hold_ticks = []        # how long each held reading waited before reaching the map
+        self.why = None             # set to {} to record what went into each robot's last choice (3D view)
         self.stale_decisions = 0    # faces and probe holes chosen from an old copy of the map
         self.record_frames = record_frames
         self.loc = None             # step 11: robots that have to work out where they are

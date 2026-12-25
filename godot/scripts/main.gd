@@ -15,6 +15,8 @@ extends Node3D
 ##   --nohud  --mute  --cinematic
 
 const DEFAULT_REPLAY := "res://data/seed42_7d.json.gz"
+const OTHER_REPLAY := "res://data/seed42_7d_nogps.json.gz"      # the same mine with no GPS and no network
+static var chosen := ""         # set when the viewer switches runs
 const SPEEDS := [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 240.0, 480.0, 1440.0]
 
 var rp := Replay.new()
@@ -24,6 +26,7 @@ var overlays: Overlays
 var effects: Effects
 var audio: AudioRig
 var hud: Hud
+var mind: RobotMind
 var rig: CameraRig
 var env: WorldEnvironment
 var clock_t := 1.0              # current minute (float)
@@ -43,7 +46,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if not rp.load_file(args.get("replay", DEFAULT_REPLAY)):
+	if chosen == "":
+		chosen = args.get("replay", DEFAULT_REPLAY)
+	if not rp.load_file(chosen):
 		get_tree().quit(1)
 		return
 	_setup_environment()
@@ -59,6 +64,10 @@ func _ready() -> void:
 	overlays.name = "Overlays"
 	add_child(overlays)
 	overlays.build(rp, world, robots)
+	mind = RobotMind.new()
+	mind.name = "Mind"
+	add_child(mind)
+	mind.build(rp, world, robots)
 	effects = Effects.new()
 	effects.name = "Effects"
 	add_child(effects)
@@ -85,6 +94,7 @@ func _ready() -> void:
 	hud.play_toggled.connect(func(): playing = not playing)
 	hud.speed_changed.connect(_step_speed)
 	hud.follow_robot.connect(_follow)
+	hud.switch_run.connect(_switch_run)
 	if args.has("debug_no"):     # A/B checks: --debug_no=dust,sparks,head,lamp
 		var off: String = args.debug_no
 		for node in get_tree().root.find_children("*", "GPUParticles3D", true, false):
@@ -225,7 +235,31 @@ func _follow(i: int) -> void:
 	audio.click()
 
 
+func _switch_run() -> void:
+	chosen = OTHER_REPLAY if chosen == DEFAULT_REPLAY else DEFAULT_REPLAY
+	get_tree().reload_current_scene()
+
+
+func _pick(at: Vector2) -> void:
+	## Click a robot to inspect it: the nearest one on screen, within reach of the pointer.
+	var best := -1
+	var best_d := 45.0
+	for i in robots.views.size():
+		var n: Node3D = robots.views[i].root
+		if not n.visible or rig.cam.is_position_behind(n.global_position):
+			continue
+		var d := rig.cam.unproject_position(n.global_position + Vector3(0, 0.15, 0)).distance_to(at)
+		if d < best_d:
+			best_d = d
+			best = i
+	if best >= 0 and best != follow_i:
+		_follow(best)
+
+
 func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		_pick(ev.position)
+		return
 	if not (ev is InputEventKey and ev.pressed and not ev.echo):
 		return
 	var k := (ev as InputEventKey).keycode
@@ -248,6 +282,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			hud.visible = not hud.visible
 		KEY_C:
 			rig.cinematic = not rig.cinematic
+		KEY_R:
+			_switch_run()
 		KEY_M:
 			audio.toggle_music()
 		KEY_N:
@@ -388,5 +424,6 @@ func _tick(delta: float) -> void:
 	world.update_bays(rp.robots_at(int(clock_t) + 1), rp.activities)
 	effects.update(clock_t, prev_applied, speed, delta)
 	overlays.update(clock_t, layers)
+	mind.update(clock_t, follow_i if hud.visible or args.has("mind") else -1)
 	audio.update(clock_t, speed, delta, rig.cam)
 	hud.update(clock_t, speed, playing, robots, follow_i)

@@ -38,6 +38,13 @@ var states: Array = []
 var activities: Array = []
 var beacons: Array = []               # [{cell: Vector2i, t0, t1}] built from drop/bury events
 var dig_events: Array = []            # [[t, row, col]] in time order
+var title := ""
+var has_estimates := false            # true when the robots had no GPS and no network
+var whys: Array = []                  # per robot: [{t, w: the sum behind that choice}]
+var groups: Array = []                # [{t, g: [[ids that can hear each other, -1 = portal]]}]
+var own_maps: Array = []              # [{t, m: {id: base64 grade map}}]
+var beacon_err := {}                  # Vector2i(col,row) -> how far off the map puts that beacon (m, x/z)
+var events: Array = []                # [{t, text, kind}] for the event feed
 var cuts := {}                        # cell index -> [first minute of cutting, minute it broke, digger's cell]
 
 
@@ -92,7 +99,15 @@ func load_file(path: String) -> bool:
 	maps = d.maps
 	kpis = d.kpis
 	probe_holes = d.probe_holes
+	title = d.get("title", "")
+	own_maps = d.get("own_maps", [])
+	has_estimates = tick_data[0].has("e")
+	for k in d.get("beacon_err", {}):
+		var rc: PackedStringArray = k.split(",")
+		var b: Array = d.beacon_err[k]
+		beacon_err[Vector2i(int(rc[1]), int(rc[0]))] = Vector2(b[1], b[0]) * 0.01
 	_build_events()
+	_build_feed()
 	return true
 
 
@@ -121,6 +136,130 @@ func _build_events() -> void:
 				if open.has(k):
 					beacons[open[k]].t1 = tick
 					open.erase(k)
+
+
+func _build_feed() -> void:
+	## Choices, radio groups and the event feed, all read from the log.
+	for i in robots.size():
+		whys.append([])
+	var queue := activities.find("queue")
+	var was := []
+	var out_since := {}
+	var ore_seen := false
+	for t in tick_data.size():
+		var e: Dictionary = tick_data[t]
+		var tick := t + 1
+		for i in e.get("w", {}):
+			whys[int(i)].append({"t": tick, "w": e.w[i]})
+		if e.has("g"):
+			groups.append({"t": tick, "g": e.g})
+			var nest: Array = []
+			for g in e.g:
+				if g.any(func(x): return int(x) < 0):
+					nest = g.map(func(x): return int(x))
+			for i in robots.size():
+				if i in nest:
+					if out_since.has(i) and tick - int(out_since[i]) >= 60:
+						_event(tick, "%s back in touch after %.1f h: shares what it found" % [robot_name(i), (tick - out_since[i]) / 60.0], "radio")
+					out_since.erase(i)
+				elif not out_since.has(i):
+					out_since[i] = tick
+		for i in e.r.size():
+			var now := int(e.r[i][3])
+			if now == queue and was.size() > i and was[i] != queue:
+				_event(tick, "%s queues: every charger is busy" % robot_name(i), "queue")
+		was = e.r.map(func(row): return int(row[3]))
+		for rc in e.get("d", []):
+			if not ore_seen and ore[idx(int(rc[1]), int(rc[0]))] == 1:
+				ore_seen = true
+				_event(tick, "First ore broken", "ore")
+	for h in probe_holes:
+		var best := 0.0
+		var n := maxi(absi(int(h[3]) - int(h[1])), absi(int(h[4]) - int(h[2])))
+		for k in n + 1:
+			var f := float(k) / maxi(n, 1)
+			best = maxf(best, grade[idx(roundi(lerpf(h[2], h[4], f)), roundi(lerpf(h[1], h[3], f)))])
+		if best >= cutoff:
+			_event(int(h[0]), "Probe hole crosses ore, best %.1f%%" % best, "ore")
+		else:
+			_event(int(h[0]), "Probe hole: barren rock", "plain")
+	for b in beacons:
+		_event(int(b.t0), "Beacon dropped", "radio")
+		if int(b.t1) < ticks:
+			_event(int(b.t1), "Beacon lost under backfill", "radio")
+	var mark := 50.0
+	for k in kpis:
+		while float(k.oxide_kg) >= mark:
+			_event(int(k.t), "%d kg of oxide recovered" % int(mark), "ore")
+			mark += 50.0
+	events.sort_custom(func(a, b): return a.t < b.t)
+
+
+func _event(t: int, text: String, kind: String) -> void:
+	events.append({"t": t, "text": text, "kind": kind})
+
+
+func robot_name(i: int) -> String:
+	return "%s %d" % [str(robots[i].role).capitalize(), int(robots[i].id)]
+
+
+func why_at(i: int, t: int) -> Dictionary:
+	var k := _latest(whys[i], t)
+	return whys[i][k] if k >= 0 else {}
+
+
+func in_yard(i: int, t: int) -> bool:
+	var row: Array = robots_at(t)[i]
+	return int(row[7]) == 1 or yard[idx(int(row[1]), int(row[0]))] == 1
+
+
+func hears(i: int, t: int) -> Array:
+	## Everyone robot i can reach by radio right now, directly or passed along (-1 is the portal). Empty = alone.
+	var k := _latest(groups, t)
+	if k >= 0:
+		for g in groups[k].g:
+			var ids: Array = g.map(func(x): return int(x))
+			if i in ids:
+				return ids
+	return []
+
+
+func bend_at(c: Vector2i, t: int) -> Vector2:
+	## How far the swarm's own map is bent here: the error of the nearest beacon (the portal is exact).
+	var best := Vector2(c - entrance).length_squared()
+	var out := Vector2.ZERO
+	for b in beacons:
+		if t >= int(b.t0) and t < int(b.t1):
+			var d := Vector2(c - b.cell).length_squared()
+			if d < best:
+				best = d
+				out = beacon_err.get(b.cell, Vector2.ZERO)
+	return out
+
+
+func estimate_at(i: int, t: int) -> Dictionary:
+	## The robot's own position estimate: how far off it is on the swarm's map (m, x/z), and its doubt (1 sd axes, m).
+	var e: Array = tick_data[clampi(t - 1, 0, tick_data.size() - 1)].e[i]
+	var row: Array = robots_at(t)[i]
+	var off := Vector2(e[1], e[0]) * 0.01
+	off -= bend_at(Vector2i(int(row[1]), int(row[0])), t)
+	var a := float(e[2]) * 0.01
+	var b := float(e[3]) * 0.01
+	if in_yard(i, t):
+		off = Vector2.ZERO
+	return {"off": off, "a": a, "b": b, "sd": sqrt(a * a + b * b), "tilt": deg_to_rad(float(e[4]))}
+
+
+func own_map_at(i: int, t: int) -> Dictionary:
+	var k := _latest(own_maps, t)
+	while k >= 0 and not own_maps[k].m.has(str(i)):
+		k -= 1
+	return {"t": k, "data": Marshalls.base64_to_raw(own_maps[k].m[str(i)]) if k >= 0 else PackedByteArray()}
+
+
+func shared_map_at(t: int) -> Dictionary:
+	var k := _latest(maps, t)
+	return {"t": k, "data": decode_map(k, "mean") if k >= 0 else PackedByteArray()}
 
 
 func idx(c: int, r: int) -> int:

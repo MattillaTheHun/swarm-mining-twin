@@ -146,6 +146,8 @@ class SwarmManager:
         amount = min(there - self.claimed(robot, cell), cfg.payload_t - robot.load_t)
         self.claims[cell] = self.claims.get(cell, 0.0) + amount
         robot.claim = (cell, amount)
+        if sim.why is not None:
+            sim.why[robot.id] = dict(kind="haul", cell=cell, tonnes=float(there), take=float(amount), cells=len(path))
         robot.fetch, robot.target_face = cell, None
         robot.go(State.TRAVEL, path)
 
@@ -363,6 +365,8 @@ class SwarmManager:
         score = np.where(cand, score, -np.inf)
         face = np.unravel_index(int(np.argmax(score)), score.shape)   # ties -> lowest index (deterministic)
         r, c = face
+        if sim.why is not None:
+            self._explain_face(robot, score, face, travel, smell, dig_ticks, others)
         best, best_d = None, np.inf
         for nb in mine.neighbors(face):
             if mine.tunnel[nb] and d[nb] < best_d:
@@ -371,6 +375,34 @@ class SwarmManager:
         if path is None:
             return None
         return (int(r), int(c)), path
+
+    def _explain_face(self, robot, score, face, travel, smell, dig_ticks, others):
+        """Record the sum behind a choice of face, for the viewer. Changes nothing."""
+        sim, cfg = self.sim, self.cfg
+        at = lambda a: float(np.broadcast_to(a, score.shape)[face])  # noqa: E731
+        near = sum(np.hypot(face[0] - o[0], face[1] - o[1]) <= cfg.crowd_radius for o in others)
+        terms = dict(scent=at(smell), travel=-cfg.travel_weight * at(travel), crowd=-cfg.crowd_penalty * near,
+                     widen=-cfg.widen_penalty * at(sim.widen),
+                     digging=-cfg.dig_time_weight * max(at(dig_ticks) - at(sim.mine.dig_work), 1.0) if cfg.rock_field else 0.0)
+        mean, std = self._believed(robot)
+        ranked = np.argsort(-score, axis=None, kind="stable")[1:4]
+        sim.why[robot.id] = dict(
+            kind="dig", cell=(int(face[0]), int(face[1])), score=float(score[face]),
+            rock=float(score[face]) - sum(terms.values()), **terms,      # rock = what is left: the map's verdict
+            mean=float(mean[face]), std=float(std[face]), cells=float(at(travel)), minutes=float(at(dig_ticks)),
+            others=[[int(k // score.shape[1]), int(k % score.shape[1]), float(score.flat[k])]
+                    for k in ranked if np.isfinite(score.flat[k])])
+
+    def _believed(self, robot):
+        """The grade map and its uncertainty as this robot sees them right now."""
+        sim = self.sim
+        mean, std = sim.belief.mean, sim.belief.std
+        if robot.view is not None:
+            mean, std = robot.view["mean"], robot.view["std"]
+        if sim.knowledge is not None and sim.knowledge.maps[robot.id].value_maps is not None:
+            own = sim.knowledge.maps[robot.id].grade
+            mean, std = own.mean, own.std
+        return (mean, std) if sim.loc is None else sim.loc.at_true(mean, std, robot=robot)
 
     def _haulage_backlogged(self, robot):
         """Pull system: development (waste) digging pauses while too much broken rock awaits haulage."""
@@ -407,7 +439,7 @@ class SwarmManager:
         if sim.knowledge is not None:
             faces &= sim.knowledge.known_faces(robot)
         solid = mine.solid & ~mine.yard
-        best = None
+        best, ranked = None, []
         for fr, fc in zip(*np.nonzero(faces)):
             face = (int(fr), int(fc))
             if face in others:
@@ -430,11 +462,19 @@ class SwarmManager:
             if len(cells) < 2:
                 continue
             score = sum(worth[x] for x in cells) / cfg.probe_len_cells - cfg.travel_weight * d[acc]
+            ranked.append((score, face))
             if best is None or score > best[0]:
                 best = (score, face, acc, cells)
         if best is None or best[0] <= 0:
             return None
         _, face, acc, cells = best
+        if sim.why is not None:
+            ranked.sort(key=lambda s: -s[0])
+            sim.why[robot.id] = dict(
+                kind="probe", cell=face, score=float(best[0]), learn=float(best[0] + cfg.travel_weight * d[acc]),
+                travel=float(-cfg.travel_weight * d[acc]), cells=float(d[acc]), holes=len(cells),
+                mean=float(np.mean([mean[x] for x in cells])), std=float(np.mean([std[x] for x in cells])),
+                others=[[f[0], f[1], float(s)] for s, f in ranked[1:4]])
         path = path_from_parents(parent, robot.pos, acc)
         return (face, path, cells) if path is not None else None
 

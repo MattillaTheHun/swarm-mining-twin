@@ -7,6 +7,7 @@ signal seek(t: float)
 signal play_toggled
 signal speed_changed(dir: int)
 signal follow_robot(i: int)
+signal switch_run
 
 const AMBER := Color("#fab219")
 const INK := Color(0.86, 0.86, 0.84)
@@ -42,7 +43,11 @@ var caption_lbl: Label
 var _cap_tw: Tween
 var follow_lbl: Label
 var _dragging := false
-var _spark: Array = []
+var inspector: Inspector
+var inspect_panel: PanelContainer
+var layers_panel: PanelContainer
+var feed_lbl: RichTextLabel
+var _feed_key := ""
 
 
 func build(replay: Replay, layers: Dictionary) -> void:
@@ -82,6 +87,8 @@ func build(replay: Replay, layers: Dictionary) -> void:
 	_build_kpis()
 	_build_fleet()
 	_build_layers(layers)
+	_build_inspector()
+	_build_feed()
 	_build_timeline()
 	_build_legend()
 	_no_focus(root)
@@ -156,7 +163,14 @@ func _build_top_left() -> void:
 	var title := _label(v, "SWARM MINING TWIN", 15, AMBER)
 	title.add_theme_constant_override("outline_size", 0)
 	_label(v, "3D replay of the Python run · seed %d · %d robots" % [rp.run_seed, rp.robots.size()], 11, MUTED)
-	_label(v, "30 m × 20 m slice of a steep rare-earth vein · 1 block = 0.5 m", 11, MUTED)
+	var run := Button.new()
+	run.text = "%s  ⇄" % rp.title
+	run.tooltip_text = "Switch between the two runs of the same mine (R)"
+	run.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	run.add_theme_font_size_override("font_size", 11)
+	run.add_theme_color_override("font_color", Color("#59d9ff"))
+	run.pressed.connect(func(): switch_run.emit())
+	v.add_child(run)
 	clock_lbl = _label(v, "", 26, INK)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -203,7 +217,7 @@ func _build_fleet() -> void:
 	fleet_box = VBoxContainer.new()
 	fleet_box.add_theme_constant_override("separation", 1)
 	p.add_child(fleet_box)
-	_label(fleet_box, "FLEET  (click to follow)", 12, AMBER)
+	_label(fleet_box, "FLEET  (click one to inspect it)", 12, AMBER)
 	for i in rp.robots.size():
 		var meta: Dictionary = rp.robots[i]
 		var b := Button.new()
@@ -215,8 +229,57 @@ func _build_fleet() -> void:
 		fleet_rows.append(b)
 
 
+func _build_inspector() -> void:
+	inspect_panel = _panel(Control.PRESET_TOP_LEFT, Vector2(16, 192))
+	inspector = Inspector.new()
+	inspect_panel.add_child(inspector)
+	inspector.build(rp, font)
+	inspect_panel.visible = false
+
+
+func _build_feed() -> void:
+	var p := _panel(Control.PRESET_BOTTOM_RIGHT, Vector2(16, 16), Vector2(330, 0))
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -16
+	p.offset_left = -346
+	p.offset_bottom = -16
+	p.offset_top = -16
+	var v := VBoxContainer.new()
+	p.add_child(v)
+	_label(v, "EVENTS", 12, AMBER)
+	feed_lbl = RichTextLabel.new()
+	feed_lbl.bbcode_enabled = true
+	feed_lbl.fit_content = true
+	feed_lbl.scroll_active = false
+	feed_lbl.custom_minimum_size = Vector2(300, 0)
+	feed_lbl.add_theme_font_override("normal_font", font)
+	feed_lbl.add_theme_font_size_override("normal_font_size", 11)
+	feed_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(feed_lbl)
+
+
+func _update_feed(t: int) -> void:
+	var lo := 0
+	for k in rp.events.size():
+		if int(rp.events[k].t) <= t:
+			lo = k + 1
+	var key := str(lo)
+	if key == _feed_key:
+		return
+	_feed_key = key
+	var out := PackedStringArray()
+	for k in range(maxi(0, lo - 7), lo):
+		var e: Dictionary = rp.events[k]
+		var m := int(e.t)
+		var col: String = {"ore": "#fab219", "radio": "#59d9ff", "queue": "#e587ad"}.get(e.kind, "#a5a6a8")
+		out.append("[color=#8c8d90]%d  %02d:%02d[/color]  [color=%s]%s[/color]" % [m / 1440 + 1, (m % 1440) / 60, m % 60, col, e.text])
+	feed_lbl.text = "\n".join(out)
+
+
 func _build_layers(layers: Dictionary) -> void:
-	var p := _panel(Control.PRESET_TOP_LEFT, Vector2(16, 186))
+	var p := _panel(Control.PRESET_TOP_LEFT, Vector2(16, 192))
+	layers_panel = p
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	p.add_child(v)
@@ -329,6 +392,10 @@ func update(t: float, speed: float, playing: bool, robots: RobotViews, follow_i:
 	if not _dragging:
 		slider.set_value_no_signal(t)
 	follow_lbl.text = ("● following %s  (Esc: overview)" % fleet_name(follow_i)) if follow_i >= 0 else ""
+	inspect_panel.visible = follow_i >= 0
+	layers_panel.visible = follow_i < 0
+	inspector.show_robot(follow_i, int(t))
+	_update_feed(int(t))
 	var k := rp.kpi_at(int(t))
 	if k.is_empty():
 		kpi_lbl.text = "[color=#8c8d90]waiting for the first hour…[/color]"
@@ -368,8 +435,7 @@ func update(t: float, speed: float, playing: bool, robots: RobotViews, follow_i:
 func fleet_name(i: int) -> String:
 	if i < 0:
 		return ""
-	var meta: Dictionary = rp.robots[i]
-	return "%s %d" % [str(meta.role).capitalize(), int(meta.id)]
+	return rp.robot_name(i)
 
 
 func _kv(k: String, v: String, col := "#dcdcd6") -> String:
