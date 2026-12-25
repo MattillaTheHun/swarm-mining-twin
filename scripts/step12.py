@@ -10,8 +10,9 @@ Same 20 mines and 14 days as step 10, at the default vein width and a thin one (
 - lean, lean_aim, lean_perfect      step 13: bet_wait and perfect without the old look-ahead rule
 - top_up, holes_8m                 step 14: lean_aim with scouts that top up their battery, then with 8 m holes
 - surface_*                        step 14: lean_aim with a surface hole every 15 or 5 m along each vein first
+- *_patient                        step 14: slower to give up on a mine after an unlucky start
 
-    venv/bin/python scripts/step12.py               # 200 runs
+    venv/bin/python scripts/step12.py               # every setup, 20 mines, 2 widths
     venv/bin/python scripts/step12.py --report
 
 Finished runs are kept, so an interrupted batch resumes. Traffic fixes are on in every setup. Illustrative model.
@@ -46,6 +47,10 @@ RULES.update({"top_up": TOP_UP, "holes_8m": dict(TOP_UP, probe_len_cells=16),
               "surface_15m": dict(RULES["lean_aim"], surface_hole_spacing_m=15.0),
               "surface_5m": dict(RULES["lean_aim"], surface_hole_spacing_m=5.0),
               "surface_5m_8m": dict(TOP_UP, surface_hole_spacing_m=5.0, probe_len_cells=16)})
+# With 8 m holes the bet quit three runs with no ore found: it counts every barren cell as separate evidence, but
+# neighbours mostly repeat each other. "patient" counts four cells as one, so the first guess takes longer to overturn
+PATIENT = dict(ore_share_weight=1600.0)
+RULES.update({k + "_patient": dict(RULES[k], **PATIENT) for k in ("holes_8m", "surface_5m_8m")})
 WIDTHS = {"default": {}, "thin": dict(vein_sigma=0.55)}
 MARKS = (50, 80)        # % of the ore metal broken
 
