@@ -491,7 +491,7 @@ Two things to keep in mind:
 - The crewed figure assumes the crew already knows where the vein is, from drilling. It counts development tunnels, not the cost of finding the ore. The swarm's figure includes its search.
 - The crewed figure is a formula built on one silver mine's plan, not a simulation of a crew.
 
-So "less waste than a crewed mine" is **not** a claim this model supports today.
+So "less waste than a crewed mine" was not a claim the model supported at this point. [Step 13](#step-13-a-crewed-mine-on-the-same-rock) replaces the formula with a crew digging the same rock, and the answer becomes: yes on thin veins if the swarm knows where the vein is, no if it has to find it.
 
 ### Step 11: no GPS, no network: what each one costs
 
@@ -557,6 +557,31 @@ A pilot on three mines at two vein widths, 5 days each. Each cell is the share o
 - **A perfect map doesn't get to zero waste.** Given the true vein from the start (with that earlier rule), the swarm still broke 1.5–3.4 t of waste per tonne of ore on the default mines and 3.1–5.9 on thin veins. That part is access tunnels and corners, not blind searching.
 - **It searches less, but doesn't quite stop.** The diggers were still finding bets worth taking on day 5. In a mine with no ore at all, the bet dug 160 cells in four days where always searching dug 316, and it was still digging slowly. Fresh ground keeps looking worth a peek until most of the slice has been surveyed.
 
+### Step 13: a crewed mine on the same rock
+
+The crewed figures above come from a formula that already knows where the vein is. Here a planned mine digs the same grid cells as the swarm, from the same starting drift, with the true map and an opening at least as wide as a crew needs (`scripts/step13.py`). It gives up on ore at the same price as the swarm, 6 t of waste per tonne. Same 20 mines; medians, with the range across mines. Swarm rows are 14-day runs with exact positions and a shared map.
+
+| Who digs | What they know | Default vein (1.5 m): waste per t of ore | Ore metal | Thin vein (0.7 m): waste per t of ore | Ore metal |
+|---|---|---|---|---|---|
+| Swarm, step 12 rule | its own map | 2.5 (1.5–6.7) | 98% | 5.8 (3.7–10.8) | 91% |
+| **Swarm, lean digging** | its own map | **1.8** (1.0–4.4) | 96% | **4.1** (2.4–10.4) | 89% |
+| Swarm, step 12 rule | the true map | 1.5 (0.9–4.2) | 99% | 3.1 (2.1–7.3) | 99% |
+| **Swarm, lean digging** | the true map | **0.38** (0.13–3.1) | 99% | **0.83** (0.4–4.3) | 100% |
+| Crew, 1.5 m opening | the true map | 0.59 (0.2–3.0) | 100% | 1.8 (1.0–4.8) | 100% |
+| Crew, 2.5 m opening | the true map | 1.2 (0.5–4.6) | 100% | 2.5 (1.7 and up) | 97% |
+| Best plan found for a 0.5 m opening | the true map | 0.12 (0.04–0.8) | 100% | 0.39 (0.2–1.6) | 100% |
+
+**What "lean digging" fixes.** Even with the true map, the step 12 swarm broke far more rock than its tunnels need, most of it within 1.5 m of the ore. Logging every cut on three mines showed why: about nine in ten wasted cells were cut by diggers whose own map said the rock was barren. An old rule scored each face by the best rock *behind* it (`lookahead_discount`), so every barren face along the vein looked worth cutting. Lean digging switches that off, so barren rock is broken only on a drive the bet has paid for, and it aims each drive at ore or unexplored rock rather than near it (`aim_at_ore`).
+
+- **It cuts waste on all 20 mines at both widths** (p < 0.001): about a quarter with the swarm's own map, about three-quarters with the true map.
+- **It costs a little metal when the swarm has to find the ore itself:** 96% against 98% on default veins (p = 0.001), 89% against 91% on thin ones (p = 0.006). Oxide recovered in the fortnight shows no clear change (p = 0.06 and 0.55). The worst thin mine got only a third of its metal out.
+- **Knowing where the vein is, the swarm beats the 1.5 m crew on thin veins:** less waste on 19 of 20 mines (p < 0.001). On default veins it wins 14 of 20, which is not a clear difference (p = 0.26). It beats the 2.5 m crew at both widths (19 and 18 of 20).
+- **Finding the vein itself, it still loses to the 1.5 m crew on all 40 mines.** So most of what's left is the cost of finding ore by tunnelling, not of digging it.
+
+**Reading this fairly.** The planned crew has no passing bays, ventilation drives or overbreak, so a real one would break more. The swarm has real traffic but idealised robots. Drilling breaks almost no rock, so a crew that has drilled its vein well really does start with a good map. The fair next test gives the swarm better drilling too. Three of the 20 mines were used to find the fix; without them the medians and conclusions hold.
+
+### Other figures from the step 10 check
+
 **About half of our waste comes after the job is done.** On the median mine, 48% of the waste is dug after 80% of the ore metal has reached the plant. Stopping there would cut waste from 3.9 t to 1.9 t per tonne of ore, at the price of the last fifth of the metal. Among the step 9 setups with tethered diggers, the best only reached 3.6 t (3 haulers). All-battery fleets dug less waste, but mostly because they mined far less.
 
 **Useful context, not modelled**
@@ -584,9 +609,9 @@ So the barren share is the number to find a source for: how much of a real vein 
 ## Steps still to come
 
 - **Fix the head-on deadlock** between tethered diggers (step 9), then re-run the fragile mines and judge the fix on the worst case.
-- **A stopping rule** ([pilot](#step-12-is-it-worth-digging-any-further)). On the GIF's mine, oxide stops rising around day 5, but the swarm keeps driving barren exploration drifts for the rest of the fortnight. Stop exploring when the expected ore behind the next face no longer pays for breaking it. One framing: a newsvendor trade-off between the cost of stopping too early (ore left behind) and of mining too long (waste broken, robot-days).
-- **Drill first, tunnel second.** Thin veins were [tested](#thinner-veins-tested) and the swarm loses to a crewed mine on waste. Waiting for 4 m probe holes made things worse in the [pilot](#step-12-is-it-worth-digging-any-further). Next: longer holes and holes from surface.
-- **A fairer crewed mine.** The crew's formula assumes the vein is already known. Charge it for its drilling, or give the swarm the same drilling.
+- **Find the vein with drills, not tunnels.** This is now the biggest source of waste ([step 13](#step-13-a-crewed-mine-on-the-same-rock)). Try longer probe holes and holes drilled from surface, with lean digging on.
+- **Stop on time.** With its own map the swarm still digs until about the last day ([step 12](#step-12-is-it-worth-digging-any-further)). One framing: a newsvendor trade-off between the cost of stopping too early (ore left behind) and of mining too long (waste broken, robot-days).
+- **Decide the default.** Lean digging and the bet are options for now. Making them the default means re-running the headline results.
 - **Dust.** Let digging shorten the lidar's range near the face, where beacons may earn their keep. Then repeat the no-GPS, no-network runs at 10% drift.
 - **A harsher, honest plant:** hot acid leaching, with its heat and acid priced in (step 10).
 - **Firm up what still has no source:** barren share, pinch and swell, faults per slice.

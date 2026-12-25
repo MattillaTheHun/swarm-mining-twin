@@ -238,6 +238,12 @@ From single mines and short checks along the way:
 
 **Third visual pass (Dec 25, Matt's review: the slab "just kind of appears", the block looks "like a marble countertop", the robots "a little cartoony"):** pieces of a broken slab now wear exactly the wall's surface, so nothing changes at the moment of the break; the mine is a thick torn block of jointed rock instead of a neat tray; robots carry chipped paint, rust and dust; headlamps cast beams and shadows.
 
+## Steps 12 and 13: stop digging what doesn't pay
+
+- **The bet** (step 12) weighs expected ore against the waste on the way before every search drive: about a quarter less waste for the same metal, on all 20 mines ([results](scale_sheet.md#step-12-is-it-worth-digging-any-further)).
+- **A crew on the same rock** (step 13) replaced a formula, and showed that a 0.5 m opening could need about a fifth of a crew's waste. The swarm was nowhere near it even with a perfect map, which exposed an old look-ahead rule shaving barren rock along the vein ([results](scale_sheet.md#step-13-a-crewed-mine-on-the-same-rock)).
+- **A small pilot pointed the wrong way.** On three mines over 5 days, waiting for drill holes looked harmful. On 20 mines over 14 days it helped.
+
 ## Lessons that held across steps
 - **The bottleneck keeps moving.** It went from the charger (classic), to haulage (steps 3–4 and 7), to exploration (step 4), which probe holes then fixed (step 5), and back to exploration once the geology got honest (step 8). On the honest default (step 9), adding haulers no longer clearly helps. Each fix exposes the next constraint, as in any plant.
 - **Write the prediction down first.** Backfill, power mode and the value of lab assays all came out differently from what we expected. The model is useful because it can say "no".
