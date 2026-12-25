@@ -40,6 +40,8 @@ SETUPS = {   # name: (label, overrides of the realistic preset)
     "kf_10": ("Beacons + Kalman, 10% drift", dict(KF, drift_pct=10.0)),
     "swarm": ("No network: news travels robot to robot", SWARM),
     "both": ("No GPS (3%, beacons) and no network", dict(KF, **SWARM)),
+    "lidar_10": ("Lidar + beacons, 10% drift", dict(localization="fusion", drift_pct=10.0)),
+    "both_lidar": ("No GPS (3%, lidar + beacons) and no network", dict(localization="fusion", **SWARM)),
     "both_no_scent": ("... and no pheromone trails", dict(KF, **SWARM, pheromone_weight=0.0)),
 }
 SETUPS = {n: (label, {**over, **FIXES}) for n, (label, over) in SETUPS.items()}

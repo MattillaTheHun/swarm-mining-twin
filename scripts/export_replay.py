@@ -39,8 +39,10 @@ from sim.simulation import Simulation  # noqa: E402
 ACTIVITY_CODES = {a: i for i, a in enumerate(["idle", "travel", "dig", "probe", "haul", "charging", "queue", "blocked"])}
 SETUPS = {     # name: (title in the viewer, overrides of the realistic preset)
     "base": ("Shared map, exact positions", {}),
-    "nogps": ("No GPS, no network, no dispatcher", dict(localization="beacons", comms="swarm",
-                                                        swap_relocating=True, ring_relocating=True)),
+    "nogps": ("No GPS, no network: beacons only", dict(localization="beacons", comms="swarm",
+                                                       swap_relocating=True, ring_relocating=True)),
+    "lidar": ("No GPS, no network: lidar + beacons", dict(localization="fusion", comms="swarm",
+                                                          swap_relocating=True, ring_relocating=True)),
 }
 GRADE_MAX, STD_MAX = 3.0, 0.6       # % TREO ranges for the 8-bit map snapshots
 
@@ -168,7 +170,7 @@ def main():
     summary = sim.kpi.summary(sim)
     ore = m.ore_mask()
     data = dict(
-        version=2, setup=a.setup, title=title, seed=a.seed, ticks=ticks, width=m.w, height=m.h, cell_m=cfg.cell_m, drift_h_m=0.7,
+        version=2, setup=a.setup, localization=cfg.localization, title=title, seed=a.seed, ticks=ticks, width=m.w, height=m.h, cell_m=cfg.cell_m, drift_h_m=0.7,
         cutoff=cfg.cutoff_grade, payload_t=cfg.payload_t, grade_max=GRADE_MAX, std_max=STD_MAX,
         states=list(STATE_CODES), activities=list(ACTIVITY_CODES),
         robots=meta_robots,
