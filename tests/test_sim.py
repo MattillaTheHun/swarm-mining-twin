@@ -676,3 +676,44 @@ def test_in_a_barren_mine_the_bet_digs_less_and_a_sure_pessimist_never_starts():
         return sim.cells_dug
     assert 0 < dug(weigh_the_bet=True) < 0.75 * dug()
     assert dug(weigh_the_bet=True, ore_share_prior=0.0) == 0
+
+
+# ---------------------------------------------------------------- step 13: a planned mine on the same rock
+def _plan(ore, k, **kw):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from step13 import plan
+    start = np.zeros_like(ore)
+    start[10, :3] = True
+    return plan(ore, start, k, **kw)
+
+
+def test_plan_takes_the_shortest_way_and_keeps_its_width():
+    ore = np.zeros((20, 30), dtype=bool)
+    ore[10, 8:20] = True                            # a thin vein, 5 cells of waste away
+    narrow, wide = _plan(ore, 1), _plan(ore, 3)
+    assert (narrow & ore).sum() == (wide & ore).sum() == 12
+    assert (narrow & ~ore).sum() == 5               # exactly the drive, nothing beside the vein
+    assert (wide & ~ore).sum() >= 2 * 12            # three wide on a one-wide vein: two of waste for each of ore
+    assert (wide[:, 10:18].sum(axis=0) >= 3).all()
+
+
+def test_plan_leaves_ore_that_does_not_pay():
+    ore = np.zeros((20, 30), dtype=bool)
+    ore[10, 25] = True                              # one cell of ore behind 22 of waste
+    assert not _plan(ore, 1).any()
+    assert _plan(ore, 1, price=30.0).any()
+
+
+def test_without_look_ahead_the_swarm_stops_shaving_barren_rock_beside_the_vein():
+    waste = {}
+    for ahead in (0.8, 0.0):
+        cfg = SimConfig.realistic(seed=5, ticks=1000, swap_relocating=True, ring_relocating=True, weigh_the_bet=True,
+                                  perfect_map=True, aim_at_ore=ahead == 0.0, lookahead_discount=ahead)
+        sim = Simulation(cfg, record_frames=False)
+        sim.run()
+        dug, ore = sim.mine.dug_tick >= 0, sim.mine.ore_mask()
+        assert (dug & ore).sum() > 20
+        waste[ahead] = (dug & ~ore).sum() / (dug & ore).sum()
+    assert waste[0.0] < 0.6 * waste[0.8]

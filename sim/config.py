@@ -79,7 +79,7 @@ class SimConfig:
     kappa_scout: float = 2.0          # UCB weight on uncertainty for scouts
     kappa_forager: float = 0.3        # ... and for foragers
     lookahead: int = 4                # cells: faces are valued by the best rock behind them
-    lookahead_discount: float = 0.8
+    lookahead_discount: float = 0.8   # 0 = off: dig a barren face only as part of a drive the bet has paid for (step 13)
     travel_weight: float = 0.006      # % TREO-equivalent per cell of travel
     crowd_radius: float = 4.0         # cells
     crowd_penalty: float = 0.25       # per other robot targeting a nearby face
@@ -236,6 +236,7 @@ class SimConfig:
     ore_share_prior: float = 0.05     # the geologist's guess: this share of unexplored rock is ore ...
     ore_share_weight: float = 400.0   # ... held as firmly as if it came from 400 surveyed cells (100 m2)
     unknown_std: float = 0.7          # a cell counts as unexplored while its doubt is above 70% of knowing nothing
+    aim_at_ore: bool = False          # the bet's target must be ore or unexplored rock itself, not barren rock near ore
     survey_first: bool = False        # True: also wait while the scouts still have a hole worth drilling
     hole_min_score: float = 0.30      # a hole teaching less than this (mean doubt along it) isn't worth waiting for
     perfect_map: bool = False         # yardstick only: the swarm knows the true grades (what would a perfect survey save?)

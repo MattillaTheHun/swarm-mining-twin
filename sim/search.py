@@ -37,8 +37,11 @@ def best_drive(cfg, mine, mean, std, faces):
     known = ~unknown & ~mine.yard
     share = ((cfg.ore_share_prior * cfg.ore_share_weight + float((ore & known).sum()))
              / (cfg.ore_share_weight + float(known.sum())))
-    promise = (convolve((ore & rock & known).astype(float), NEAR, mode="constant")
-               + share * convolve((unknown & rock).astype(float), SEEN, mode="constant"))
+    shown = convolve((ore & rock & known).astype(float), NEAR, mode="constant")
+    hoped = share * convolve((unknown & rock).astype(float), SEEN, mode="constant")
+    promise = shown + hoped
+    if cfg.aim_at_ore:      # step 13: only ore, or rock nobody has looked at, is somewhere worth arriving
+        promise = shown * (ore & rock & known) + hoped * (unknown & rock)
     # cheapest way in to every cell of rock, counting waste cells, and the face each way starts from
     waste, first, todo = np.full(rock.shape, np.inf), {}, deque()
     for f in zip(*np.nonzero(faces & rock)):
@@ -56,6 +59,8 @@ def best_drive(cfg, mine, mean, std, faces):
     if not first:
         return None, 0.0, 0.0
     worth = cfg.waste_per_ore * promise - waste
+    if cfg.aim_at_ore:
+        worth = np.where(promise > 0, worth, -np.inf)
     best = np.unravel_index(int(np.argmax(worth)), worth.shape)
     best = (int(best[0]), int(best[1]))
     return (first[best] if worth[best] > 0 else None), float(worth[best]), float(waste[best])
