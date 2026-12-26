@@ -669,7 +669,22 @@ We changed only that rule on those mines:
 
 **The leftover price is in every realistic run up to here** (steps 1 to 15), for diggers' choices as well as scouts'. Comparisons between setups stay fair, because every setup paid it. The absolute results may shift.
 
-The fix is an option for now (`toll_by_time`): travel is priced by the minute, for scouts only or for every robot. We're testing it on the same 20 mines, intact and with half the fleet lost. **Our prediction, written before that run:** intact swarms will reach 80% of the metal sooner; fewer than 2 of the 60 half-fleet runs will lose over a quarter of their oxide; and mine 3 will still be slow, because a 4 m hole can't reach ore that is further than 4 m from every tunnel.
+The fix is an option for now (`toll_by_time`): travel is priced by the minute, for scouts only or for every robot. We tested it on the same 20 mines, intact and with half the fleet lost, in the same three setups (240 runs). **Our prediction, written before that run:** intact swarms will reach 80% of the metal sooner; fewer than 2 of the 60 half-fleet runs will lose over a quarter of their oxide; and mine 3 will still be slow, because a 4 m hole can't reach ore that is further than 4 m from every tunnel.
+
+**What happened.** Everything here has the same rules (wrecks towed, scouts top up) except the price of walking:
+
+| Price of walking | Intact: day at 80% of the metal (no network, shared map, no GPS or network) | Half lost: runs of 60 that lost over a quarter | Runs that lost over a tenth |
+|---|---|---|---|
+| Per cell (the old price) | 5.4, 5.2, 5.3 | 2 | 8 |
+| Per minute, scouts only | 5.5, 4.9, 5.1 | 0 | 2 |
+| Per minute, every robot | **4.2, 4.5, 4.4** | 1 | 3 |
+
+- **"Sooner" was right only when every robot pays by the minute.** Averaging the three setups on each mine, the intact swarm got there sooner on 15 of 20 mines (p = 0.006). The typical gain is about 10 hours, smaller than the medians above suggest. The spread is wide: one mine finished 3.7 days sooner, another a day later. With half the fleet lost it was sooner on 13 of 20 (p = 0.007, typically 20 hours). The gain isn't clear in every setup: with no GPS and no network, intact, it was sooner on only 8 of 20. Pricing scouts alone made no measurable difference (p = 0.90).
+- **"Fewer than 2 in 60" held, but it doesn't prove the fix.** The same rules with the old price had only 2, and 2 against 0 or 1 could easily be luck (p = 0.5 or more). Runs losing over a tenth fell from 8 to 2 and 3, which is a hint and no more (p = 0.09 and 0.20).
+- **Mine 3 is still among the slowest**, as predicted: 17th to 20th of 20 in every setup. It also gave the one bad run left (68% kept).
+- **The old price really was keeping scouts at home.** We measured the last scout on all 20 mines, not just the bad ones (shared map, half the fleet lost, days 3 to 7; `scripts/step15_idle.py`). On the median mine it sat idle 60% of the time with the old price, 37% with scouts paying by the minute and 34% with every robot doing so. It was idle less on 17 and 19 of the 20 mines, and drilled about twice as many holes a day (6.6, 12.8 and 14.2).
+- **But more scouting alone didn't make the typical mine faster.** The time was saved only when diggers paid by the minute too. And on mine 3 the scout drilled half as many holes again and the swarm still had about 80% of the ore left on day 7, so an idle scout doesn't explain every bad run.
+- **The end result doesn't move.** By day 14 the intact swarm has the same oxide with any of the three prices (within 0.3% over all mines, p > 0.6). So the old price cost time and not metal, and the 14-day totals in earlier steps should hold.
 
 ### Other figures from the step 10 check
 
