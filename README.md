@@ -14,7 +14,7 @@ The same 20 made-up mines, 14 days each, always compared with the same mine when
 |---|---|
 | The network | Nothing we could measure. Robots pass on news when they meet |
 | GPS and the network | About 2% of the output |
-| Half the robots on day 3, on top of that | About 1% more for the typical mine, a few days later. But 3 mines in 20 lost over a quarter |
+| Half the robots on day 3, on top of that | About 1% more for the typical mine, a few days later. But 1 run in 15 lost over a quarter |
 
 Nobody re-plans, repairs or steps in. Each robot carries on with the same few rules. Full numbers, worst cases included: [scale sheet, steps 11 and 15](docs/scale_sheet.md#step-11-no-gps-no-network-what-each-one-costs).
 

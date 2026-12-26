@@ -667,7 +667,7 @@ We changed only that rule on those mines:
 
 **The real reason scouts stay home.** We then traced the bad runs with the rule on. The last scout's battery now stayed around 95%, and it still sat at the base 80–90% of the time. The charge was a symptom. Before each hole a scout weighs what the hole would teach against the walk, and **each cell of walking costs a fixed 0.006**. That price was set for the first model, where a cell took a minute. Realistic robots cover 90 cells a minute, and nobody updated it. On mine 9, a hole worth 0.47 lay 102 cells away: the toll was 0.61, so the scout stayed home. The real price of that walk is about a minute, for a half-hour hole. Meanwhile 117 of the 118 ore cells left were more than 4 m from any tunnel.
 
-**The leftover price is in every run up to here** (steps 2 to 15), for diggers' choices as well as scouts'. Comparisons between setups stay fair, because every setup paid it. The absolute results may shift.
+**The leftover price is in every realistic run up to here** (steps 1 to 15), for diggers' choices as well as scouts'. Comparisons between setups stay fair, because every setup paid it. The absolute results may shift.
 
 The fix is an option for now (`toll_by_time`): travel is priced by the minute, for scouts only or for every robot. We're testing it on the same 20 mines, intact and with half the fleet lost. **Our prediction, written before that run:** intact swarms will reach 80% of the metal sooner; fewer than 2 of the 60 half-fleet runs will lose over a quarter of their oxide; and mine 3 will still be slow, because a 4 m hole can't reach ore that is further than 4 m from every tunnel.
 
