@@ -243,6 +243,7 @@ From single mines and short checks along the way:
 - **The bet** (step 12) weighs expected ore against the waste on the way before every search drive: about a quarter less waste for the same metal, on all 20 mines ([results](scale_sheet.md#step-12-is-it-worth-digging-any-further)).
 - **A crew on the same rock** (step 13) replaced a formula, and showed that a 0.5 m opening could need about a fifth of a crew's waste. The swarm was nowhere near it even with a perfect map, which exposed an old look-ahead rule shaving barren rock along the vein ([results](scale_sheet.md#step-13-a-crewed-mine-on-the-same-rock)).
 - **Longer probe holes** (step 14) cut waste by about another fifth, and exposed a swarm that gave up too easily: three runs quit after one barren patch. Counting neighbouring barren cells as repeats, not fresh evidence, fixed all three at almost no cost ([results](scale_sheet.md#step-14-find-the-vein-with-drills-not-tunnels)).
+- **Half the robots die on day 3 and nobody comes** (step 15). The typical mine still got 99% of its oxide by day 14, with or without GPS and a network; one to three mines in 20 lost over a quarter. Towing wrecks aside like ants looked promising on a few mines and made no measurable difference on 20 ([results](scale_sheet.md#step-15-half-the-robots-die-and-nobody-comes)).
 - **A small pilot pointed the wrong way.** On three mines over 5 days, waiting for drill holes looked harmful. On 20 mines over 14 days it helped.
 
 ## Lessons that held across steps

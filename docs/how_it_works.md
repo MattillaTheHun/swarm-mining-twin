@@ -330,4 +330,11 @@ It drives toward the spot worth most. If nothing is worth more than zero, it sto
 
 **So the swarm now carries off its dead, as ants do** (`clear_wrecks`). Removing dead nestmates from the nest is one of the most conspicuous things ants do, often within an hour of death ([Choe, Millar & Rust 2009](https://doi.org/10.1073/pnas.0901270106)). In an experiment where ants couldn't take them all outside, they moved the rest away from the brood, typically to the nest corners ([Diez, Lejeune & Detrain 2014](https://doi.org/10.1098/rsbl.2014.0306)). (Both read as abstracts, via PubMed.) Here, the first robot to meet a wreck in a one-lane drift tows it once to the nearest spot where it cuts nothing off: a cut-out, a dead end or the yard. That takes the same 5 minutes to hook up, plus the drive there and back at about a fifth of normal speed (both our estimates). It needs no network and no plan, just one more rule for whoever gets there first.
 
-The test: the same 20 mines for 14 days, each compared with the same swarm on the same mine with nobody lost, with both ways of handling wrecks (`scripts/step15.py`). Results will go in the [scale sheet](scale_sheet.md).
+The test: the same 20 mines for 14 days, each compared with the same swarm on the same mine with nobody lost, with both ways of handling wrecks (`scripts/step15.py`).
+
+**What happened** ([numbers](scale_sheet.md#step-15-half-the-robots-die-and-nobody-comes)):
+
+- **The first prediction held, for the typical mine.** Losing half the robots cost about 1% of the oxide by day 14, with or without GPS and a network. The swarm fell behind for a few days and then caught up.
+- **Diggers weren't the weak point.** With one digger left, the typical mine still kept 99%. In the bad runs we traced after that, the trouble was finding ore: with nobody scouting, a digger just cuts barren rock.
+- **Carrying off the dead made no measurable difference** over 20 mines, although it had looked promising on a few. Ants do it for their health, not for traffic: in the 2014 experiment above, workers survived better in colonies that could remove their dead normally. Robots don't catch anything, so the borrowed rule lost its reason.
+- **The worst mines stalled for a dull reason.** The last scout sat at the base with too little charge for its next hole and too much to go and charge. Changing that one rule brought back the three bad runs we tried it on, but they were picked for being bad. So we're repeating the test with scouts that top up while they wait.

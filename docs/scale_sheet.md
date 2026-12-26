@@ -619,6 +619,36 @@ Finding ore by tunnelling was the biggest cost left in step 13, so here the swar
 
 Not counted: the cost of the surface holes, and drill cuttings. The 5 m spacing is dense, and the holes are aimed near the true veins, as if a geologist had already mapped the trace.
 
+### Step 15: half the robots die and nobody comes
+
+The same 20 mines for 14 days. On day 3 some robots break down where they stand, and nobody repairs, replaces or re-plans anything (`scripts/step15.py`; how it works: [how_it_works §12](how_it_works.md#12-when-robots-break-down)). Every run is compared with the same swarm on the same mine with nobody lost. "Half" is a scout, a digger and two haulers. All medians unless it says otherwise.
+
+| Swarm | Lost | Oxide kept, day 7 | Day 14 | Worst mine | Mines under 75% | Less oxide than intact on |
+|---|---|---|---|---|---|---|
+| No network | 1 of 2 diggers | 99% | 99% | 84% | 0 | 15 of 20 (p = 0.02) |
+| | 2 of 4 haulers | 94% | 100% | 97% | 0 | 11 of 20 (p = 0.96) |
+| | both scouts | 101% | 99% | 13% | 1 | 11 of 20 (p = 0.23) |
+| | **half the fleet** | 86% | **99%** | 66% | 2 | 13 of 20 (p = 0.06) |
+| Shared map | half the fleet | 92% | 99% | 52% | 2 | 14 of 20 (p = 0.008) |
+| No GPS (3% drift, lidar + beacons), no network | half the fleet | 94% | **99%** | 25% | 3 | 12 of 20 (p = 0.10) |
+
+- **The typical mine hardly notices by day 14, but it is behind at first.** With no network, the swarm that lost half its robots mined a quarter less than the intact one between days 3 and 6, then caught up. The full fleet has slack near the end, so this partly measures the slack.
+- **A few mines do badly.** One to three in 20 lose more than a quarter of their oxide.
+- **Towing wrecks aside, as ants do, made no measurable difference.** Compared with shoving them one cell back, the swarm did better on 12 of 20 mines (no network, half lost, p = 0.50), 10 of 20 (shared map, p = 0.21) and 8 of 20 (no GPS, p = 0.96). It stops the endless shoving, but it doesn't rescue the worst case, which was still 44%, 71% and 12%.
+
+**Why the worst mines stall.** We traced the worst towing runs half a day at a time. It wasn't a traffic jam. The last digger was cutting barren rock on its own, while **the last scout sat at the base for days** with most of the ore still unfound. A waiting scout only charges when its battery falls below 40%. Above that, it can be too low for the next hole and never go. Step 14 already had a rule for this (`scout_tops_up`: a scout that can't afford its next hole charges instead of waiting), but it's an option, and these runs didn't use it.
+
+We changed only that rule on those mines:
+
+| Mine and loss (wrecks towed) | Without it | With it | Nobody lost |
+|---|---|---|---|
+| 9, half, no network | 187 kg | 414 kg | 422 kg |
+| 3, half, no GPS or network | 49 kg | 376 kg | 403 kg |
+| 3, one digger, no network | 270 kg | 414 kg | 417 kg |
+| 9, nobody lost | 422 kg | 425 kg | – |
+
+**That isn't proof.** These mines were picked because they were bad, and almost any change might have shaken them loose. So the whole comparison is being repeated on all 20 mines with the rule on, for the intact swarms too. **Our prediction, written before that run:** the medians will barely move, the worst mines will improve, and no more than one mine in 20 will lose over a quarter of its oxide in each setup.
+
 ### Other figures from the step 10 check
 
 **About half of our waste comes after the job is done.** On the median mine, 48% of the waste is dug after 80% of the ore metal has reached the plant. Stopping there would cut waste from 3.9 t to 1.9 t per tonne of ore, at the price of the last fifth of the metal. Among the step 9 setups with tethered diggers, the best only reached 3.6 t (3 haulers). All-battery fleets dug less waste, but mostly because they mined far less.
