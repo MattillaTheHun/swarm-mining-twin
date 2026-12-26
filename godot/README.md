@@ -141,7 +141,7 @@ render/encode_mp4 render/frames 30 render/out/swarm_3d_demo.mp4 render/frames/f.
 ## Honest notes
 
 - **This is a Godot proof of concept for speed, not Unreal.** Unreal Engine is the planned next step for a photoreal version.
-- **Same model, same limits.** The numbers are the realistic model's, so its [honest limits](../README.md#honest-limits) apply: illustrative values, a 2D slice shown as a diorama, perfect positioning.
+- **Same model, same limits.** The numbers are the realistic model's, so its [honest limits](../docs/results.md#honest-limits) apply: illustrative values, a 2D slice shown as a diorama, perfect positioning.
 - **Diorama view.** The drift roof is cut away so you can see into the 0.5 m × 0.7 m drifts, and the robot models are sized to fit them (table above).
 - **The robot designs are concepts.** No machine this small exists yet (see the [scale sheet](../docs/scale_sheet.md)). The models show what each role needs (tracks and a cutter, a cable reel, an ore hold, sensors), not an engineered design.
 - **Hauler moves are realistic and therefore fast.** At about 45 m a minute a hauler crosses the slice in under a minute of mine time, so slow the replay down (`[`) and follow one (`F`) to watch a trip.
