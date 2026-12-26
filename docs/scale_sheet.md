@@ -636,7 +636,7 @@ The same 20 mines for 14 days. On day 3 some robots break down where they stand,
 - **A few mines do badly.** One to three in 20 lose more than a quarter of their oxide.
 - **Towing wrecks aside, as ants do, made no measurable difference.** Compared with shoving them one cell back, the swarm did better on 12 of 20 mines (no network, half lost, p = 0.50), 10 of 20 (shared map, p = 0.21) and 8 of 20 (no GPS, p = 0.96). It stops the endless shoving, but it doesn't rescue the worst case, which was still 44%, 71% and 12%.
 
-**Why the worst mines stall.** We traced the worst towing runs half a day at a time. It wasn't a traffic jam. The last digger was cutting barren rock on its own, while **the last scout sat at the base for days** with most of the ore still unfound. A waiting scout only charges when its battery falls below 40%. Above that, it can be too low for the next hole and never go. Step 14 already had a rule for this (`scout_tops_up`: a scout that can't afford its next hole charges instead of waiting), but it's an option, and these runs didn't use it.
+**Why the worst mines stall: our first answer.** We traced the worst towing runs half a day at a time. It wasn't a traffic jam. The last digger was cutting barren rock on its own, while **the last scout sat at the base for days** with most of the ore still unfound. A waiting scout only charges when its battery falls below 40%, so we blamed the charge. Step 14 already had a rule for that (`scout_tops_up`: a scout that can't afford its next hole charges instead of waiting), but it's an option, and these runs didn't use it.
 
 We changed only that rule on those mines:
 
@@ -647,7 +647,29 @@ We changed only that rule on those mines:
 | 3, one digger, no network | 270 kg | 414 kg | 417 kg |
 | 9, nobody lost | 422 kg | 425 kg | – |
 
-**That isn't proof.** These mines were picked because they were bad, and almost any change might have shaken them loose. So the whole comparison is being repeated on all 20 mines with the rule on, for the intact swarms too. **Our prediction, written before that run:** the medians will barely move, the worst mines will improve, and no more than one mine in 20 will lose over a quarter of its oxide in each setup.
+**That wasn't proof.** These mines were picked because they were bad, and almost any change might have shaken them loose. So we repeated the whole comparison on all 20 mines with the rule on, for the intact swarms too. **Our prediction, written before that run:** the medians will barely move, the worst mines will improve, and no more than one mine in 20 will lose over a quarter of its oxide in each setup.
+
+**What happened: the prediction was only partly right, and the charging rule isn't a cure.** Mines that lost over a quarter of their oxide, with the worst mine in brackets:
+
+| Swarm | Lost | Wrecks shoved | Wrecks towed | Towed, and scouts top up |
+|---|---|---|---|---|
+| No network | half | 2 (66%) | 1 (44%) | 0 (75%) |
+| Shared map | half | 2 (52%) | 1 (71%) | **2 (34%)** |
+| No GPS, no network | half | 3 (25%) | 1 (12%) | 0 (82%) |
+| No network | 1 digger | 0 (84%) | 1 (65%) | 1 (47%) |
+| No network | 2 haulers | 0 (97%) | 0 (98%) | 0 (95%) |
+| No network | both scouts | 1 (13%) | 0 (91%) | 1 (52%) |
+
+- **The medians barely moved, as predicted** (99–100% in every setup with the rule on).
+- **"No more than one mine in 20" held in five setups out of six.** With a shared map and half the fleet lost, it was two.
+- **"The worst mines will improve" was wrong.** The worst mine got better in two setups and worse in the other four. Mine by mine, topping up made no measurable difference to the oxide in any setup (p between 0.15 and 0.73), and none for intact swarms.
+- **Half the fleet lost, all 180 runs together: the median run kept 99%, and 12 runs (1 in 15) lost over a quarter.** Eight of those 12 were on the same two mines out of 20 (mines 2 and 3). So the mine matters more than any of the three rules.
+
+**The real reason scouts stay home.** We then traced the bad runs with the rule on. The last scout's battery now stayed around 95%, and it still sat at the base 80–90% of the time. The charge was a symptom. Before each hole a scout weighs what the hole would teach against the walk, and **each cell of walking costs a fixed 0.006**. That price was set for the first model, where a cell took a minute. Realistic robots cover 90 cells a minute, and nobody updated it. On mine 9, a hole worth 0.47 lay 102 cells away: the toll was 0.61, so the scout stayed home. The real price of that walk is about a minute, for a half-hour hole. Meanwhile 117 of the 118 ore cells left were more than 4 m from any tunnel.
+
+**The leftover price is in every run up to here** (steps 2 to 15), for diggers' choices as well as scouts'. Comparisons between setups stay fair, because every setup paid it. The absolute results may shift.
+
+The fix is an option for now (`toll_by_time`): travel is priced by the minute, for scouts only or for every robot. We're testing it on the same 20 mines, intact and with half the fleet lost. **Our prediction, written before that run:** intact swarms will reach 80% of the metal sooner; fewer than 2 of the 60 half-fleet runs will lose over a quarter of their oxide; and mine 3 will still be slow, because a 4 m hole can't reach ore that is further than 4 m from every tunnel.
 
 ### Other figures from the step 10 check
 

@@ -335,7 +335,7 @@ class SwarmManager:
             keys = (key, key + "_grade", "scout")
             *maps, dig_ticks = sim.loc.at_true(*(vm[k] for k in keys), dig_ticks, robot=robot)
             vm = dict(zip(keys, maps))
-        score = vm[key] - cfg.travel_weight * np.where(np.isfinite(travel), travel, 0)
+        score = vm[key] - self.toll(robot) * np.where(np.isfinite(travel), travel, 0)
         smell = cfg.pheromone_weight * (sim.beacons.field(sim.tick) if sim.knowledge is None
                                         else sim.beacons.field_heard(sim.tick, robot.pos))
         score = score + smell
@@ -386,6 +386,16 @@ class SwarmManager:
             return None
         return (int(r), int(c)), path
 
+    def toll(self, robot):
+        """What each cell of travel takes off a score.
+
+        The price dates from the classic model, where a cell took a minute. Realistic robots cover 90 cells a
+        minute, so the same price makes a one-minute walk look like an hour and a half. toll_by_time charges
+        by the minute instead."""
+        cfg = self.cfg
+        timed = cfg.toll_by_time == "all" or (cfg.toll_by_time == "scouts" and robot.role == "scout")
+        return cfg.travel_weight / (cfg.cells_per_tick if timed else 1)
+
     def _weigh_the_bet(self, robot, faces):
         """Step 12: no ore in reach. The face to cut toward the best bet, or None to wait or stop (sim/search.py)."""
         sim, cfg = self.sim, self.cfg
@@ -409,7 +419,7 @@ class SwarmManager:
         sim, cfg = self.sim, self.cfg
         at = lambda a: float(np.broadcast_to(a, score.shape)[face])  # noqa: E731
         near = sum(np.hypot(face[0] - o[0], face[1] - o[1]) <= cfg.crowd_radius for o in others)
-        terms = dict(scent=at(smell), travel=-cfg.travel_weight * at(travel), crowd=-cfg.crowd_penalty * near,
+        terms = dict(scent=at(smell), travel=-self.toll(robot) * at(travel), crowd=-cfg.crowd_penalty * near,
                      widen=-cfg.widen_penalty * at(sim.widen),
                      digging=-cfg.dig_time_weight * max(at(dig_ticks) - at(sim.mine.dig_work), 1.0) if cfg.rock_field else 0.0)
         mean, std = self._believed(robot)
@@ -456,8 +466,8 @@ class SwarmManager:
         if sim.why is not None:
             ranked.sort(key=lambda s: -s[0])
             sim.why[robot.id] = dict(
-                kind="probe", cell=face, score=float(best[0]), learn=float(best[0] + cfg.travel_weight * d_acc),
-                travel=float(-cfg.travel_weight * d_acc), cells=float(d_acc), holes=len(cells),
+                kind="probe", cell=face, score=float(best[0]), learn=float(best[0] + self.toll(robot) * d_acc),
+                travel=float(-self.toll(robot) * d_acc), cells=float(d_acc), holes=len(cells),
                 mean=float(np.mean([mean[x] for x in cells])), std=float(np.mean([std[x] for x in cells])),
                 others=[[f[0], f[1], float(s)] for s, f in ranked[1:4]])
         path = path_from_parents(parent, robot.pos, acc)
@@ -483,7 +493,7 @@ class SwarmManager:
         others = set(self._targets_of_others(robot))
         if sim.knowledge is not None:
             faces &= sim.knowledge.known_faces(robot)
-        solid = mine.solid & ~mine.yard
+        solid, toll = mine.solid & ~mine.yard, self.toll(robot)
         best, ranked = None, []
         for fr, fc in zip(*np.nonzero(faces)):
             face = (int(fr), int(fc))
@@ -506,7 +516,7 @@ class SwarmManager:
                 r, c = r + dr, c + dc
             if len(cells) < 2:
                 continue
-            score = sum(worth[x] for x in cells) / cfg.probe_len_cells - cfg.travel_weight * d[acc]
+            score = sum(worth[x] for x in cells) / cfg.probe_len_cells - toll * d[acc]
             ranked.append((score, face))
             if best is None or score > best[0]:
                 best = (score, face, acc, cells, d[acc], mean, std, parent)

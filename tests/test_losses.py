@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from sim.config import SimConfig  # noqa: E402
+from sim.pathfinding import bfs_distances  # noqa: E402
 from sim.robot import State  # noqa: E402
 from sim.simulation import Simulation  # noqa: E402
 from test_sim import _toy_mine  # noqa: E402
@@ -147,3 +148,35 @@ def test_what_only_the_lost_robot_knew_is_lost():
     k.exchange()
     known = [bool(k.known["hard"][a, len(k.hard) - 1]) for a in range(len(sim.robots) + 1)]
     assert known == [True] + [False] * len(sim.robots)
+
+
+def _scout_with_one_far_hole(**kw):
+    """A charged scout at the base. The only rock it hasn't drilled is 118 cells away down a long drift."""
+    sim = Simulation(SimConfig.realistic(seed=5, ticks=10, comms="ideal", **kw), record_frames=False)
+    mine, scout = sim.mine, sim.robots[0]
+    row, col = scout.pos[0], scout.pos[1]
+    mine.tunnel[row, col:58] = True                 # out along one row, up, and back along another
+    mine.tunnel[4:row + 1, 57] = True
+    mine.tunnel[4, 10:58] = True
+    sim.sensing.probed[:] = True
+    sim.sensing.probed[0:4, 10:12] = False
+    sim.dist_home_f = bfs_distances(mine.tunnel, scout.pos)[0].astype(float)
+    scout.battery = 95.0
+    return sim, scout
+
+
+def test_a_charged_scout_walks_to_a_far_hole_when_travel_is_priced_by_time():
+    sim, scout = _scout_with_one_far_hole()
+    assert scout.role == "scout" and sim.swarm.choose_probe(scout) is None      # the old toll: 118 cells is too far
+    sim, scout = _scout_with_one_far_hole(toll_by_time="scouts")
+    face, path, cells = sim.swarm.choose_probe(scout)
+    assert face[0] < 4 and len(path) > 100          # about a minute's walk for a half-hour hole
+
+
+def test_the_toll_by_time_only_changes_the_robots_it_names():
+    for mode, scout_toll, digger_toll in (("", 0.006, 0.006), ("scouts", 0.006 / 90, 0.006), ("all", 0.006 / 90, 0.006 / 90)):
+        sim = Simulation(SimConfig.realistic(seed=5, ticks=10, toll_by_time=mode), record_frames=False)
+        assert np.isclose(sim.swarm.toll(sim.robots[0]), scout_toll)
+        assert np.isclose(sim.swarm.toll(sim.robots[1]), digger_toll)
+    classic = Simulation(SimConfig(seed=5, ticks=10, toll_by_time="all"), record_frames=False)
+    assert np.isclose(classic.swarm.toll(classic.robots[0]), 0.006)             # 1 cell a minute: nothing to correct

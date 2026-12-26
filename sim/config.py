@@ -81,6 +81,7 @@ class SimConfig:
     lookahead: int = 4                # cells: faces are valued by the best rock behind them
     lookahead_discount: float = 0.8   # 0 = off: dig a barren face only as part of a drive the bet has paid for (step 13)
     travel_weight: float = 0.006      # % TREO-equivalent per cell of travel
+    toll_by_time: str = ""            # step 15: whose travel is priced per minute, not per cell: "" | "scouts" | "all"
     crowd_radius: float = 4.0         # cells
     crowd_penalty: float = 0.25       # per other robot targeting a nearby face
     pheromone_weight: float = 0.80    # % TREO-equivalent per unit of pheromone (recruitment)
