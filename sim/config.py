@@ -243,6 +243,8 @@ class SimConfig:
     # robots that break down (step 15)
     robot_losses: tuple = ()          # ((tick, robot id), ...): it stops there for good and blocks its drift
     shove_ticks: int = 5              # minutes to shove a wreck one cell back in a one-lane drift (estimate)
+    clear_wrecks: bool = False        # True: like ants with their dead, tow it once to a spot in nobody's way
+    tow_cells_per_min: int = 20       # towing speed, about a fifth of normal travel (estimate); there and back
     perfect_map: bool = False         # yardstick only: the swarm knows the true grades (what would a perfect survey save?)
 
     def to_dict(self):

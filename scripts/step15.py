@@ -1,14 +1,18 @@
 """Step 15: set it and forget it. What happens when robots die on the job and nobody comes to help?
 
 The same 20 mines for 14 days. On day 3, with the mine in full swing, some robots break down. They stay where
-they died and block their drift until another robot shoves them aside. Nobody re-plans, repairs or replaces
-anything. Three swarms, from the most help to the least:
+they died and block their drift. Nobody re-plans, repairs or replaces anything. Three swarms, from the most
+help to the least:
 
 - net     robots know their position and share one map over the beacons
 - alone   no network: each robot knows only what it saw or was told, so a dead robot takes its news with it
 - blind   no network and no GPS (3% drift, lidar and beacons)
 
-    venv/bin/python scripts/step15.py               # 180 runs, about 8-9 h on 10 cores
+Two ways to deal with a wreck in a one-lane drift. The plain swarms shove it one cell back, so it is in the road
+again for the next robot; the "_tow" swarms carry it off once, the way ants carry off their dead, to the nearest
+spot where it blocks nobody.
+
+    venv/bin/python scripts/step15.py               # 300 runs, about 5 h on 10 cores
     venv/bin/python scripts/step15.py --report
 
 Every run is compared with the same swarm on the same mine with nobody lost. Finished runs are kept, so an
@@ -33,9 +37,16 @@ DAY = 1440
 LOSS_DAY = 3
 FIXES = dict(swap_relocating=True, ring_relocating=True)
 SWARMS = {"alone": dict(comms="swarm"), "net": {}, "blind": dict(comms="swarm", localization="fusion")}
+SWARMS.update({k + "_tow": dict(v, clear_wrecks=True) for k, v in list(SWARMS.items())})
 # the fleet: scouts 0 and 4, tethered diggers 1 and 2, haulers 3, 5, 6 and 7
 LOST = {"none": (), "digger": (1,), "haulers": (3, 5), "scouts": (0, 4), "half": (0, 1, 3, 5)}
 SETUPS = [("alone", k) for k in LOST] + [("net", "none"), ("net", "half"), ("blind", "none"), ("blind", "half")]
+SETUPS += [("alone_tow", k) for k in LOST if k != "none"] + [("net_tow", "half"), ("blind_tow", "half")]
+
+
+def intact(swarm):
+    """The run to compare with: with nobody lost there is no wreck to tow, so both rules share it."""
+    return swarm.removesuffix("_tow"), "none"
 
 
 def one(job):
@@ -75,20 +86,20 @@ def report(out):
         r = json.loads(f.read_text())
         R[r["swarm"], r["lost"], r["seed"]] = r
     never = 99.0                                            # "never got there": counts as the latest
-    print(f"{'swarm':6s} {'lost':8s} {'mines':>5s} {'metal':>6s} {'worst':>6s} {'day@80%':>8s} {'<80%':>5s} "
+    print(f"{'swarm':9s} {'lost':8s} {'mines':>5s} {'metal':>6s} {'worst':>6s} {'day@80%':>8s} {'<80%':>5s} "
           f"{'oxide kept, day 7':>18s} {'day 14':>7s} {'worst':>6s} {'less than intact':>17s}")
     for sw, lost in SETUPS:
-        seeds = [s for s in SEEDS if (sw, lost, s) in R and (sw, "none", s) in R]
+        seeds = [s for s in SEEDS if (sw, lost, s) in R and (*intact(sw), s) in R]
         if not seeds:
             continue
-        a, b = [R[sw, lost, s] for s in seeds], [R[sw, "none", s] for s in seeds]
+        a, b = [R[sw, lost, s] for s in seeds], [R[(*intact(sw), s)] for s in seeds]
         end = min(13, len(a[0]["oxide_by_half_day"]) // 2)
         kept = [np.array([x["oxide_by_half_day"][k] / y["oxide_by_half_day"][k] for x, y in zip(a, b)
                           if y["oxide_by_half_day"][k] > 0] or [np.nan]) for k in (end, -1)]
         diff = np.array([x["oxide_by_half_day"][-1] - y["oxide_by_half_day"][-1] for x, y in zip(a, b)])
         p = wilcoxon(diff).pvalue if len(seeds) > 5 and np.any(diff) else 1.0
         d80 = [x["day_80"] if x["day_80"] is not None else never for x in a]
-        print(f"{sw:6s} {lost:8s} {len(a):5d} {np.median([x['metal_pct'] for x in a]):5.0f}% {min(x['metal_pct'] for x in a):5.0f}% "
+        print(f"{sw:9s} {lost:8s} {len(a):5d} {np.median([x['metal_pct'] for x in a]):5.0f}% {min(x['metal_pct'] for x in a):5.0f}% "
               f"{np.median(d80):8.1f} {sum(d == never for d in d80):5d} {100 * np.median(kept[0]):17.0f}% "
               f"{100 * np.median(kept[1]):6.0f}% {100 * kept[1].min():5.0f}% {int((diff < 0).sum()):5d} of {len(a)}, p={p:.3f}")
 

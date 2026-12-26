@@ -16,10 +16,11 @@ from test_sim import _toy_mine  # noqa: E402
 FIXES = dict(swap_relocating=True, ring_relocating=True)
 
 
-@pytest.mark.parametrize("comms", ["portal", "swarm"])
-def test_the_rest_keep_mining_and_no_rock_goes_missing(comms):
+@pytest.mark.parametrize("comms, clear", [("portal", False), ("swarm", False), ("swarm", True)])
+def test_the_rest_keep_mining_and_no_rock_goes_missing(comms, clear):
     lost = ((400, 0), (400, 1), (700, 3), (900, 5))             # a scout, a digger, two haulers
-    sim = Simulation(SimConfig.realistic(seed=1, ticks=1800, comms=comms, robot_losses=lost, **FIXES), record_frames=False)
+    sim = Simulation(SimConfig.realistic(seed=1, ticks=1800, comms=comms, robot_losses=lost, clear_wrecks=clear, **FIXES),
+                     record_frames=False)
     cfg, dead_battery, dug_before = sim.cfg, {}, None
     for _ in range(cfg.ticks):
         sim.step()
@@ -57,8 +58,8 @@ def _drive(sim, r, col, ticks):
     return None
 
 
-def _drift_with_a_wreck(second_lane):
-    sim, m = _toy_mine(**FIXES)
+def _drift_with_a_wreck(second_lane, **overrides):
+    sim, m = _toy_mine(**FIXES, **overrides)
     row = m.entrance[0]
     m.tunnel[row, m.entrance[1]:40] = True
     if second_lane:
@@ -83,6 +84,53 @@ def test_a_wreck_is_driven_round_when_there_is_another_lane():
     t = _drive(sim, live, 30, 60)
     assert t is not None and t < sim.cfg.shove_ticks
     assert wreck.pos == (row, 20)
+
+
+def test_a_wreck_is_carried_off_once_and_the_road_stays_clear():
+    sim, live, wreck, row = _drift_with_a_wreck(second_lane=False, clear_wrecks=True)
+    sim.mine.tunnel[row + 1, 23] = True                         # a cut-out three cells further on
+    sim._refresh_paths()
+    first = _drive(sim, live, 30, 60)
+    assert first is not None and first >= sim.cfg.shove_ticks   # towing it costs more than one shove
+    assert wreck.pos == (row + 1, 23) and wreck.state == State.BROKEN
+    assert _drive(sim, live, 10, 60) == 0 and _drive(sim, live, 30, 60) == 0     # and never again
+
+
+def test_a_wreck_is_never_parked_where_it_cuts_the_mine_in_two():
+    sim, live, wreck, row = _drift_with_a_wreck(second_lane=False, clear_wrecks=True)
+    m, second = sim.mine, [r for r in sim.robots if r.role == "hauler"][2]
+    m.tunnel[row + 1, 23] = True                                # one cut-out, and a second robot already dead in it
+    sim._refresh_paths()
+    second.pos = (row + 1, 23)
+    sim.break_down(second)
+    assert _drive(sim, live, 30, 60) is not None
+    from sim.pathfinding import UNREACHABLE, bfs_distances
+    dead = {wreck.pos, second.pos}
+    reach, _ = bfs_distances(m.tunnel, m.entrance, blocked=dead)
+    open_cells = [tuple(c) for c in np.argwhere(m.tunnel) if tuple(c) not in dead]
+    assert all(reach[c] < UNREACHABLE for c in open_cells)
+
+
+def test_a_dead_diggers_cable_does_not_keep_the_living_away():
+    sim, m = _toy_mine(**FIXES)
+    row = m.entrance[0]
+    m.tunnel[row, m.entrance[1]:20] = True                      # one short drift: every face is near the wreck
+    sim._refresh_paths()
+    a, b = [r for r in sim.robots if r.role == "digger"][:2]
+    a.pos, b.pos = (row, 17), (row, 14)
+    near = lambda: _faces_in_reach(sim, b)                      # noqa: E731
+    assert near() is None or np.hypot(near()[0] - row, near()[1] - 17) > sim.cfg.tether_exclusion_cells
+    sim.swarm.value_maps = {k: np.zeros_like(v) for k, v in sim.swarm.value_maps.items()}
+    for k in ("forager", "forager_grade", "scout"):
+        sim.swarm.value_maps[k][row + 1, 17] = 5.0              # rich rock right beside robot a
+    assert near() != (row + 1, 17)                              # alive: its cable is in the way
+    sim.break_down(a)
+    assert near() == (row + 1, 17)                              # dead: the cable no longer moves
+
+
+def _faces_in_reach(sim, r):
+    choice = sim.swarm.choose_face(r)
+    return None if choice is None else choice[0]
 
 
 def test_what_only_the_lost_robot_knew_is_lost():

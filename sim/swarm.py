@@ -306,7 +306,8 @@ class SwarmManager:
             if sim.knowledge is not None:
                 cables = [(n[1], n[3]) for i, n in sim.knowledge.heard(robot) if sim.robots[i].tethered]
             else:
-                cables = [(o.pos, o.target_face) for o in sim.robots if o is not robot and o.tethered]
+                cables = [(o.pos, o.target_face) for o in sim.robots     # a dead digger's cable no longer moves
+                          if o is not robot and o.tethered and o.state != State.BROKEN]
             for spots in cables:
                 for spot in spots:
                     if spot is None or sim.mine.is_yard(spot):
@@ -565,8 +566,9 @@ class SwarmManager:
             self._rotate_cycles(movers, occupied)
 
     def _pass_wreck(self, r, wreck, occupied):
-        """Step 15: a dead robot is in the way. Drive round it if there is another way; in a one-lane drift,
-        shove it one cell back the way you came, which takes a few minutes."""
+        """Step 15: a dead robot is in the way. Drive round it if there is another way. In a one-lane drift, either
+        shove it one cell back the way you came, which takes a few minutes and leaves it in the road for the next
+        robot, or (clear_wrecks) tow it once to the nearest spot where it is in nobody's way."""
         mine, goal = self.sim.mine, r.path[-1]
         if r.shoving != wreck.id:
             wrecks = {x.pos for x in self.sim.robots if x.state == State.BROKEN and x.pos != goal}
@@ -576,14 +578,46 @@ class SwarmManager:
                 r.path = path
                 return
             r.shoving, r.relocate, r.wants_move = wreck.id, self.cfg.shove_ticks, False
+            r.tow_to = self._resting_place(wreck, occupied) if self.cfg.clear_wrecks else None
+            if r.tow_to is not None:
+                r.relocate += int(np.ceil(2 * r.tow_to[1] / self.cfg.tow_cells_per_min))
             r.activity = "blocked"
             return
         here, there = r.pos, wreck.pos
+        if r.tow_to is not None:
+            (spot, far), r.tow_to = r.tow_to, None
+            if spot in occupied:                        # taken since: look again
+                r.shoving = None
+                return
+            del occupied[there]
+            wreck.pos, r.shoving = spot, None
+            if not mine.is_yard(spot):
+                occupied[spot] = wreck
+            r.cells_moved += 2 * far                    # the driving still costs energy
+            return
         wreck.pos = here
         self._step(r, there, occupied)
         if not mine.is_yard(here):
             occupied[here] = wreck
         self.sim.kpi.swaps += 1
+
+    def _resting_place(self, wreck, occupied):
+        """The nearest free spot where a dead robot cuts nothing off: a cut-out, a dead end or the yard.
+        Returns (cell, cells to tow it), or None."""
+        mine = self.sim.mine
+        dead = {x.pos for x in self.sim.robots if x.state == State.BROKEN and x is not wreck and not mine.is_yard(x.pos)}
+
+        def open_cells(shut):
+            return int((bfs_distances(mine.tunnel, mine.entrance, blocked=shut)[0] < UNREACHABLE).sum())
+
+        dist, _ = bfs_distances(mine.tunnel, wreck.pos)
+        everywhere = open_cells(dead)
+        for d, cell in sorted((int(dist[c]), c) for c in map(tuple, np.argwhere(dist < UNREACHABLE).tolist())):
+            if d and mine.is_yard(cell):
+                return cell, d
+            if d and cell not in occupied and cell not in mine.muck and open_cells(dead | {cell}) == everywhere - 1:
+                return cell, d
+        return None
 
     def _rotate_cycles(self, movers, occupied):
         """A ring of 3+ robots, each waiting for the cell the next one holds, can never clear by

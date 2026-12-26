@@ -73,6 +73,7 @@ class Robot:
         self.view = None            # the map it last received, used while out of contact
         self.probe_progress = 0
         self.shoving = None         # step 15: id of the wreck it is moving out of its way
+        self.tow_to = None          # ... and the resting place it is towing it to (clear_wrecks), with the distance
         self.home_tick = None       # comms="swarm": when an idle hauler got back to the nest with no work
 
     @property
