@@ -58,6 +58,7 @@ class Robot:
         self.dwell = 0              # ticks left on the off-map leg to the surface dump
         self.after_dwell = None     # what to do after that leg: "idle" or "charge"
         self.cells_moved = 0        # cells travelled this tick
+        self.jobs_left = 0          # comms="boss": jobs still on the list it was last given
         self.held = 0               # sub-steps of this tick it wanted to move but couldn't
         self.dig_drain = 0.0        # % battery drawn by breaking rock this tick
         self.dig_kwh_now = 0.0      # kWh drawn by breaking rock this tick

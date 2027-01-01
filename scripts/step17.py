@@ -4,6 +4,8 @@ Same mines (60 m x 40 m, 16 veins), same 32 robots, same jamming. Only who decid
 
 - boss    One controller at the portal holds the only map and gives every job. A robot it can't reach finishes its
           job, then comes back to base for the next one.
+- list    The same controller, but every robot carries a list of 4 more jobs, so it can keep working for a while when
+          cut off. (Added after the first two-day trial on two mines, before any full run.)
 - swarm   Nobody in charge. Each robot decides from what it saw itself or was told by robots it met.
 
 Jamming comes in 2-hour spells covering 0 to 100% of the run. While it lasts, robots can only talk when they are
@@ -12,11 +14,12 @@ within 1 m of each other, or standing at the base. A higher share adds spells to
 Both sides follow the same traffic rules (one hauler per pile of broken rock at a time, step 18), and both keep two
 advantages, so neither is set up to lose: robots always know where they are, and they can still
 see beacons along a clear drift. The controller is a simple one: it gives one job at a time, best first, from one
-complete map. It doesn't plan several jobs ahead.
+complete map.
 
 Prediction, written before the first run: with working radio the controller is level or slightly ahead (it never
 sends two robots after the same news). By 50% jamming the swarm is ahead, because cut-off diggers keep walking back
-for orders. The swarm loses less than 10% of its output between no jamming and full jamming.
+for orders. The swarm loses less than 10% of its output between no jamming and full jamming. The job list (written
+before its first run) helps the controller when jammed, but the swarm is still ahead at 75% and 100%.
 
     venv/bin/python scripts/step17.py
     venv/bin/python scripts/step17.py --report
@@ -42,6 +45,7 @@ DAY = 1440
 COLONY = dict(width=120, height=80, n_veins=16, n_robots=32, n_diggers=8, n_bays=4,
               swap_relocating=True, ring_relocating=True, keep_trying=True, max_at_pile=1)
 SHARES = (0.0, 0.25, 0.5, 0.75, 1.0)
+SIDES = {"boss": dict(comms="boss"), "list": dict(comms="boss", boss_jobs_ahead=4), "swarm": dict(comms="swarm")}
 
 
 def one(job):
@@ -49,7 +53,7 @@ def one(job):
     from sim.config import SimConfig
     from sim.simulation import Simulation
     t0 = time.time()
-    sim = Simulation(SimConfig.realistic(seed=seed, ticks=int(days * DAY), comms=comms, jam_share=share, **COLONY),
+    sim = Simulation(SimConfig.realistic(seed=seed, ticks=int(days * DAY), jam_share=share, **SIDES[comms], **COLONY),
                      record_frames=False)
     summary = sim.run()
     m = sim.mine
@@ -83,11 +87,12 @@ def report(out):
         return f"{d.mean():+5.1f} ({lo:+.1f} to {hi:+.1f}), ahead on {(d > 0).sum()} of {len(d)}"
 
     print("Share of the mine's metal dug out, mean over the mines\n")
-    print(f"{'jammed':>7s} {'boss':>7s} {'swarm':>7s}   swarm minus boss, points")
+    print(f"{'jammed':>7s}" + "".join(f"{c:>8s}" for c in SIDES) + f"   {'swarm minus boss, points':44s} swarm minus list, points")
     for q in SHARES:
-        col = [np.mean([metal[c, q, s] for s in seeds if (c, q, s) in metal] or [np.nan]) for c in ("boss", "swarm")]
-        print(f"{100 * q:6.0f}% {col[0]:6.1f}% {col[1]:6.1f}%   {gap(('swarm', q), ('boss', q))}")
-    for c in ("boss", "swarm"):
+        col = [np.mean([metal[c, q, s] for s in seeds if (c, q, s) in metal] or [np.nan]) for c in SIDES]
+        print(f"{100 * q:6.0f}%" + "".join(f"{x:7.1f}%" for x in col)
+              + f"   {gap(('swarm', q), ('boss', q)):44s} {gap(('swarm', q), ('list', q))}")
+    for c in SIDES:
         print(f"\n{c}: full jamming minus none: {gap((c, 1.0), (c, 0.0))}")
 
 
@@ -96,6 +101,7 @@ if __name__ == "__main__":
     ap.add_argument("--days", type=float, default=5)
     ap.add_argument("--seeds", type=int, nargs="+", default=list(SEEDS)[:8])
     ap.add_argument("--shares", type=float, nargs="+", default=SHARES)
+    ap.add_argument("--sides", nargs="+", default=list(SIDES), choices=SIDES)
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--out", default=str(ROOT / "runs/step17"))
     ap.add_argument("--report", action="store_true")
@@ -104,7 +110,7 @@ if __name__ == "__main__":
     failed = 0
     if not a.report:
         # mine by mine, so an unfinished batch still compares like with like
-        jobs = [(s, c, q, a.days, a.out) for s in a.seeds for q in a.shares for c in ("swarm", "boss")
+        jobs = [(s, c, q, a.days, a.out) for s in a.seeds for q in a.shares for c in a.sides
                 if not Path(a.out, f"{c}_{int(100 * q)}__{s}.json").exists()]
         print(f"{len(jobs)} runs on {a.workers} workers, started {time.strftime('%H:%M')}", flush=True)
         with ProcessPoolExecutor(a.workers) as ex:

@@ -222,6 +222,7 @@ class SimConfig:
                                       # face to face; beacons carry only pheromone and a position
                                       # "boss" (step 17): one controller at the portal holds the only map and gives
                                       # every job. A robot it can't reach finishes its job and comes back for orders
+    boss_jobs_ahead: int = 0          # ... after this many more jobs, chosen from the controller's last map (a job list)
     jam_share: float = 0.0            # step 17: share of the run during which radio is jammed ...
     jam_block_ticks: int = 120        # ... in spells this long
     jam_range_cells: float = 2.0      # while jammed, robots can only talk when this close (1 m)

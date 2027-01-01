@@ -118,6 +118,20 @@ def test_the_controller_reaches_robots_down_the_drift_when_radio_works():
     assert digger.target_face is not None
 
 
+def test_a_job_list_lasts_for_as_many_jobs_as_the_controller_handed_out():
+    sim = colony(8, seed=1, comms="boss", jam_share=1.0, boss_jobs_ahead=2)
+    digger = next(r for r in sim.robots if r.role == "digger")
+    sim.knowledge.exchange(end_of_tick=True)        # at the base: gets its list
+    digger.pos = (sim.mine.mid, 9)
+    sim.knowledge.exchange(end_of_tick=True)
+    got = []
+    for _ in range(3):
+        digger.target_face = None
+        sim.swarm.assign(digger)
+        got.append(digger.target_face is not None)
+    assert got == [True, True, False]               # two more jobs while cut off, then back for a new list
+
+
 @pytest.mark.parametrize("comms,share", [("boss", 0.0), ("boss", 0.5), ("swarm", 0.5)])
 def test_jammed_runs_repeat_and_no_rock_goes_missing(comms, share):
     a, b = (_some_steps(seed=5, comms=comms, jam_share=share) for _ in range(2))

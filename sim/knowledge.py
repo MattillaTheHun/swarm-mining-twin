@@ -149,6 +149,8 @@ class Knowledge:
                         continue
                     r = sim.robots[i]
                     r.in_contact = self.nest in g
+                    if r.in_contact:
+                        r.jobs_left = self.cfg.boss_jobs_ahead      # the controller keeps its job list topped up
                     if self.boss and r.in_contact and r.state.value == "haul" and not r.cargo and r.dwell == 0:
                         r.state, r.path = type(r.state).IDLE, []        # it was on its way back for orders: here they are
                     if not mine.is_yard(r.pos):
@@ -212,7 +214,7 @@ class Knowledge:
         if first < len(self.taken):
             self.fresh_share.append(float(self.known["grade"][r.id, first: len(self.taken)].mean()))
         size = sum(int(self.known[k][r.id, : self._size(k)].sum()) for k in LOGS)
-        if m.value_maps is None or (size != m.size and self.sim.tick - m.fitted >= self.cfg.swarm_refit_every):
+        if m.value_maps is None or (not (self.boss and not r.in_contact) and size != m.size and self.sim.tick - m.fitted >= self.cfg.swarm_refit_every):
             self._fit(m, self.nest if self.boss else r.id)
             m.value_maps = self.sim.swarm.value_maps_from(m.grade.mean, m.grade.std, m.rec.mean)
             m.fitted, m.size = self.sim.tick, size

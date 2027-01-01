@@ -87,9 +87,12 @@ class SwarmManager:
     # ---------------------------------------------------------------- choosing
     def assign(self, robot):
         sim, cfg = self.sim, self.cfg
-        if cfg.comms == "boss" and not robot.in_contact:        # step 17: cut off. Go back and ask for a job
-            self.send_home(robot, charge=sim.battery_critical(robot))
-            return
+        if cfg.comms == "boss" and not robot.in_contact:
+            if robot.jobs_left > 0:
+                robot.jobs_left -= 1
+            else:                       # step 17: cut off, and nothing left on its list. Go back and ask for a job
+                self.send_home(robot, charge=sim.battery_critical(robot))
+                return
         if cfg.n_diggers and (robot.role == "hauler" or (cfg.scouts_haul and robot.role == "scout" and robot.cargo)):
             self._assign_hauler(robot)
             return
