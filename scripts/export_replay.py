@@ -45,6 +45,10 @@ SETUPS = {     # name: (title in the viewer, overrides of the realistic preset)
                                                        swap_relocating=True, ring_relocating=True)),
     "lidar": ("No GPS, no network: lidar + beacons", dict(localization="fusion", comms="swarm",
                                                           swap_relocating=True, ring_relocating=True)),
+    # step 17: four times the mine and the fleet, with nobody in charge. Still one way in
+    "colony": ("32 robots, no GPS, no network", dict(
+        localization="fusion", comms="swarm", width=120, height=80, n_veins=16, n_robots=32, n_diggers=8, n_bays=4,
+        swap_relocating=True, ring_relocating=True, keep_trying=True, max_at_pile=1)),
 }
 GRADE_MAX, STD_MAX = 3.0, 0.6       # % TREO ranges for the 8-bit map snapshots
 
