@@ -686,6 +686,28 @@ The fix is an option for now (`toll_by_time`): travel is priced by the minute, f
 - **But more scouting alone didn't make the typical mine faster.** The time was saved only when diggers paid by the minute too. And on mine 3 the scout drilled half as many holes again and the swarm still had about 80% of the ore left on day 7, so an idle scout doesn't explain every bad run.
 - **The end result doesn't move.** By day 14 the intact swarm has the same oxide with any of the three prices (within 0.3% over all mines, p > 0.6). So the old price cost time and not metal, and the 14-day totals in earlier steps should hold.
 
+### Step 16: a real colony, 8 to 32 robots on a bigger mine
+
+A mine four times the area (60 m × 40 m, 16 veins, about 4.5 times the ore), still with one way in. Every fleet keeps today's mix: a quarter scouts, a quarter diggers, half haulers, one charging bay per 8 robots. Eight mines, 7 days, shared map unless it says otherwise (`scripts/step16.py`). Medians:
+
+| Robots | Oxide | Per robot | Metal dug out | Worst mine |
+|---|---|---|---|---|
+| 8 | 488 kg | 61 kg | 22% | 4% |
+| 16 | 616 kg | 39 kg | 26% | 18% |
+| 32 | 804 kg | 25 kg | 35% | 16% |
+| 32, no network | 853 kg | 27 kg | 36% | 20% |
+
+**Our prediction, written before the first run:** output per robot holds from 8 to 16, then falls, because every robot uses the same way in; at 64 robots, more than a third of robot time is spent blocked.
+
+- **The first half was wrong.** Output per robot fell straight away, from 61 to 39 kg. Sixteen robots beat eight on all 8 mines (31% more oxide in total), but 32 beat 16 on only 6 of 8 (p = 0.15).
+- **A bigger fleet makes the bad mines less bad.** With 8 robots the worst mine gave up 4% of its metal; with 16 or 32 it was 16–18%. Eight mines is too few to put a number on that.
+- **No network still costs nothing we can measure,** now with 32 robots: ahead of the shared map on 4 of 8 mines (p = 0.55).
+- **The 64-robot runs crashed,** so the second half of the prediction is untested. The yard only had room for four charging bays. That's fixed, and there is a test for it.
+
+**A bug in our own clock.** These runs showed a third of robot time "blocked", so we went looking for the jam. Part of it was the simulator. Robots move 90 cells a minute, one cell at a time. If nobody could move at one instant, the simulator skipped the rest of that minute for everyone who was waiting, so squeezing past another robot, which takes seconds, could cost up to three minutes. Every realistic run up to here has this bug. The fix is an option (`keep_trying`), so the published runs still reproduce. "Blocked" also counted a whole minute for any short hold-up; the log now also counts the time actually lost (`held_up_pct`).
+
+**What was left is a real crowd effect, and it isn't at the entrance.** Haulers pile up at dead ends: up to ten of them went for the same half-tonne of broken rock in a tunnel one robot wide, when each carries a tenth of a tonne.
+
 ### Other figures from the step 10 check
 
 **About half of our waste comes after the job is done.** On the median mine, 48% of the waste is dug after 80% of the ore metal has reached the plant. Stopping there would cut waste from 3.9 t to 1.9 t per tonne of ore, at the price of the last fifth of the metal. Among the step 9 setups with tethered diggers, the best only reached 3.6 t (3 haulers). All-battery fleets dug less waste, but mostly because they mined far less.
