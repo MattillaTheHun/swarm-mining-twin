@@ -72,6 +72,12 @@ class SwarmManager:
             return self.sim.knowledge.claimed(robot, cell, fill)
         return (self.fill_claims if fill else self.claims).get(cell, 0.0)
 
+    def _coming_for(self, robot, cell):
+        """Step 18: how many others are on their way to this pile, as far as this robot knows?"""
+        if self.sim.knowledge is not None:
+            return sum(n[4] is not None and n[4][0] == cell for _, n in self.sim.knowledge.heard(robot))
+        return sum(r.claim is not None and r.claim[0] == cell for r in self.sim.robots if r is not robot)
+
     def _targets_of_others(self, robot):
         """Faces other robots are working on or heading for, as far as this one knows."""
         if self.sim.knowledge is not None:
@@ -81,7 +87,10 @@ class SwarmManager:
     # ---------------------------------------------------------------- choosing
     def assign(self, robot):
         sim, cfg = self.sim, self.cfg
-        if cfg.n_diggers and robot.role == "hauler":
+        if cfg.comms == "boss" and not robot.in_contact:        # step 17: cut off. Go back and ask for a job
+            self.send_home(robot, charge=sim.battery_critical(robot))
+            return
+        if cfg.n_diggers and (robot.role == "hauler" or (cfg.scouts_haul and robot.role == "scout" and robot.cargo)):
             self._assign_hauler(robot)
             return
         in_yard = sim.mine.is_yard(robot.pos)
@@ -95,7 +104,9 @@ class SwarmManager:
             choice = self.choose_probe(robot)
             robot.probe = None
             if choice is None:
-                if not in_yard:
+                if cfg.scouts_haul:             # step 18: no hole worth drilling, so lend a hand
+                    self._assign_hauler(robot)
+                elif not in_yard:
                     self.send_home(robot, charge=False)
                 elif cfg.scout_tops_up and robot.battery < 95.0:
                     self.send_home(robot, charge=True)
@@ -139,7 +150,7 @@ class SwarmManager:
         if target is None:
             if robot.cargo and self._take_to_fill(robot):
                 return
-            if sim.knowledge is not None and not robot.cargo:
+            if cfg.comms == "swarm" and not robot.cargo and robot.role == "hauler":
                 self._patrol(robot)
             elif robot.cargo or not in_yard:
                 self.send_home(robot, charge=False)          # haul a part load / wait at the nest
@@ -213,7 +224,7 @@ class SwarmManager:
         best = None
         for cell, tonnes in piles.items():               # insertion order: deterministic
             left = tonnes - self.claimed(robot, cell)
-            if left <= 1e-6:
+            if left <= 1e-6 or (cfg.max_at_pile and self._coming_for(robot, cell) >= cfg.max_at_pile):
                 continue
             spots = [cell] + [n for n in mine.neighbors(cell) if mine.tunnel[n]]
             spots = [s for s in spots if s not in working and dist[s] < UNREACHABLE]
@@ -548,6 +559,7 @@ class SwarmManager:
                 self._pass_wreck(r, other, occupied)
                 continue
             r.blocked += 1
+            r.held += 1
             r.activity = "blocked"
             head_on = other.wants_move and other.path and other.path[0] == r.pos
             waiting = other.blocked >= cfg.swap_after - 1

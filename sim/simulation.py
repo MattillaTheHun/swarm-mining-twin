@@ -66,11 +66,19 @@ class Simulation:
             if self.sensing is None or self.beacons.radio is None:
                 raise ValueError("localization needs the realistic preset (sensing and radio)")
             self.loc = Localizer(self)
+        # step 17: radio is jammed in whole spells, picked at random (own stream: the mine is untouched).
+        # A higher share adds spells to the ones a lower share already had
+        spells = int(np.ceil(cfg.ticks / cfg.jam_block_ticks))
+        order = np.random.default_rng([cfg.seed, 17]).permutation(spells)
+        self.jammed_spells = set(order[:int(round(cfg.jam_share * spells))].tolist())
+        self.jammed = self.jammed_at(1)
         self.knowledge = None       # step 11: each robot knows only what it saw or was told
-        if cfg.comms == "swarm":
+        if cfg.comms in ("swarm", "boss"):
             if self.sensing is None or self.beacons.radio is None:
-                raise ValueError('comms="swarm" needs the realistic preset (sensing and radio)')
+                raise ValueError(f'comms="{cfg.comms}" needs the realistic preset (sensing and radio)')
             self.knowledge = Knowledge(self)
+        elif cfg.jam_share:
+            raise ValueError('jamming is modelled for comms="swarm" and comms="boss" only')
         self.swarm = SwarmManager(self)
         self.tick = 0
         self.cells_dug = 0
@@ -96,6 +104,9 @@ class Simulation:
         self._refit()
 
     # ------------------------------------------------------------- helpers
+    def jammed_at(self, tick):
+        return (tick - 1) // self.cfg.jam_block_ticks in self.jammed_spells
+
     def report(self, robot, fn, *args):
         """Deliver a reading to the shared map now, or hold it until `robot` is back in contact."""
         if self.knowledge is not None:
@@ -477,6 +488,7 @@ class Simulation:
         cfg = self.cfg
         self.tick += 1
         self._dug_this_tick = []
+        self.jammed = self.jammed_at(self.tick)
         for when, i in cfg.robot_losses:
             if when == self.tick:
                 self.break_down(self.robots[i])
@@ -542,7 +554,7 @@ class Simulation:
         self.swarm.serve_queue()
         if self.ground:
             self._ground_tick()
-        if self.tick % 5 == 0:
+        if self.tick % 5 == 0 and not self.jammed:
             self.beacons.gossip(self.tick)
         if self.mesh is not None and self.tick % cfg.radio_mesh_every == 0:
             self.mesh.record(self.beacons.radio, self.beacons, self.robots)
@@ -557,9 +569,11 @@ class Simulation:
     def _move_fast(self):
         """Realism: robots travel at a real speed, several cells per 1-minute tick.
         Each sub-step is one cell for every mover, with the same collision rules."""
+        doing = [r.activity for r in self.robots]
         for r in self.robots:
-            r.cells_moved = 0
-        for sub in range(self.cfg.cells_per_tick):
+            r.cells_moved = r.held = 0
+        per_tick, stuck = self.cfg.cells_per_tick, 0
+        for sub in range(per_tick):
             for r in self.robots:
                 r.moved = False
                 r.prev_pos = r.pos
@@ -584,12 +598,20 @@ class Simulation:
                     if r.cargo:
                         r.steps_since_face += 1
                         self._lay_trail(r)
-            if not moving:
+            stuck = 0 if moving else stuck + 1
+            if stuck > (self.cfg.replan_after if self.cfg.keep_trying else 0) or not any(
+                    r.wants_move and r.path for r in self.robots):
+                for r in self.robots:               # nothing more will change this minute
+                    if r.wants_move and r.path:
+                        r.held += per_tick - sub - 1
                 break
             if self.knowledge is not None and sub % 10 == 9:    # robots passing each other swap news
                 self.knowledge.exchange()
-        for r in self.robots:
+        for r, was in zip(self.robots, doing):
             r.moved = r.cells_moved > 0
+            if r.activity == "blocked" and 0 < r.cells_moved >= r.held:
+                r.activity = was        # held up for only part of the minute: book it as what it was doing
+        self.kpi.held_up += sum(r.held for r in self.robots) / per_tick
 
     def _account_energy(self):
         cfg = self.cfg

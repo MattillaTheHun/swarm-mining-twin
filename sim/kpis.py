@@ -13,6 +13,7 @@ class KPIRecorder:
     def __init__(self):
         self.rows = []
         self.swaps = 0
+        self.held_up = 0.0          # robot-minutes spent wanting to move and not being able to
         self.map_metrics = {"map_confident_pct": 0.0, "ore_found_pct": 0.0, "map_rmse": np.nan}
 
     def update_map_metrics(self, mine, mean, std, cfg):
@@ -109,6 +110,9 @@ class KPIRecorder:
             out["swarm_knowledge"] = sim.knowledge.summary()
         if sim.loc is not None:
             out["localization"] = sim.loc.summary()
+        if cfg.cells_per_tick > 1:
+            # share of robot time really spent standing still behind another robot, counted in fractions of a minute
+            out["held_up_pct"] = round(100.0 * self.held_up / robot_ticks, 2)
         if cfg.n_diggers:
             out["power_mode"] = cfg.power_mode
             out["tether_kwh"] = round(sim.tether_kwh, 1)

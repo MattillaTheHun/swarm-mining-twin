@@ -79,8 +79,10 @@ class GPBelief:
         k_oo = k_oa[:, idx] + np.diag(noise + 1e-9)
         chol = cho_factor(k_oo, lower=True)
         alpha = cho_solve(chol, y)
-        mean = self.prior_mean + np.ascontiguousarray(k_oa.T) @ alpha
-        v = solve_triangular(chol[0], k_oa, lower=True)
-        var_post = np.maximum(self.signal_var - (v ** 2).sum(0), 1e-8)
-        self.mean = mean.reshape(self.shape)
-        self.std = np.sqrt(var_post).reshape(self.shape)
+        gain, known = np.empty(k_oa.shape[1]), np.empty(k_oa.shape[1])
+        for a in range(0, k_oa.shape[1], 480):      # a few hundred cells at a time: same numbers, less memory traffic
+            k = np.asfortranarray(k_oa[:, a:a + 480])
+            gain[a:a + 480] = k.T @ alpha
+            known[a:a + 480] = (solve_triangular(chol[0], k, lower=True, overwrite_b=True) ** 2).sum(0)
+        self.mean = (self.prior_mean + gain).reshape(self.shape)
+        self.std = np.sqrt(np.maximum(self.signal_var - known, 1e-8)).reshape(self.shape)

@@ -124,10 +124,10 @@ class Radio:
         keep = self.linked(pts[i], pts[j])
         return np.stack([i[keep], j[keep]], 1)
 
-    def components(self, points):
+    def components(self, points, max_cells=None):
         """Connected groups of radios. Returns (label per point, linked pairs)."""
         pts = np.asarray(points, dtype=np.int64).reshape(-1, 2)
-        links = self.pair_links(pts)
+        links = self.pair_links(pts, max_cells)
         n = len(pts)
         g = coo_matrix((np.ones(len(links)), (links[:, 0], links[:, 1])), shape=(n, n)) if len(links) \
             else coo_matrix((n, n))

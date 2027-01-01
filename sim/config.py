@@ -61,6 +61,9 @@ class SimConfig:
     resolve_cycles: bool = False      # realism: a ring of 3+ robots each waiting on the next all step at once
     swap_relocating: bool = False     # step 10 fix: a digger re-routing its cable still lets a head-on robot past.
                                       # Off reproduces steps 1-9, where two such diggers could block a drift for good
+    keep_trying: bool = False         # step 16 fix: robots in each other's way sort it out within the minute. Off
+                                      # reproduces steps 1-15, where everyone still waiting at a moment when nobody
+                                      # could move lost the rest of that minute
     ring_relocating: bool = False     # step 11 fix: the same digger can also take part in clearing a ring of robots
 
     # --- sensing & GP belief --------------------------------------------
@@ -192,6 +195,7 @@ class SimConfig:
     gamma_count_rel: float = 0.05     # counting noise of a 1-minute count
     gamma_spread_rel: float = 0.30    # one cell vs the footprint average it shares
     probe_len_cells: int = 8          # 4 m probe hole
+    scouts_haul: bool = False         # step 18: a scout with no hole worth drilling carries rock instead of waiting
     scout_tops_up: bool = False       # step 14: a scout at the base that can't afford its next hole charges, not waits
     probe_ticks_per_cell: int = 4     # ~30 min per hole
     probe_kwh_per_cell: float = 0.12  # ~1 kWh per hole
@@ -216,9 +220,15 @@ class SimConfig:
                                       # a robot out of contact holds its readings and decides on its last copy
                                       # "swarm" (step 11): no network. A robot knows what it saw or was told
                                       # face to face; beacons carry only pheromone and a position
+                                      # "boss" (step 17): one controller at the portal holds the only map and gives
+                                      # every job. A robot it can't reach finishes its job and comes back for orders
+    jam_share: float = 0.0            # step 17: share of the run during which radio is jammed ...
+    jam_block_ticks: int = 120        # ... in spells this long
+    jam_range_cells: float = 2.0      # while jammed, robots can only talk when this close (1 m)
     swarm_refit_every: int = 20       # ticks between rebuilds of one robot's own map
     news_ttl_ticks: int = 240         # news of another robot older than this is ignored
     sight_cells: float = 6.0          # a robot sees broken rock this far along a clear drift (3 m)
+    max_at_pile: int = 0              # step 18: a hauler skips a pile this many others are already coming for (0 = off)
     patrol_wait_ticks: int = 20       # a hauler with no known work waits this long at the nest, then goes looking
     # knowing where you are (step 11): no GPS underground
     localization: str = "perfect"     # "perfect" | "dead_reckoning" | "beacons" (dead reckoning + Kalman fixes)

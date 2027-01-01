@@ -58,6 +58,7 @@ class Robot:
         self.dwell = 0              # ticks left on the off-map leg to the surface dump
         self.after_dwell = None     # what to do after that leg: "idle" or "charge"
         self.cells_moved = 0        # cells travelled this tick
+        self.held = 0               # sub-steps of this tick it wanted to move but couldn't
         self.dig_drain = 0.0        # % battery drawn by breaking rock this tick
         self.dig_kwh_now = 0.0      # kWh drawn by breaking rock this tick
         self.tethered = False       # powered by cable: never charges, can't roam freely
@@ -159,6 +160,8 @@ class Robot:
                     sim.swarm.send_home(self, charge=True)
                     continue
                 if not self.path:
+                    if self.activity == "blocked":      # that was last minute; this one goes on loading or unloading
+                        self.activity = "haul" if self.cargo else "travel"
                     self._arrive(sim)
                     if self.state in (State.TRAVEL, State.HAUL, State.TO_CHARGE) and self.path:
                         continue

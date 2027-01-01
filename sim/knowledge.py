@@ -57,7 +57,9 @@ class Knowledge:
         self.notes = [{} for _ in range(n + 1)]             # robot id -> (tick, pos, digging, target, claim, fill claim)
         self.piles = [{} for _ in range(n + 1)]             # cell -> (tick seen, tonnes)
         self.tunnel = np.repeat(sim.mine.tunnel[None], n + 1, 0)
-        self.maps = {r.id: RobotMap(sim) for r in sim.robots if r.role != "hauler"}
+        self.boss = self.cfg.comms == "boss"                     # step 17: one controller, one map, and it gives the orders
+        shared = RobotMap(sim) if self.boss else None
+        self.maps = {r.id: shared or RobotMap(sim) for r in sim.robots if r.role != "hauler"}
         self.groups = [[i] for i in range(n + 1)]           # who could hear whom at the last check
         self.checked = [{} for _ in sim.robots]             # hauler -> {digger: tick it last went to look}
         self.patrolled = [set() for _ in sim.robots]        # beacons tried on this patrol
@@ -109,15 +111,26 @@ class Knowledge:
                 for a in g:
                     self.notes[a][r.id] = note
 
+    def _who_hears_whom(self, pts):
+        """A group number for each of these places (the last one is the nest)."""
+        sim, radio = self.sim, self.sim.beacons.radio
+        reach = self.cfg.jam_range_cells if sim.jammed else None
+        if self.boss:                                       # everyone reports to the portal, over the beacons
+            hub = pts[-1:] if sim.jammed else sim.beacons.routed_points()
+            near = [p == pts[-1] or (radio.hears_any(p, hub) and (reach is None or np.hypot(
+                p[0] - pts[-1][0], p[1] - pts[-1][1]) <= reach)) for p in pts]
+            return [0 if ok else i + 1 for i, ok in enumerate(near)]
+        return radio.components(pts, reach)[0].tolist()     # robot to robot, in a chain
+
     def exchange(self, end_of_tick=False):
-        """Everyone within direct radio reach of each other (in a chain, robot to robot) swaps what they know."""
-        sim, mine, radio = self.sim, self.sim.mine, self.sim.beacons.radio
+        """Everyone within radio reach of each other (see _who_hears_whom) swaps what they know."""
+        sim, mine = self.sim, self.sim.mine
         awake = [r for r in sim.robots if r.state.value not in ("stranded", "broken")]
         ids = [r.id for r in awake] + [self.nest]
         pts = [mine.entrance if mine.is_yard(r.pos) else r.pos for r in awake] + [mine.entrance]
-        label, _ = radio.components(pts)
+        label = self._who_hears_whom(pts)
         groups = {}
-        for i, g in zip(ids, label.tolist()):
+        for i, g in zip(ids, label):
             groups.setdefault(g, []).append(i)
         groups = list(groups.values())
         if not end_of_tick and groups == self.groups:
@@ -136,6 +149,8 @@ class Knowledge:
                         continue
                     r = sim.robots[i]
                     r.in_contact = self.nest in g
+                    if self.boss and r.in_contact and r.state.value == "haul" and not r.cargo and r.dwell == 0:
+                        r.state, r.path = type(r.state).IDLE, []        # it was on its way back for orders: here they are
                     if not mine.is_yard(r.pos):
                         self.ticks_out += 1
                         self.ticks_nest += r.in_contact
@@ -198,7 +213,7 @@ class Knowledge:
             self.fresh_share.append(float(self.known["grade"][r.id, first: len(self.taken)].mean()))
         size = sum(int(self.known[k][r.id, : self._size(k)].sum()) for k in LOGS)
         if m.value_maps is None or (size != m.size and self.sim.tick - m.fitted >= self.cfg.swarm_refit_every):
-            self._fit(m, r.id)
+            self._fit(m, self.nest if self.boss else r.id)
             m.value_maps = self.sim.swarm.value_maps_from(m.grade.mean, m.grade.std, m.rec.mean)
             m.fitted, m.size = self.sim.tick, size
         return m
