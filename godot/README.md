@@ -27,7 +27,7 @@ The physics you see is cosmetic and feeds nothing back into the numbers:
 /Applications/Godot.app/Contents/MacOS/Godot --path godot
 ```
 
-Three replay files are committed (about 0.5 MB each), so it runs out of the box. They are the same mine three ways: exact positions and a shared map; no GPS and no network, with beacons only; and the same with lidar. Press **R** to switch.
+Four replay files are committed (about 0.5 to 1.2 MB each), so it runs out of the box. Three are the same mine: exact positions and a shared map; no GPS and no network, with beacons only; and the same with lidar. The fourth is a colony: 32 robots for three days on a mine four times the size, with no GPS and no network. Press **R** to switch.
 
 ## Controls
 
@@ -38,7 +38,7 @@ Three replay files are committed (about 0.5 MB each), so it runs out of the box.
 | [ / ] (or − / =) | slower / faster, from 0.5 min/s up to 1 day/s |
 | F or Tab | inspect the next robot (chase camera) |
 | Click a robot | inspect it, in the mine or in the fleet list: why it chose its rock, where it thinks it is, who it can hear, and the map it works from |
-| R | switch between the three runs |
+| R | switch between the four runs |
 | Esc | back to the overview |
 | Right-drag · Shift/middle-drag · wheel | orbit · pan · zoom |
 | 1–0 | map layers (below) |
@@ -112,7 +112,7 @@ godot/tools/shot.sh /abs/path/fleet.png --showroom --nohud --cam=orbit:-168,-18,
 /Applications/Godot.app/Contents/MacOS/Godot --path godot -- --smoke --mute       # click through 150 random seeks, speeds, layers and follows, then quit
 ```
 
-**Demo video.** `--reel` plays a scripted 49-second tour with captions, and `--reel=story` a 62-second one about robots with no GPS and no network. Godot's Movie Maker records it, and a small AVFoundation script turns the frames and the soundtrack into an MP4, so no ffmpeg is needed:
+**Demo video.** `--reel` plays a scripted 49-second tour with captions, `--reel=story` a 62-second one about robots with no GPS and no network, and `--reel=colony` a 36-second one with 32 robots. Godot's Movie Maker records it, and a small AVFoundation script turns the frames and the soundtrack into an MP4, so no ffmpeg is needed:
 
 ```bash
 cd godot

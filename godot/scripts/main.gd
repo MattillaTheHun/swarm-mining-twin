@@ -16,8 +16,10 @@ extends Node3D
 ##   --nohud  --mute  --cinematic
 
 const DEFAULT_REPLAY := "res://data/seed42_7d.json.gz"
-# the same mine three ways: exact positions and a shared map; no GPS and no network; the same with lidar
-const RUNS := [DEFAULT_REPLAY, "res://data/seed42_7d_nogps.json.gz", "res://data/seed42_7d_lidar.json.gz"]
+# the same mine three ways: exact positions and a shared map; no GPS and no network; the same with lidar.
+# Then 32 robots on a mine four times the size
+const RUNS := [DEFAULT_REPLAY, "res://data/seed42_7d_nogps.json.gz", "res://data/seed42_7d_lidar.json.gz",
+	"res://data/seed42_3d_colony.json.gz"]
 static var chosen := ""         # set when the viewer switches runs
 const SPEEDS := [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 240.0, 480.0, 1440.0]
 
@@ -51,7 +53,7 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if chosen == "":
-		chosen = args.get("replay", RUNS[2] if args.get("reel", "") == "story" else DEFAULT_REPLAY)
+		chosen = args.get("replay", {"story": RUNS[2], "colony": RUNS[3]}.get(args.get("reel", ""), DEFAULT_REPLAY))
 	if not rp.load_file(chosen):
 		get_tree().quit(1)
 		return
@@ -124,7 +126,7 @@ func _ready() -> void:
 		rig.dist = float(args.dist)
 	if args.has("reel"):
 		reel_t = 0.0
-		if args.reel == "story":
+		if args.reel in ["story", "colony"]:
 			hud.set_film(true)
 		_run_reel(0.0)
 	if args.has("shot"):
@@ -361,13 +363,25 @@ const STORY := [
 		"caption": "One week: 86% of this slice's ore mined. A simulation with illustrative numbers, not a real mine"}],
 	[62.0, {"end": true}],
 ]
+# --reel=colony: 32 robots on a mine four times the size
+const COLONY := [
+	[0.0, {"seek": 1, "speed": 330, "cam": "overview", "layers": "beacons,cables,fill", "cinematic": true,
+		"caption": "32 robots start from one entrance. No GPS, no network, nobody in charge"}],
+	[13.0, {"seek": 3838, "speed": 0.45, "cam": "follow:18", "dist": 7.0, "cinematic": false, "mind": false,
+		"caption": "Haulers meet in a tunnel one robot wide. Nobody directs the traffic: they wait, turn back or squeeze past"}],
+	[21.0, {"seek": 60, "speed": 560, "cam": "overview", "layers": "map,cables,fill",
+		"caption": "Each scout and digger carries its own map of the ore. This is the copy at the entrance"}],
+	[29.0, {"seek": 3900, "speed": 60, "layers": "veins,xray,holes", "cinematic": true,
+		"caption": "The real veins, which they never see. Three days in. A simulation with illustrative numbers"}],
+	[36.0, {"end": true}],
+]
 var reel_t := -1.0
 var show_mind := true
 var _reel_i := 0
 
 
 func _run_reel(delta: float) -> void:
-	var reel: Array = STORY if args.reel == "story" else REEL
+	var reel: Array = {"story": STORY, "colony": COLONY}.get(args.reel, REEL)
 	reel_t += delta
 	while _reel_i < reel.size() and reel_t >= float(reel[_reel_i][0]):
 		var act: Dictionary = reel[_reel_i][1]

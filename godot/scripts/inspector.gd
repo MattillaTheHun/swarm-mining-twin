@@ -193,7 +193,7 @@ func _draw_radio() -> void:
 func _draw_map() -> void:
 	var own: bool = rp.has_estimates and rp.robots[robot].role != "hauler"
 	var m := rp.own_map_at(robot, _t) if own else rp.shared_map_at(_t)
-	_head("ITS OWN MAP" if own else "THE SHARED MAP", "gold = thinks it's ore")
+	_head("ITS OWN MAP" if own else ("MAP AT THE ENTRANCE" if rp.has_estimates else "THE SHARED MAP"), "gold = thinks it's ore")
 	var top := _y + 8.0
 	var key := "%s|%d|%d" % [m.t, robot if own else -1, _t / 10]
 	if key != _map_key:
