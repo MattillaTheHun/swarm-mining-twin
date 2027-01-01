@@ -9,6 +9,7 @@ var pitch := deg_to_rad(-48.0)
 var dist := 27.0
 var target := Vector3.ZERO
 var home_target := Vector3.ZERO
+var home_dist := 34.0
 var follow: Node3D = null
 var _drag := 0          # 0 none, 1 orbit, 2 pan
 var _cur_target := Vector3.ZERO
@@ -33,6 +34,7 @@ func _ready() -> void:
 func set_home(p: Vector3, d: float) -> void:
 	home_target = p
 	target = p
+	home_dist = d
 	dist = d
 	_cur_target = p
 	_cur_dist = d
@@ -41,7 +43,7 @@ func set_home(p: Vector3, d: float) -> void:
 func overview() -> void:
 	follow = null
 	target = home_target
-	dist = 34.0
+	dist = home_dist
 	yaw = deg_to_rad(-24.0)
 	pitch = deg_to_rad(-48.0)
 
@@ -58,7 +60,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			dist = maxf(dist * 0.9, 0.8)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			dist = minf(dist * 1.1, 80.0)
+			dist = minf(dist * 1.1, maxf(80.0, 2.2 * home_dist))
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			_drag = (2 if mb.shift_pressed else 1) if mb.pressed else 0
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE:

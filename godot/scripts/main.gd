@@ -83,7 +83,9 @@ func _ready() -> void:
 	rig = CameraRig.new()
 	rig.name = "CameraRig"
 	add_child(rig)
-	rig.set_home(world.center() + Vector3(-2.6, 0.3, 1.2), 34.0)
+	var big := rp.w / 60.0         # a bigger mine needs the camera further back
+	rig.set_home(world.center() + Vector3(-2.6, 0.3, 1.2) * big, 34.0 * big)
+	(lights[0] as DirectionalLight3D).directional_shadow_max_distance = 60.0 * big
 	rig.cinematic = args.has("cinematic")
 	clock_t = float(args.get("tick", "1"))
 	speed = float(args.get("speed", str(speed)))

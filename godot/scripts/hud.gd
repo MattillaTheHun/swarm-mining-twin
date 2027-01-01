@@ -221,7 +221,15 @@ func _build_fleet() -> void:
 	panels.append(p)
 	fleet_box = VBoxContainer.new()
 	fleet_box.add_theme_constant_override("separation", 1)
-	p.add_child(fleet_box)
+	if rp.robots.size() > 12:       # a colony's list scrolls
+		var s := ScrollContainer.new()
+		s.custom_minimum_size = Vector2(0, 230)
+		s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		fleet_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s.add_child(fleet_box)
+		p.add_child(s)
+	else:
+		p.add_child(fleet_box)
 	_label(fleet_box, "FLEET  (click one to inspect it)", 12, AMBER)
 	for i in rp.robots.size():
 		var meta: Dictionary = rp.robots[i]
