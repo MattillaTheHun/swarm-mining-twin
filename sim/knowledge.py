@@ -20,6 +20,7 @@ Still shared by everyone, to keep this readable (stated in docs/how_it_works.md)
 the analysers, the marks on rock that can't be cut, which rock already has a probe hole in it, and the list
 of voids waiting for backfill.
 """
+import copy
 from bisect import bisect_left
 
 import numpy as np
@@ -45,6 +46,12 @@ class RobotMap:
         self.value_maps = None
         self.fitted, self.size = -10 ** 9, -1
 
+    def snapshot(self):
+        """This map as it is now. Refitting replaces the arrays and never changes them, so nothing needs copying."""
+        c = copy.copy(self)
+        c.grade, c.rec, c.hard = copy.copy(self.grade), copy.copy(self.rec), copy.copy(self.hard)
+        return c
+
 
 class Knowledge:
     def __init__(self, sim):
@@ -58,9 +65,9 @@ class Knowledge:
         self.piles = [{} for _ in range(n + 1)]             # cell -> (tick seen, tonnes)
         self.tunnel = np.repeat(sim.mine.tunnel[None], n + 1, 0)
         self.boss = self.cfg.comms == "boss"                     # step 17: one controller, one map, and it gives the orders
-        shared = RobotMap(sim) if self.boss else None
+        self.live = RobotMap(sim) if self.boss else None        # the controller's map
         self.memo = {log: {} for log in LOGS}                   # robots with the same news needn't work it out twice
-        self.maps = {r.id: shared or RobotMap(sim) for r in sim.robots if r.role != "hauler"}
+        self.maps = {r.id: self.live or RobotMap(sim) for r in sim.robots if r.role != "hauler"}
         self.groups = [[i] for i in range(n + 1)]           # who could hear whom at the last check
         self.checked = [{} for _ in sim.robots]             # hauler -> {digger: tick it last went to look}
         self.patrolled = [set() for _ in sim.robots]        # beacons tried on this patrol
@@ -150,8 +157,14 @@ class Knowledge:
                         continue
                     r = sim.robots[i]
                     r.in_contact = self.nest in g
-                    if r.in_contact:
-                        r.jobs_left = self.cfg.boss_jobs_ahead      # the controller keeps its job list topped up
+                    if self.boss:
+                        if r.in_contact:
+                            r.jobs_left = self.cfg.boss_jobs_ahead      # the controller keeps its job list topped up
+                        if r.id in self.maps:
+                            if r.in_contact:
+                                self.maps[r.id] = self.live
+                            elif self.maps[r.id] is self.live:
+                                self.maps[r.id] = self.live.snapshot()  # cut off: all it has is the last map it was sent
                     if self.boss and r.in_contact and r.state.value == "haul" and not r.cargo and r.dwell == 0:
                         r.state, r.path = type(r.state).IDLE, []        # it was on its way back for orders: here they are
                     if not mine.is_yard(r.pos):
@@ -215,7 +228,8 @@ class Knowledge:
         if first < len(self.taken):
             self.fresh_share.append(float(self.known["grade"][r.id, first: len(self.taken)].mean()))
         size = sum(int(self.known[k][r.id, : self._size(k)].sum()) for k in LOGS)
-        if m.value_maps is None or (not (self.boss and not r.in_contact) and size != m.size and self.sim.tick - m.fitted >= self.cfg.swarm_refit_every):
+        sent = self.boss and m is not self.live                # a copy of the controller's map: nothing to work out
+        if m.value_maps is None or (not sent and size != m.size and self.sim.tick - m.fitted >= self.cfg.swarm_refit_every):
             self._fit(m, self.nest if self.boss else r.id)
             m.value_maps = self.sim.swarm.value_maps_from(m.grade.mean, m.grade.std, m.rec.mean)
             m.fitted, m.size = self.sim.tick, size

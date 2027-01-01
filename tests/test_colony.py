@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sim.belief import GPBelief  # noqa: E402
 from sim.config import SimConfig  # noqa: E402
+from sim.sensing import GAMMA  # noqa: E402
 from sim.simulation import Simulation  # noqa: E402
 
 BIG = dict(width=120, height=80, n_veins=16, swap_relocating=True, ring_relocating=True)
@@ -117,6 +118,26 @@ def test_the_controller_reaches_robots_down_the_drift_when_radio_works():
     assert digger.in_contact
     sim.swarm.assign(digger)
     assert digger.target_face is not None
+
+
+def test_a_cut_off_robot_keeps_the_last_map_the_controller_sent():
+    sim = colony(8, seed=1, comms="boss", jam_share=1.0, boss_jobs_ahead=4)
+    know = sim.knowledge
+    away, home = [r for r in sim.robots if r.role == "scout"]
+    know.exchange(end_of_tick=True)
+    know.map_of(away)
+    away.pos = (sim.mine.mid, 9)
+    know.exchange(end_of_tick=True)
+    before = know.map_of(away).grade.mean.copy()
+    for _ in range(3):                              # the scout at the base reports rich rock to the controller
+        know.take(home, sim.sensing._store, (20, 20, 2.0, GAMMA, home.id, 0.05, None))
+    sim.tick += 60
+    know.exchange(end_of_tick=True)
+    assert know.map_of(home).grade.mean[20, 20] > before[20, 20] + 0.2
+    assert np.array_equal(know.map_of(away).grade.mean, before)
+    away.pos = sim.mine.entrance
+    know.exchange(end_of_tick=True)
+    assert know.map_of(away) is know.map_of(home)   # back in touch: the live map again
 
 
 def test_a_job_list_lasts_for_as_many_jobs_as_the_controller_handed_out():
