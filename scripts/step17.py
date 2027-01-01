@@ -21,6 +21,12 @@ sends two robots after the same news). By 50% jamming the swarm is ahead, becaus
 for orders. The swarm loses less than 10% of its output between no jamming and full jamming. The job list (written
 before its first run) helps the controller when jammed, but the swarm is still ahead at 75% and 100%.
 
+After the first 8 mines (tie with working radio, swarm 4.7 points ahead when fully jammed, but on only 6 of 8 mines)
+the two ends are run again on 16 mines nobody has looked at. Prediction, written before that run: no jamming, the
+average gap is under 3 points either way; full jamming, the swarm is ahead on at least 12 of the 16.
+
+    venv/bin/python scripts/step17.py --seeds 101 102 ... 116 --shares 0 1 --sides boss swarm --out runs/step17_confirm
+
     venv/bin/python scripts/step17.py
     venv/bin/python scripts/step17.py --report
     venv/bin/python scripts/step17.py --figure      ->  media/step17.png
