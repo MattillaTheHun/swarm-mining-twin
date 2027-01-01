@@ -341,3 +341,37 @@ The test: the same 20 mines for 14 days, each compared with the same swarm on th
 - **Our first explanation was wrong.** In the worst runs the last scout sat at the base with a half-empty battery, so we made waiting scouts keep it full. That brought back three bad runs. On all 20 mines it made no measurable difference, and the fully charged scouts still stayed home.
 - **Scouts stayed home because of an old price.** A scout weighs what a hole would teach against the walk, and each cell of walking costs a fixed amount. We set that amount when robots covered 1 cell a minute, and never changed it when they sped up to 90. So a one-minute walk looked like an hour and a half, and far holes never seemed worth it. The fix charges by the minute (`toll_by_time`, an option for now). With it, the last scout's idle time fell from 60% to about a third on the median mine, and it drilled twice as many holes. Ants point the same way, with caveats: harvester ants offered three sizes of seed took the ones that paid most energy per unit of *time*, although distance didn't change their choice as the theory predicts ([Holder & Polis 1987](https://doi.org/10.1007/BF00377577)). Leafcutters clear trails that make the trip to a known good tree 4 to 10 times quicker, which helps explain why they walk past nearer ones ([Rockwood & Hubbell 1987](https://doi.org/10.1007/BF00377345)). (Both read as abstracts, via PubMed.)
 - **What the new price bought is time, not metal.** When every robot pays by the minute, an intact swarm reaches 80% of the metal sooner on 15 of 20 mines, typically by about 10 hours. By day 14 the output is the same. Bad runs were rarer (1 in 60, against 2 in 60 with the old price and the same rules), but that's too few to say the fix prevents them.
+
+## 13. One controller, or nobody in charge?
+
+Most robot fleets have a controller: one computer that sees everything and hands out jobs. That's a good design as long as everyone can hear it. Step 17 asks how good the radio has to be before nobody in charge is the better design.
+
+The same 32 robots work the same mines three ways (`scripts/step17.py`). Their sensors, batteries and rules for scoring a rock face are identical. Only who decides, and from which map, is different:
+
+- **One controller** (`comms="boss"`). Every reading goes to one map at the portal, over the beacons. The controller gives each robot its next job. A robot that can't hear it finishes the job it has, then drives back to the entrance for orders.
+- **The same controller, with a job list** (`boss_jobs_ahead=4`). Every robot also carries its next four jobs, chosen from the last map it was sent. This is the fairer opponent: a sensible engineer would expect the radio to fail sometimes.
+- **The swarm** (`comms="swarm"`). Nobody is in charge. Each robot decides from its own map and swaps news with whoever it can hear directly.
+
+**Jamming** (`jam_share`). The radio is switched off for everyone at once, in two-hour spells picked at random, for 0, 25, 50, 75 or 100% of the time. While it's off, two robots can only talk within a metre of each other, and only a robot at the entrance can hear the controller. All three setups get the same spells on the same mine.
+
+**What's simplified, for all three:**
+- Every robot knows exactly where it is, so this tests who decides and not navigation.
+- Robots can still see and read a beacon down a clear tunnel while the radio is jammed, and they share the tunnel layout for route finding.
+- The controller scores jobs the way a robot would. It doesn't work out the best plan for the whole fleet, and a cleverer one could do better than ours.
+
+The results are in the [scale sheet](scale_sheet.md#step-17-one-controller-or-nobody-in-charge).
+
+## 14. Ants in a narrow tunnel: when to turn back
+
+A robot-wide tunnel can hold a crowd, but it can't use one. With 32 robots, up to ten haulers set off for the same small pile of broken rock, and most of them only got in the way.
+
+Fire ants have the same problem when they dig a nest. Researchers watched them in narrow tunnels and then copied them with digging robots: work went best when the load was shared unequally, so some stayed idle, and when individuals turned back from a crowd ([Aguilar et al. 2018, *Science*](https://doi.org/10.1126/science.aan3891); read as an abstract, via PubMed). The abstract says this takes no sophisticated sensing, planning or global control.
+
+Two rules come from that, both optional:
+
+- **Leave it if someone's on it** (`max_at_pile=1`). A hauler skips a pile that, as far as it has heard, another hauler is already going to.
+- **Lend a hand** (`scouts_haul`). A scout with no hole worth drilling carries rock instead of waiting. Ant workers can switch jobs; until now our robots couldn't.
+
+A third change is a correction, not a rule (`keep_trying`): the simulator used to skip the rest of a minute when nobody could move for an instant ([step 16](scale_sheet.md#step-16-a-real-colony-8-to-32-robots-on-a-bigger-mine)).
+
+The results are in the [scale sheet](scale_sheet.md#step-18-what-the-ants-crowd-rules-are-worth).

@@ -708,6 +708,37 @@ A mine four times the area (60 m × 40 m, 16 veins, about 4.5 times the ore), st
 
 **What was left is a real crowd effect, and it isn't at the entrance.** Haulers pile up at dead ends: up to ten of them went for the same half-tonne of broken rock in a tunnel one robot wide, when each carries a tenth of a tonne.
 
+### Step 17: one controller, or nobody in charge
+
+The colony mine again, with 32 robots, for 5 days on 8 mines (`scripts/step17.py`; how the three setups work is in [how it works, section 13](how_it_works.md#13-one-controller-or-nobody-in-charge)). The radio is jammed for a share of the time. Share of the mine's metal dug out, mean of the 8 mines:
+
+| Radio jammed | One controller | Controller + job list | Swarm | Swarm's lead over the controller, points (95% range) | Ahead on |
+|---|---|---|---|---|---|
+| Never | 32.9% | 30.2% | 33.1% | +0.2 (−2.5 to +3.3) | 4 of 8 |
+| 25% | 29.4% | 29.5% | 30.5% | +1.1 (−1.8 to +3.7) | 6 of 8 |
+| 50% | 30.8% | 30.2% | 32.9% | +2.2 (−0.4 to +5.1) | 6 of 8 |
+| 75% | 27.7% | 27.1% | 30.6% | +2.9 (+1.0 to +4.6) | 7 of 8 |
+| Always | 26.0% | 25.1% | 30.7% | +4.7 (+0.7 to +8.2) | 6 of 8 |
+
+![Metal dug out against the share of time the radio is jammed, for a swarm and two kinds of controller](../media/step17.png)
+
+- **With a working radio it's a tie.** Having nobody in charge costs nothing we can measure, and it gains nothing either.
+- **With the radio jammed throughout, the controller digs out 21% less metal than it does with a working one. The swarm digs out 7% less.** Recovered oxide says the same (20% and 9%).
+- **Why:** orders. Cut off for good, the controller's diggers spend 31% of their time travelling, up from 7%, because they go back to the entrance for each job. Its haulers wait 55% of the time, up from 26%. Both went up on all 8 mines. The swarm's diggers go from 8% to 9% and its haulers from 9% to 11%.
+- **Eight mines don't prove the lead.** The swarm was behind on two of them even when fully jammed (by 4 to 5 points), and 6 of 8 can be luck (p = 0.29).
+
+**Our predictions, written before the first run:**
+
+| Prediction | Result |
+|---|---|
+| With a working radio, the controller is level or slightly ahead | Right: level |
+| By 50% jamming, the swarm is ahead | Leaning that way (+2.2 points), not settled |
+| The swarm loses less than 10% between no jamming and full jamming | Right on average: 7% |
+| A list of four jobs helps the controller when it's jammed | **Wrong.** It cut the walking (12% of digger time, not 31%) but dug out no more metal |
+| The swarm still leads the controller with a job list at 75% and 100% | Ahead on average (+3.5 and +5.5), on 6 and 5 of 8 mines |
+
+**What this doesn't show.** The controller is a simple one that scores jobs the way a robot would, and a planner that looks ahead could do better. Every robot knows exactly where it is, and all three setups can still read beacons while jammed.
+
 ### Other figures from the step 10 check
 
 **About half of our waste comes after the job is done.** On the median mine, 48% of the waste is dug after 80% of the ore metal has reached the plant. Stopping there would cut waste from 3.9 t to 1.9 t per tonne of ore, at the price of the last fifth of the metal. Among the step 9 setups with tethered diggers, the best only reached 3.6 t (3 haulers). All-battery fleets dug less waste, but mostly because they mined far less.
