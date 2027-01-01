@@ -314,7 +314,7 @@ Robot-days per slice = robots × median days to 80%, a rough capital measure tha
 
 - **Haulers are the lever.**
   - With 2 haulers the fleet loses a fifth of its oxide (19 of 20 mines worse) and never mines 80% of the slice within the week.
-  - Each hauler up to 6 makes the slice faster. Beyond 6, traffic takes over: under the default, haulers already spend about a fifth of their time blocked in narrow drifts.
+  - Each hauler up to 6 makes the slice faster. Beyond 6 the gain is small (8 reach 80% a few hours sooner, for 15% more robot-days). We first blamed traffic, because haulers showed about a fifth of their time blocked. [Step 16](#did-the-clock-bug-change-what-we-had-published) found that much of that was a bug in the simulator's clock.
   - 4 and 6 haulers cost the same robot-days per slice (39). Six is the choice when time matters more than capital.
 - **Digging isn't the limit.** A third digger adds nothing. With one digger, 7 of 20 mines are still under 80% mined after a week.
 - **The charger is no longer the bottleneck.** A second bay changes nothing, with or without extra haulers. In the classic model the queue for the charger was the story. Tethered diggers removed it.
@@ -707,6 +707,24 @@ A mine four times the area (60 m × 40 m, 16 veins, about 4.5 times the ore), st
 **A bug in our own clock.** These runs showed a third of robot time "blocked", so we went looking for the jam. Part of it was the simulator. Robots move 90 cells a minute, one cell at a time. If nobody could move at one instant, the simulator skipped the rest of that minute for everyone who was waiting, so squeezing past another robot, which takes seconds, could cost up to three minutes. Every realistic run up to here has this bug. The fix is an option (`keep_trying`), so the published runs still reproduce. "Blocked" also counted a whole minute for any short hold-up; the log now also counts the time actually lost (`held_up_pct`).
 
 **What was left is a real crowd effect, and it isn't at the entrance.** Haulers pile up at dead ends: up to ten of them went for the same half-tonne of broken rock in a tunnel one robot wide, when each carries a tenth of a tonne.
+
+#### Did the clock bug change what we had published?
+
+No. The original 8-robot mine was run again on the same 20 mines for 14 days, with the bug and with the fix (`scripts/step16_recheck.py`). The runs with the bug came out identical to the published ones, so nothing else has changed since. Each mine compared with itself:
+
+| Setup | Time lost waiting, bug → fixed | Oxide with the fix | Days to 80% with the fix |
+|---|---|---|---|
+| 4 haulers (default) | 13.5% → 5.8% | +0.5% (p = 0.31) | −0.04 (p = 0.74) |
+| 6 haulers | 16.2% → 7.1% | −0.4% (p = 0.26) | +0.15 (p = 0.44) |
+| 8 haulers | 17.1% → 7.5% | −0.5% (p = 0.47) | +0.06 (p = 0.55) |
+| No network | 14.1% → 7.0% | +0.2% (p = 0.35) | −0.28 (p = 0.28) |
+| No GPS (beacons only), no network | 13.7% → 6.6% | −1.2% (p = 0.67) | +0.36 (p = 0.80) |
+| No GPS (lidar + beacons), no network | 13.9% → 6.7% | +1.0% (p = 0.08) | −0.15 (p = 0.52) |
+
+- **More than half of the lost time was the bug, and getting it back bought nothing.** Output and speed didn't move. Our reading, not tested: on this geology finding the vein is the limit, so a robot that waits less in the tunnel waits somewhere else.
+- **The front page's "about 2%" holds.** Losing GPS and the network, with lidar and beacons, costs the typical mine 2.0% of its oxide with the bug and 1.3% with the fix (worse on 17 and 13 of 20 mines).
+- **One explanation was wrong.** We had written that past 6 haulers, traffic takes over. 8 haulers are no clearly faster than 6 (p = 0.45), and that stays true with the waiting more than halved, so traffic isn't what stops them. This was checked on today's default geology; step 7's own kinder mines weren't repeated.
+- **Our predictions, written first, were half right.** Right: oxide would move by less than 3%, the no-network and no-GPS results would stand, and the lidar pair would lose 1–4%. Wrong: the fix would bring 80% of the metal forward by up to a day, and 8 haulers would stop being slower than 6. They never were slower.
 
 ### Step 17: one controller, or nobody in charge
 

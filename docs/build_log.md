@@ -133,7 +133,7 @@ So we did three things:
 - **Haulers are the lever.**
   - With 2 haulers, oxide falls by a fifth and the slice never gets 80% mined within the week.
   - Each hauler up to 6 makes the slice faster; 6 are 0.75 days faster than 4 for the same robot-days.
-  - Past 6, traffic in the drifts takes over.
+  - Past 6 the gain is small. (We first wrote that traffic takes over. [Step 16](scale_sheet.md#did-the-clock-bug-change-what-we-had-published) found that much of the waiting was a simulator bug.)
 - **The charger stopped being the bottleneck.** A second bay changed nothing. In the classic model the charger queue was the headline; tethered diggers removed it.
 - **A rule that worked on soft rock broke on hard rock.** Under the old smell rule, trails could pull a digger onto a waste face beside a busy haul drift. That cost a minute in the classic model and hours on the realistic one. Fixing it the way ants do it (follow the trail *to* the food) recovered 8% of the oxide and brought 80% forward by 1.25 days.
 - **Two favourite results stopped paying.**
