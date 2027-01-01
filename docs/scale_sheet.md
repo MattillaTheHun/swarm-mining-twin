@@ -710,7 +710,7 @@ A mine four times the area (60 m × 40 m, 16 veins, about 4.5 times the ore), st
 
 #### Did the clock bug change what we had published?
 
-No. The original 8-robot mine was run again on the same 20 mines for 14 days, with the bug and with the fix (`scripts/step16_recheck.py`). The runs with the bug came out identical to the published ones, so nothing else has changed since. Each mine compared with itself:
+No. The original 8-robot mine was run again on the same 20 mines for 14 days, with the bug and with the fix (`scripts/step16_recheck.py`). The 80 runs that repeat published ones (default fleet, no network, and both no-GPS setups) came out identical, so nothing else has changed since. Each mine compared with itself:
 
 | Setup | Time lost waiting, bug → fixed | Oxide with the fix | Days to 80% with the fix |
 |---|---|---|---|
