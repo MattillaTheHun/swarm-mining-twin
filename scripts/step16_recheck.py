@@ -5,10 +5,13 @@ was waiting. Every realistic run up to step 15 had this bug. Here the original 8
 20 mines for 14 days, with the bug and with the fix, for the claims it could touch:
 
 - "past 6 haulers, traffic in the drifts takes over" (step 7): 4, 6 and 8 haulers
-- "no network: nothing measurable; no GPS and no network: about 2% of the output" (step 11)
+- "no network: nothing measurable" and "no GPS and no network: about 10% of the output with beacons, 2% with lidar too"
+  (step 11). The lidar pair was added after the first 200 runs: they had only checked the beacon version, and the 2% is
+  the number on the front page.
 
 Prediction, written before the first run: the fix brings 80% of the metal forward by up to a day, oxide after 14 days
-moves by less than 3%, the no-GPS and no-network conclusions stand, and 8 haulers stop being slower than 6.
+moves by less than 3%, the no-GPS and no-network conclusions stand, and 8 haulers stop being slower than 6. For the
+lidar pair, written before its first run: the loss stays between 1% and 4%, with the bug and with the fix.
 
     venv/bin/python scripts/step16_recheck.py
     venv/bin/python scripts/step16_recheck.py --report
@@ -33,7 +36,8 @@ from step7 import SEEDS, SERIES_EVERY, days_to, fleet, load  # noqa: E402
 
 TRAFFIC = dict(swap_relocating=True, ring_relocating=True)
 SWARMS = {"4 haulers": {}, "6 haulers": fleet(2, 2, 6), "8 haulers": fleet(2, 2, 8),
-          "no network": dict(comms="swarm"), "no GPS, no network": dict(comms="swarm", localization="beacons")}
+          "no network": dict(comms="swarm"), "no GPS, no network": dict(comms="swarm", localization="beacons"),
+          "no GPS, no network, lidar": dict(comms="swarm", localization="fusion")}
 SETUPS = {f"{name}, {bug}": {**over, **TRAFFIC, "keep_trying": bug == "fixed"}
           for name, over in SWARMS.items() for bug in ("bug", "fixed")}
 
@@ -71,21 +75,21 @@ def report(out):
         return (f"oxide {100 * (kg[0].sum() / kg[1].sum() - 1):+5.1f}% (p = {p:.2f})   "
                 f"80% of the metal {d80.mean():+5.2f} days (p = {pd:.3f}, sooner on {(d80 < 0).sum()} of {len(both)})")
 
-    print(f"{'setup':28s}{'mines':>6s}{'oxide kg':>10s}{'day at 80%':>12s}{'held up':>9s}")
+    print(f"{'setup':34s}{'mines':>6s}{'oxide kg':>10s}{'day at 80%':>12s}{'held up':>9s}")
     for name in SETUPS:
         rs = res.get(name, {})
         if rs:
-            print(f"{name:28s}{len(rs):6d}{np.median([r['summary']['kg_treo_recovered'] for r in rs.values()]):10.0f}"
+            print(f"{name:34s}{len(rs):6d}{np.median([r['summary']['kg_treo_recovered'] for r in rs.values()]):10.0f}"
                   f"{np.median([days_to(r) for r in rs.values()]):12.2f}"
                   f"{np.mean([r['summary']['held_up_pct'] for r in rs.values()]):8.1f}%")
     print("\nWhat the fix changes")
     for name in SWARMS:
-        print(f"  {name:22s}{against(name + ', fixed', name + ', bug')}")
+        print(f"  {name:28s}{against(name + ', fixed', name + ', bug')}")
     for bug in ("bug", "fixed"):
         print(f"\nThe published comparisons, {bug}")
         for a, b in (("6 haulers", "4 haulers"), ("8 haulers", "6 haulers"), ("no network", "4 haulers"),
-                     ("no GPS, no network", "4 haulers")):
-            print(f"  {a + ' against ' + b:38s}{against(f'{a}, {bug}', f'{b}, {bug}')}")
+                     ("no GPS, no network", "4 haulers"), ("no GPS, no network, lidar", "4 haulers")):
+            print(f"  {a + ' against ' + b:44s}{against(f'{a}, {bug}', f'{b}, {bug}')}")
 
 
 if __name__ == "__main__":
