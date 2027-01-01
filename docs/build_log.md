@@ -246,6 +246,15 @@ From single mines and short checks along the way:
 - **Half the robots die on day 3 and nobody comes** (step 15). The typical mine still got 99% of its oxide by day 14, with or without GPS and a network; about 1 run in 15 lost over a quarter. Towing wrecks aside like ants, and keeping scouts charged, each looked promising on a few mines and made no measurable difference on 20. The traces then turned up a price on walking left over from robots 90 times slower. Charging by the minute cut the last scout's idle time from 60% to about a third and typically saved about 10 hours, for the same output by day 14 ([results](scale_sheet.md#step-15-half-the-robots-die-and-nobody-comes)).
 - **A small pilot pointed the wrong way.** On three mines over 5 days, waiting for drill holes looked harmful. On 20 mines over 14 days it helped.
 
+## Steps 16 to 18 (Jan 1): a real colony, and who should be in charge
+
+**Built:** a mine four times the area for up to 32 robots, a central controller to compare the swarm with, radio jamming, and two crowd rules borrowed from ants.
+
+- **A bigger colony digs more, but each robot does less** (step 16). Going from 8 to 32 robots on the same mine raised the oxide from 488 kg to 804 kg in 7 days, and cut it from 61 kg to 25 kg per robot ([results](scale_sheet.md#step-16-a-real-colony-8-to-32-robots-on-a-bigger-mine)).
+- **One controller against nobody in charge** (step 17). With a working radio there's no clear winner. With the radio jammed throughout, the swarm digs out 29% more metal, because the controller's robots keep driving back for orders. Eight mines only hinted at that, so we wrote down a prediction and ran 16 new ones: the swarm led on 13 ([results](scale_sheet.md#step-17-one-controller-or-nobody-in-charge)).
+- **An ant rule that pays** (step 18). Haulers that leave a pile alone when another is already on its way dig out 16% more metal between them, on 15 of 16 mines. We had predicted a gain too small to notice ([results](scale_sheet.md#step-18-what-the-ants-crowd-rules-are-worth)).
+- **An old bug, and an explanation that fell with it.** When every robot was stuck for an instant, the simulator skipped the rest of that minute. Fixing it changed none of the published comparisons on 20 mines. It did show that traffic isn't what stops a seventh and eighth hauler from helping, as we had claimed.
+
 ## Lessons that held across steps
 - **The bottleneck keeps moving.** It went from the charger (classic), to haulage (steps 3–4 and 7), to exploration (step 4), which probe holes then fixed (step 5), and back to exploration once the geology got honest (step 8). On the honest default (step 9), adding haulers no longer clearly helps. Each fix exposes the next constraint, as in any plant.
 - **Write the prediction down first.** Backfill, power mode and the value of lab assays all came out differently from what we expected. The model is useful because it can say "no".

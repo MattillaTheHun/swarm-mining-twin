@@ -369,7 +369,7 @@ Fire ants have the same problem when they dig a nest. Researchers watched them i
 
 Two rules come from that, both optional:
 
-- **Leave it if someone's on it** (`max_at_pile=1`). A hauler skips a pile that, as far as it has heard, another hauler is already going to.
+- **Leave it if someone's on it** (`max_at_pile=1`). A hauler skips a pile that, as far as it has heard, another hauler is already going to. An ant turns back when it runs into the crowd; our hauler turns back when it hears about one, so it needs news from the others.
 - **Lend a hand** (`scouts_haul`). A scout with no hole worth drilling carries rock instead of waiting. Ant workers can switch jobs; until now our robots couldn't.
 
 A third change is a correction, not a rule (`keep_trying`): the simulator used to skip the rest of a minute when nobody could move for an instant ([step 16](scale_sheet.md#step-16-a-real-colony-8-to-32-robots-on-a-bigger-mine)).

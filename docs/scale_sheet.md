@@ -743,7 +743,19 @@ The colony mine again, with 32 robots, for 5 days on 8 mines (`scripts/step17.py
 - **With a working radio it's a tie.** Having nobody in charge costs nothing we can measure, and it gains nothing either.
 - **With the radio jammed throughout, the controller digs out 21% less metal than it does with a working one. The swarm digs out 7% less.** Recovered oxide says the same (20% and 9%).
 - **Why:** orders. Cut off for good, the controller's diggers spend 31% of their time travelling, up from 7%, because they go back to the entrance for each job. Its haulers wait 55% of the time, up from 26%. Both went up on all 8 mines. The swarm's diggers go from 8% to 9% and its haulers from 9% to 11%.
-- **Eight mines don't prove the lead.** The swarm was behind on two of them even when fully jammed (by 4 to 5 points), and 6 of 8 can be luck (p = 0.29).
+- **Eight mines didn't prove the lead.** The swarm was behind on two of them even when fully jammed (by 4 to 5 points), and the lead was borderline (p = 0.055). So we ran the two ends again.
+
+**The repeat: 16 mines this comparison had never seen.** Swarm against the plain controller, radio never jammed or always jammed (`runs/step17_confirm`, white triangles in the chart):
+
+| Radio jammed | One controller | Swarm | Swarm's lead, points (95% range) | Ahead on |
+|---|---|---|---|---|
+| Never | 33.0% | 32.0% | −1.1 (−2.3 to +0.2) | 5 of 16 (p = 0.21) |
+| Always | 24.2% | 31.1% | **+7.0 (+4.0 to +9.8)** | **13 of 16 (p < 0.001)** |
+
+- **The lead holds up.** With no radio at all, the swarm digs out 29% more metal than the controller and recovers 24% more oxide (737 kg against 594 kg).
+- **With a working radio the controller may be slightly better.** It was ahead on 11 of 16 mines by about 1 point. That's too small to be sure of, and it isn't a win for the swarm.
+- **Losing the radio costs the controller 27% of its metal, and the swarm 3%.**
+- **Same reason as before, on all 16 mines:** the cut-off controller's diggers travel 28% of the time (up from 8%) and its haulers wait 58% of it (up from 25%).
 
 **Our predictions, written before the first run:**
 
@@ -754,8 +766,37 @@ The colony mine again, with 32 robots, for 5 days on 8 mines (`scripts/step17.py
 | The swarm loses less than 10% between no jamming and full jamming | Right on average: 7% |
 | A list of four jobs helps the controller when it's jammed | **Wrong.** It cut the walking (12% of digger time, not 31%) but dug out no more metal |
 | The swarm still leads the controller with a job list at 75% and 100% | Ahead on average (+3.5 and +5.5), on 6 and 5 of 8 mines |
+| *Repeat:* no jamming, the gap is under 3 points either way | Right: 1.1 points, in the controller's favour |
+| *Repeat:* full jamming, the swarm is ahead on at least 12 of 16 | Right: 13 of 16 |
 
-**What this doesn't show.** The controller is a simple one that scores jobs the way a robot would, and a planner that looks ahead could do better. Every robot knows exactly where it is, and all three setups can still read beacons while jammed.
+**What this doesn't show.** The repeat covers only the two ends and only the plain controller; the steps in between, and the controller with a job list, rest on 8 mines. The controller is a simple one that scores jobs the way a robot would, and a planner that looks ahead could do better. Every robot knows exactly where it is, and all three setups can still read beacons while jammed.
+
+### Step 18: what the ants' crowd rules are worth
+
+The colony mine, 32 robots, 5 days, shared map, on 16 mines that no earlier run used (`scripts/step18.py`; the rules are in [how it works, section 14](how_it_works.md#14-ants-in-a-narrow-tunnel-when-to-turn-back)). One change at a time, means of the 16 mines:
+
+| Rules | Metal dug out | Oxide | Haulers' time blocked | Diggers' time digging | Scouts' time idle | Metal against the row above |
+|---|---|---|---|---|---|---|
+| As in step 16, bug included | 28.2% | 663 kg | 50% | 47% | 58% | – |
+| Clock bug fixed | 29.5% | 697 kg | 45% | 49% | 56% | +1.3 points, better on 12 of 16 (p = 0.18) |
+| **+ Leave a pile if another hauler is on it** | **34.4%** | **797 kg** | **24%** | **61%** | 53% | **+4.8 points, better on 15 of 16 (p < 0.001)** |
+| + Scouts carry rock when they have nothing to drill | 32.8% | 757 kg | 25% | 63% | 14% | −1.6 points, better on 5 of 16 (p = 0.14) |
+
+- **One ant-style rule pays, and it pays well: 16% more metal and 14% more oxide from the same robots.** In the realistic model it's the first rule borrowed from ants that clearly beats leaving it out. Trails and towing the dead didn't.
+- **Why it works:** haulers spread out. Time blocked falls from 45% to 24%. Haulers clear more faces, so diggers wait less (idle 26% of the time, not 39%) and cut more.
+- **It isn't cleaner mining.** The swarm digs more of everything: 26% more waste along with 18% more ore.
+- **Scouts who lend a hand don't help.** They stop waiting, but they take loads the haulers would have carried, and the haulers wait instead.
+
+*Two follow-ups are running: the same rule with nobody in charge, and with only 8 robots.*
+
+**Our predictions, written before the batch:**
+
+| Prediction | Result |
+|---|---|
+| Fixing the bug digs out more metal | Leaning that way (+1.3 points), not settled |
+| Leaving a busy pile cuts haulers' held-up time by a third or more | Right: 46% less time blocked |
+| ...but the extra metal is too small to be sure of | **Wrong.** It's the clearest gain in the colony runs |
+| Helping scouts halve their idle time and add less than 2 points | Right: idle falls from 53% to 14%, and nothing is gained |
 
 ### Other figures from the step 10 check
 

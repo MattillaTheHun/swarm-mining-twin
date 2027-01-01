@@ -29,7 +29,7 @@ average gap is under 3 points either way; full jamming, the swarm is ahead on at
 
     venv/bin/python scripts/step17.py
     venv/bin/python scripts/step17.py --report
-    venv/bin/python scripts/step17.py --figure      ->  media/step17.png
+    venv/bin/python scripts/step17.py --figure --repeat runs/step17_confirm      ->  media/step17.png
 
 Finished runs are kept, so an interrupted batch resumes. Illustrative model.
 """
@@ -88,7 +88,7 @@ def paired(metal, a, b):
     return d, d.mean(), *np.percentile(draws, [2.5, 97.5])
 
 
-def figure(out, path):
+def figure(out, path, repeat=None):
     sys.path.insert(0, str(ROOT))
     from viz import style as S
     S.apply()
@@ -115,8 +115,17 @@ def figure(out, path):
                 bx.plot([100 * q + off] * 2, [lo, hi], color=look[side][0], lw=2, solid_capstyle="round")
                 bx.plot([100 * q + off], [mean], look[side][2], color=look[side][0], ms=7, mec=S.SURFACE, mew=1.5,
                         label=f"against {look[side][3][0].lower() + look[side][3][1:]}" if q == SHARES[-1] else None)
+    again = load(repeat) if repeat else {}
+    for q in SHARES:
+        g = paired({k: r["metal_pct"] for k, r in again.items()}, ("swarm", q), ("boss", q))
+        if g:
+            d, mean, lo, hi = g
+            bx.plot([100 * q + 6] * 2, [lo, hi], color=S.INK, lw=2, solid_capstyle="round")
+            bx.plot([100 * q + 6], [mean], "^", color=S.INK, ms=8, mec=S.SURFACE, mew=1.5,
+                    label=f"one controller, repeated on {len(d)} new mines" if q == SHARES[-1] else None)
     bx.axhline(0, color=S.INK_2, lw=1)
     bx.set_title("Swarm's lead, points (95% range)", loc="left", fontsize=11, color=S.INK)
+    bx.set_ylim(None, 15.5)
     bx.legend(frameon=False, loc="upper left", fontsize=9)
     for a in (ax, bx):
         a.set_xticks([100 * q for q in SHARES], [f"{100 * q:.0f}%" for q in SHARES])
@@ -164,9 +173,10 @@ if __name__ == "__main__":
     ap.add_argument("--out", default=str(ROOT / "runs/step17"))
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--figure", action="store_true")
+    ap.add_argument("--repeat", help="folder of a second batch on other mines, added to the figure")
     a = ap.parse_args()
     if a.figure:
-        figure(a.out, ROOT / "media/step17.png")
+        figure(a.out, ROOT / "media/step17.png", a.repeat)
         sys.exit()
     Path(a.out).mkdir(parents=True, exist_ok=True)
     failed = 0
