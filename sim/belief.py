@@ -27,8 +27,11 @@ class GPBelief:
         self.mean = np.full(shape, float(prior_mean))
         self.std = np.full(shape, float(signal_std))
         self.n_readings = 0
-        rr, cc = np.indices(shape)
-        self._all_xy = np.stack([rr.ravel(), cc.ravel()], axis=1).astype(float)
+        # how strongly two cells inform each other depends only on the offset between them, so every
+        # possible offset is worked out once and looked up from then on
+        h, w = shape
+        dr, dc = np.mgrid[1 - h:h, 1 - w:w].astype(float)
+        self._by_offset = self.signal_var * np.exp(-0.5 * (dr ** 2 + dc ** 2) / length_scale ** 2)
 
     # --- step 1: fuse readings per cell -------------------------------------
     def reset(self):
@@ -54,9 +57,13 @@ class GPBelief:
         return mask, value, var
 
     # --- step 2: GP regression across space ---------------------------------
-    def _kernel(self, a, b):
-        d2 = ((a[:, None, :] - b[None, :, :]) ** 2).sum(-1)
-        return self.signal_var * np.exp(-0.5 * d2 / self.length_scale ** 2)
+    def _kernel(self, rows, cols):
+        """Covariance of each given cell with every cell of the map: one row per given cell."""
+        h, w = self.shape
+        out = np.empty((len(rows), h * w))
+        for i, (r, c) in enumerate(zip(rows.tolist(), cols.tolist())):
+            out[i] = self._by_offset[h - 1 - r:2 * h - 1 - r, w - 1 - c:2 * w - 1 - c].ravel()
+        return out
 
     def refit(self):
         mask, value, var = self.fused()
@@ -66,15 +73,14 @@ class GPBelief:
         if idx.size > self.max_points:      # keep the most precise cells
             keep = np.argsort(-self.sum_w.ravel()[idx], kind="stable")[: self.max_points]
             idx = np.sort(idx[keep])
-        x_obs = self._all_xy[idx]
         y = value.ravel()[idx] - self.prior_mean
         noise = var.ravel()[idx]
-        k_oo = self._kernel(x_obs, x_obs) + np.diag(noise + 1e-9)
+        k_oa = self._kernel(*np.divmod(idx, self.shape[1]))
+        k_oo = k_oa[:, idx] + np.diag(noise + 1e-9)
         chol = cho_factor(k_oo, lower=True)
         alpha = cho_solve(chol, y)
-        k_ao = self._kernel(self._all_xy, x_obs)
-        mean = self.prior_mean + k_ao @ alpha
-        v = solve_triangular(chol[0], k_ao.T, lower=True)
+        mean = self.prior_mean + np.ascontiguousarray(k_oa.T) @ alpha
+        v = solve_triangular(chol[0], k_oa, lower=True)
         var_post = np.maximum(self.signal_var - (v ** 2).sum(0), 1e-8)
         self.mean = mean.reshape(self.shape)
         self.std = np.sqrt(var_post).reshape(self.shape)
