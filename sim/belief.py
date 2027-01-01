@@ -9,6 +9,8 @@ Two steps, both "Gaussian fusion":
 
 The same class is used twice: for ore grade (% TREO) and for leach recovery.
 """
+import hashlib
+
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve, solve_triangular
 
@@ -65,7 +67,17 @@ class GPBelief:
             out[i] = self._by_offset[h - 1 - r:2 * h - 1 - r, w - 1 - c:2 * w - 1 - c].ravel()
         return out
 
-    def refit(self):
+    def refit(self, memo=None):
+        """Rebuild the map. `memo` (a dict) lets robots who have heard exactly the same readings share the work."""
+        if memo is not None:
+            key = hashlib.sha256(self.sum_w.tobytes() + self.sum_wx.tobytes()).digest()
+            if key not in memo:
+                self.refit()
+                memo[key] = self.mean, self.std
+                if len(memo) > 64:
+                    del memo[next(iter(memo))]      # the oldest
+            self.mean, self.std = (a.copy() for a in memo[key])
+            return
         mask, value, var = self.fused()
         idx = np.flatnonzero(mask.ravel())
         if idx.size == 0:
@@ -81,7 +93,9 @@ class GPBelief:
         alpha = cho_solve(chol, y)
         gain, known = np.empty(k_oa.shape[1]), np.empty(k_oa.shape[1])
         for a in range(0, k_oa.shape[1], 480):      # a few hundred cells at a time: same numbers, less memory traffic
-            k = np.asfortranarray(k_oa[:, a:a + 480])
+            k = np.empty((idx.size, min(480, k_oa.shape[1] - a)), order="F")
+            for i in range(0, idx.size, 32):        # a plain copy, but in small blocks it's several times faster
+                k[i:i + 32] = k_oa[i:i + 32, a:a + 480]
             gain[a:a + 480] = k.T @ alpha
             known[a:a + 480] = (solve_triangular(chol[0], k, lower=True, overwrite_b=True) ** 2).sum(0)
         self.mean = (self.prior_mean + gain).reshape(self.shape)

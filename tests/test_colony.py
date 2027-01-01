@@ -7,6 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from sim.belief import GPBelief  # noqa: E402
 from sim.config import SimConfig  # noqa: E402
 from sim.simulation import Simulation  # noqa: E402
 
@@ -173,3 +174,21 @@ def test_haulers_leave_a_crowded_pile_alone(comms):
         if sim.knowledge is not None:
             sim.knowledge.exchange(end_of_tick=True)
         assert (sim.swarm._choose_pile(haulers[0]) is not None) == goes
+
+
+def test_sharing_the_map_work_changes_nothing():
+    rng = np.random.default_rng(3)
+    memo, maps = {}, []
+    for reuse in (None, memo, memo):
+        gp = GPBelief((20, 30), 0.3, 0.4, 2.5)
+        r = np.random.default_rng(3)
+        gp.add(r.integers(0, 20, 40), r.integers(0, 30, 40), r.random(40), 0.1)
+        gp.refit(reuse)
+        maps.append(gp)
+    assert len(memo) == 1
+    assert all(np.array_equal(maps[0].mean, m.mean) and np.array_equal(maps[0].std, m.std) for m in maps[1:])
+    maps[1].mean[0, 0] = 99.0                                       # one robot's copy is its own
+    assert maps[2].mean[0, 0] != 99.0
+    maps[2].add([5], [5], [rng.random()], 0.1)
+    maps[2].refit(memo)
+    assert len(memo) == 2 and not np.array_equal(maps[2].mean, maps[0].mean)

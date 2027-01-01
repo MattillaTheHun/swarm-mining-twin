@@ -59,6 +59,7 @@ class Knowledge:
         self.tunnel = np.repeat(sim.mine.tunnel[None], n + 1, 0)
         self.boss = self.cfg.comms == "boss"                     # step 17: one controller, one map, and it gives the orders
         shared = RobotMap(sim) if self.boss else None
+        self.memo = {log: {} for log in LOGS}                   # robots with the same news needn't work it out twice
         self.maps = {r.id: shared or RobotMap(sim) for r in sim.robots if r.role != "hauler"}
         self.groups = [[i] for i in range(n + 1)]           # who could hear whom at the last check
         self.checked = [{} for _ in sim.robots]             # hauler -> {digger: tick it last went to look}
@@ -195,7 +196,7 @@ class Knowledge:
         sim, cfg = self.sim, self.cfg
         n = self._size("grade")
         sim.sensing.rebuild(m.grade, self.known["grade"][agent, :n])
-        m.grade.refit()
+        m.grade.refit(self.memo["grade"])
         for log, gp in (("hard", m.hard), ("rec", m.rec)):
             data = getattr(self, log)
             mask = self.known[log][agent, : len(data)]
@@ -204,7 +205,7 @@ class Knowledge:
             a = np.array(data)[mask]
             gp.reset()
             gp.add(a[:, 0].astype(int), a[:, 1].astype(int), a[:, 2], a[:, 3])
-            gp.refit()
+            gp.refit(self.memo[log])
         m.dig = np.exp(m.hard.mean)
 
     def map_of(self, r):
