@@ -14,8 +14,18 @@ Prediction, written before this batch (after a 6-mine trial of the first three, 
 out more metal than "old"; "turns" cuts the time haulers are held up by a third or more, but the extra metal is too
 small to be sure of; "help" cuts scouts' idle time by half and adds less than 2 points of metal.
 
+Added after that batch, which used the shared map, so every robot heard who was going where. "turns" paid (+4.8 points,
+better on 15 of 16). Two follow-ups, with predictions written before they ran:
+- crowd   the same rule with nobody in charge and no network, where a hauler only knows what it has heard from robots in
+          radio reach. Same 16 mines; the runs with the rule are step 17's. Prediction: it still pays, but less than half
+          as much, and is better on at least 11 of 16.
+- small   the same rule on the original mine with 8 robots (20 mines, 14 days; the runs without it are the step 16
+          recheck's). Prediction: no measurable difference, because four haulers aren't a crowd.
+
     venv/bin/python scripts/step18.py
     venv/bin/python scripts/step18.py --report
+    venv/bin/python scripts/step18.py --follow-up --out runs/step18_followup
+                                        (needs the results of step 17's second run and the step 16 recheck)
 
 Finished runs are kept, so an interrupted batch resumes. Illustrative model.
 """
@@ -31,6 +41,7 @@ from scipy.stats import wilcoxon
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 DAY = 1440
 MINES = range(101, 117)
@@ -38,6 +49,8 @@ COLONY = dict(width=120, height=80, n_veins=16, n_robots=32, n_diggers=8, n_bays
               swap_relocating=True, ring_relocating=True)
 ARMS = {"old": {}, "fixed": dict(keep_trying=True), "turns": dict(keep_trying=True, max_at_pile=1),
         "help": dict(keep_trying=True, max_at_pile=1, scouts_haul=True)}
+CROWD = {"crowd": dict(comms="swarm", keep_trying=True)}        # step 17's swarm, without the rule
+SMALL_MINES = [42] + list(range(1, 20))
 
 
 def one(job):
@@ -45,7 +58,7 @@ def one(job):
     from sim.config import SimConfig
     from sim.simulation import Simulation
     t0 = time.time()
-    sim = Simulation(SimConfig.realistic(seed=seed, ticks=int(days * DAY), **COLONY, **ARMS[arm]), record_frames=False)
+    sim = Simulation(SimConfig.realistic(seed=seed, ticks=int(days * DAY), **COLONY, **{**ARMS, **CROWD}[arm]), record_frames=False)
     summary = sim.run()
     m = sim.mine
     ore, dug = m.ore_mask() & ~m.yard, m.dug_tick >= 0
@@ -56,6 +69,38 @@ def one(job):
                summary=summary)
     Path(out, f"{arm}__{seed}.json").write_text(json.dumps(res, default=float))
     return arm, seed, res["seconds"]
+
+
+def small(job):
+    """The original 8-robot mine with the rule, saved the way the step 16 recheck saves its runs."""
+    import step16_recheck as rc
+    seed, out = job
+    rc.SETUPS["4 haulers, turns"] = {**rc.SETUPS["4 haulers, fixed"], "max_at_pile": 1}
+    return rc.one((seed, "4 haulers, turns", 14 * DAY, out))
+
+
+def compare(label, with_rule, without):
+    d = np.array([with_rule[s] / without[s] - 1 for s in sorted(with_rule) if without.get(s)]) * 100
+    diff = np.array([with_rule[s] - without[s] for s in sorted(with_rule) if s in without])
+    total = 100 * (sum(with_rule[s] for s in with_rule if s in without) / sum(without[s] for s in with_rule if s in without) - 1)
+    print(f"{label}: {np.mean(list(without.values())):.1f} -> {np.mean(list(with_rule.values())):.1f}, total {total:+.1f}%, "
+          f"median mine {np.median(d):+.1f}%, better on {(diff > 0).sum()} of {len(diff)} (p = {wilcoxon(diff).pvalue:.4f})")
+
+
+def follow_up(out, workers):
+    runs = Path(out).parent
+    jobs = [(one, (s, "crowd", 5, out)) for s in MINES if not Path(out, f"crowd__{s}.json").exists()]
+    jobs += [(small, (s, out)) for s in SMALL_MINES if not Path(out, f"4 haulers, turns__{s}.json").exists()]
+    print(f"{len(jobs)} runs on {workers} workers, started {time.strftime('%H:%M')}", flush=True)
+    with ProcessPoolExecutor(workers) as ex:
+        for i, f in enumerate(as_completed([ex.submit(fn, j) for fn, j in jobs]), 1):
+            print(time.strftime("%H:%M"), f"{i}/{len(jobs)}", *f.result(), flush=True)
+    read = lambda d, name, key: {int(f.stem.split("__")[1]): key(json.loads(f.read_text()))       # noqa: E731
+                                 for f in Path(d).glob(f"{name}__*.json")}
+    metal, kg = (lambda r: r["metal_pct"]), (lambda r: r["summary"]["kg_treo_recovered"])
+    for what, key in (("metal %", metal), ("oxide kg", kg)):
+        compare(f"nobody in charge, 32 robots, {what}", read(runs / "step17_confirm", "swarm_0", key), read(out, "crowd", key))
+    compare("8 robots, shared map, oxide kg", read(out, "4 haulers, turns", kg), read(runs / "step16_recheck", "4 haulers, fixed", kg))
 
 
 def report(out):
@@ -90,8 +135,12 @@ if __name__ == "__main__":
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--out", default=str(ROOT / "runs/step18"))
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--follow-up", action="store_true")
     a = ap.parse_args()
     Path(a.out).mkdir(parents=True, exist_ok=True)
+    if a.follow_up:
+        follow_up(a.out, a.workers)
+        sys.exit()
     failed = 0
     if not a.report:
         jobs = [(s, arm, a.days, a.out) for s in a.seeds for arm in ARMS if not Path(a.out, f"{arm}__{s}.json").exists()]
