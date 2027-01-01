@@ -66,10 +66,11 @@ class MineMap:
     def _build_portal(self):
         self.mid = self.h // 2
         self.yard = np.zeros((self.h, self.w), dtype=bool)
-        self.yard[self.mid - 3:self.mid + 4, 0:3] = True       # 7 x 3 surface yard
+        half = max(3, self.cfg.n_bays - 1)                     # the yard grows if more than 4 bays need room
+        self.yard[self.mid - half:self.mid + half + 1, 0:3] = True       # 7 x 3 surface yard
         self.entrance = (self.mid, 2)                          # where robots "arrive home"
         self.dump = (self.mid, 1)
-        self.bays = [(self.mid - 3 + 2 * i, 0) for i in range(4)][: self.cfg.n_bays]
+        self.bays = [(self.mid - half + 2 * i, 0) for i in range(self.cfg.n_bays)]
         self.drift_start = (self.mid, 3)
 
     def _make_veins(self, rng):

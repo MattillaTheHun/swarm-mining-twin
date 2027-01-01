@@ -89,10 +89,13 @@ if __name__ == "__main__":
                 if not Path(a.out, f"{c}_{n}__{s}.json").exists()]
         print(f"{len(jobs)} runs on {a.workers} workers, started {time.strftime('%H:%M')}", flush=True)
         with ProcessPoolExecutor(a.workers) as ex:
-            futs = {ex.submit(one, j): j for j in jobs}
+            futs, failed = {ex.submit(one, j): j for j in jobs}, 0
             for i, f in enumerate(as_completed(futs), 1):
                 try:
                     print(time.strftime("%H:%M"), f"{i}/{len(jobs)}", *f.result(), flush=True)
                 except Exception as e:      # one bad mine must not sink the batch
+                    failed += 1
                     print(f"FAILED {futs[f][:3]}: {e!r}", flush=True)
     report(a.out)
+    if not a.report and failed:
+        sys.exit(f"{failed} of {len(jobs)} runs failed: the table above is missing them")
