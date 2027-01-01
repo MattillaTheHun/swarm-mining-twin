@@ -782,12 +782,22 @@ The colony mine, 32 robots, 5 days, shared map, on 16 mines that no earlier run 
 | **+ Leave a pile if another hauler is on it** | **34.4%** | **797 kg** | **24%** | **61%** | 53% | **+4.8 points, better on 15 of 16 (p < 0.001)** |
 | + Scouts carry rock when they have nothing to drill | 32.8% | 757 kg | 25% | 63% | 14% | −1.6 points, better on 5 of 16 (p = 0.14) |
 
-- **One ant-style rule pays, and it pays well: 16% more metal and 14% more oxide from the same robots.** In the realistic model it's the first rule borrowed from ants that clearly beats leaving it out. Trails and towing the dead didn't.
+- **One ant-style rule pays, as long as everyone can hear each other: 16% more metal and 14% more oxide from the same robots.** In the realistic model it's the first rule borrowed from ants that clearly beats leaving it out. Trails and towing the dead didn't.
 - **Why it works:** haulers spread out. Time blocked falls from 45% to 24%. Haulers clear more faces, so diggers wait less (idle 26% of the time, not 39%) and cut more.
 - **It isn't cleaner mining.** The swarm digs more of everything: 26% more waste along with 18% more ore.
 - **Scouts who lend a hand don't help.** They stop waiting, but they take loads the haulers would have carried, and the haulers wait instead.
 
-*Two follow-ups are running: the same rule with nobody in charge, and with only 8 robots.*
+**Two follow-ups: does leaving a busy pile still pay with no network, or with a small fleet?** Each mine compared with itself (`scripts/step18.py --follow-up`):
+
+| Where | Without the rule | With it | Better on |
+|---|---|---|---|
+| 32 robots, shared map (the table above) | 29.5% of the metal | 34.4% | 15 of 16 (p < 0.001) |
+| 32 robots, no network, nobody in charge | 31.6% of the metal | 32.0% | 10 of 16 (p = 0.43) |
+| 8 robots, shared map, 14 days | 463 kg oxide | 461 kg | 10 of 20 (p = 0.45) |
+
+- **With no network, it clears the traffic and gains nothing.** Haulers were blocked less on all 16 mines (35% of the time, down from 50%), and diggers dug more. But the extra rock was nearly all waste: 19% more waste, 2% more ore. We haven't traced why.
+- **With 8 robots there's no crowd to avoid,** so the rule makes no difference.
+- **With this rule on, a network may be worth having.** On the same 16 mines the shared map dug out 34.4% and the swarm with no network 32.0% (ahead on 4 of 16, p = 0.05). We didn't set out to test that, so treat it as a hint. Step 16 saw no difference, without the rule.
 
 **Our predictions, written before the batch:**
 
@@ -797,6 +807,8 @@ The colony mine, 32 robots, 5 days, shared map, on 16 mines that no earlier run 
 | Leaving a busy pile cuts haulers' held-up time by a third or more | Right: 46% less time blocked |
 | ...but the extra metal is too small to be sure of | **Wrong.** It's the clearest gain in the colony runs |
 | Helping scouts halve their idle time and add less than 2 points | Right: idle falls from 53% to 14%, and nothing is gained |
+| *Follow-up:* with no network the rule still pays, less than half as much, on at least 11 of 16 mines | **Wrong.** No gain we can measure, 10 of 16 |
+| *Follow-up:* with 8 robots, no measurable difference | Right |
 
 ### Other figures from the step 10 check
 
