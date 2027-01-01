@@ -23,6 +23,7 @@ before its first run) helps the controller when jammed, but the swarm is still a
 
     venv/bin/python scripts/step17.py
     venv/bin/python scripts/step17.py --report
+    venv/bin/python scripts/step17.py --figure      ->  media/step17.png
 
 Finished runs are kept, so an interrupted batch resumes. Illustrative model.
 """
@@ -72,19 +73,70 @@ def load(out):
     return {(r["comms"], r["share"], r["seed"]): r for r in runs}
 
 
+def paired(metal, a, b):
+    """a - b on each mine both have: (differences, mean, 95% range of the mean from resampling whole mines)."""
+    d = np.array([metal[k] - metal[(*b, k[2])] for k in sorted(metal) if k[:2] == a and (*b, k[2]) in metal])
+    if len(d) < 2:
+        return None
+    draws = d[np.random.default_rng(0).integers(0, len(d), (4000, len(d)))].mean(1)
+    return d, d.mean(), *np.percentile(draws, [2.5, 97.5])
+
+
+def figure(out, path):
+    sys.path.insert(0, str(ROOT))
+    from viz import style as S
+    S.apply()
+    plt = S.plt
+    R = load(out)
+    metal, days = {k: r["metal_pct"] for k, r in R.items()}, next(iter(R.values()))["days"]
+    mines = len({k[2] for k in metal})
+    look = {"swarm": ("#c98500", "-", "o", "Swarm: nobody in charge"), "boss": ("#3987e5", "-", "s", "One controller"),
+            "list": ("#9ec5f4", "--", "D", "Controller + list of 4 jobs")}
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(12.5, 4.9), dpi=130, gridspec_kw=dict(width_ratios=[1.25, 1], wspace=0.24))
+    for side, (col, dash, mark, label) in look.items():
+        pts = [(100 * q, np.mean([v for (c, x, _), v in metal.items() if (c, x) == (side, q)])) for q in SHARES
+               if any((c, x) == (side, q) for c, x, _ in metal)]
+        if pts:
+            ax.plot(*zip(*pts), color=col, ls=dash, lw=2, marker=mark, ms=7, mec=S.SURFACE, mew=1.5, label=label)
+    ax.set_ylim(0, None)
+    ax.set_title(f"Metal dug out in {days:g} days, % of what's there", loc="left", fontsize=11, color=S.INK)
+    ax.legend(frameon=False, loc="lower left", fontsize=9)
+    for side, off in (("boss", -2.0), ("list", 2.0)):
+        for q in SHARES:
+            g = paired(metal, ("swarm", q), (side, q))
+            if g:
+                _, mean, lo, hi = g
+                bx.plot([100 * q + off] * 2, [lo, hi], color=look[side][0], lw=2, solid_capstyle="round")
+                bx.plot([100 * q + off], [mean], look[side][2], color=look[side][0], ms=7, mec=S.SURFACE, mew=1.5,
+                        label=f"against {look[side][3][0].lower() + look[side][3][1:]}" if q == SHARES[-1] else None)
+    bx.axhline(0, color=S.INK_2, lw=1)
+    bx.set_title("Swarm's lead, points (95% range)", loc="left", fontsize=11, color=S.INK)
+    bx.legend(frameon=False, loc="upper left", fontsize=9)
+    for a in (ax, bx):
+        a.set_xticks([100 * q for q in SHARES], [f"{100 * q:.0f}%" for q in SHARES])
+        a.set_xlabel("share of the time radio is jammed")
+        a.grid(axis="y", color=S.GRID, lw=0.8)
+        a.grid(axis="x", visible=False)
+        a.spines[:].set_visible(False)
+    fig.suptitle(f"32 robots, same {mines} mines, same jamming. Who decides?", x=0.125, ha="left", fontsize=13, color=S.INK)
+    fig.text(0.125, -0.03, "Illustrative model. Jammed robots can only talk within 1 m. Cut off from the controller, a robot "
+             "goes back to base for orders.", fontsize=8.5, color=S.MUTED)
+    fig.subplots_adjust(top=0.84)
+    fig.savefig(path, bbox_inches="tight", facecolor=S.PAGE)
+    print("wrote", path)
+
+
 def report(out):
     R = load(out)
     seeds = sorted({k[2] for k in R})
     metal = {k: r["metal_pct"] for k, r in R.items()}
-    rng = np.random.default_rng(0)
 
     def gap(a, b):
-        """Mean of a - b over the mines both have, with a 95% range from resampling whole mines."""
-        d = np.array([metal[(*a, s)] - metal[(*b, s)] for s in seeds if (*a, s) in metal and (*b, s) in metal])
-        if len(d) < 2:
+        g = paired(metal, a, b)
+        if g is None:
             return "-"
-        lo, hi = np.percentile(d[rng.integers(0, len(d), (4000, len(d)))].mean(1), [2.5, 97.5])
-        return f"{d.mean():+5.1f} ({lo:+.1f} to {hi:+.1f}), ahead on {(d > 0).sum()} of {len(d)}"
+        d, mean, lo, hi = g
+        return f"{mean:+5.1f} ({lo:+.1f} to {hi:+.1f}), ahead on {(d > 0).sum()} of {len(d)}"
 
     print("Share of the mine's metal dug out, mean over the mines\n")
     print(f"{'jammed':>7s}" + "".join(f"{c:>8s}" for c in SIDES) + f"   {'swarm minus boss, points':44s} swarm minus list, points")
@@ -105,7 +157,11 @@ if __name__ == "__main__":
     ap.add_argument("--workers", type=int, default=10)
     ap.add_argument("--out", default=str(ROOT / "runs/step17"))
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--figure", action="store_true")
     a = ap.parse_args()
+    if a.figure:
+        figure(a.out, ROOT / "media/step17.png")
+        sys.exit()
     Path(a.out).mkdir(parents=True, exist_ok=True)
     failed = 0
     if not a.report:
