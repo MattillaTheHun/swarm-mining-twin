@@ -356,7 +356,7 @@ const STORY := [
 		"caption": "Out of radio range, it works alone. Lidar on the tunnel walls corrects its drifting wheels (Kalman filter)"}],
 	[32.0, {"seek": 3879.6, "speed": 0.35, "cam": "follow:2", "dist": 3.0, "mind": false, "caption": "The last slab lets go. The pace comes from rock strength; the falling pieces are for show"}],
 	[40.0, {"seek": 600, "speed": 600, "cam": "overview", "layers": "map,cables,fill",
-		"caption": "Noisy readings become an ore map (a Gaussian process). This is the portal's copy; each robot carries its own"}],
+		"caption": "Noisy readings become an ore map (a Gaussian process). This is the portal's copy; each scout and digger carries its own"}],
 	[48.0, {"seek": 5400, "speed": 300, "layers": "veins,xray,holes",
 		"caption": "The truth they never see: the real vein, and the probe holes that found it"}],
 	[55.0, {"seek": 9000, "speed": 120, "layers": "beacons,cables,fill,labels", "cinematic": true,

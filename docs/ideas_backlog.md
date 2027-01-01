@@ -40,11 +40,9 @@ These ideas are parked for later and are not built. They're roughly ordered by h
   - **Hauler payload** from motor current and hydraulic pressure, as real loaders weigh their buckets.
   - **Battery health** from charge curves, to schedule pack replacement.
   - **Cutter wear** from rising energy per cell in rock of known strength.
-- **Version 2: a real colony (Matt's idea, Dec 25).** A mine four times the area (60 m × 40 m) with 32 robots, the same robots per square metre as today.
-  - **Why:** eight robots with three jobs is a small crew. Trails, traffic and division of labour are crowd effects, so they need a crowd.
-  - **It already runs:** `width=120, height=80, n_robots=32, n_diggers=8, n_bays=4`. A quick look at one mine for two days showed the first crowd effect, and it's a bad one: traffic jams, with up to 23 of the 32 robots blocked at once in the access drift.
-  - **What it needs:** more than one way in, or ants' traffic rules (backing out of a crowded tunnel, resting when it's busy); robots that can switch jobs; and faster code, because each run gets slower as the map fills with readings.
-  - **The test:** does output per robot hold up at 8, 16, 32 and 64 robots, and do trails start to pay?
+- **Version 2: a real colony (Matt's idea, Dec 25): started.** A mine four times the area (60 m × 40 m) with up to 32 robots now runs ([step 16](scale_sheet.md#step-16-a-real-colony-8-to-32-robots-on-a-bigger-mine)), and so does a test of one controller against nobody in charge ([step 17](scale_sheet.md#step-17-one-controller-or-nobody-in-charge)) and two of the ants' crowd rules ([step 18](scale_sheet.md#step-18-what-the-ants-crowd-rules-are-worth)).
+  - **Still to try:** 64 robots (the first runs crashed, now fixed); a second way in; backing out of a crowded tunnel, as the ants do; whether trails start to pay with a crowd; losing half of 32 robots.
+  - **A stronger controller:** ours scores jobs the way a robot would. One that plans the whole fleet ahead would be a harder opponent for the swarm.
 - **Many levels: from one slice to a whole mine (Matt's idea, Dec 20; aimed at the Unreal phase).**
   - **Where we are:** the sim mines one horizontal slice of a steep vein. That's roughly one level, or one cut of a cut-and-fill stope (in overhand cut-and-fill, the fill you place becomes the floor for the next cut up). Real steep-vein mines stack many levels, typically tens of metres apart. A ramp or shaft joins them, and the mine keeps going down for as long as the ore pays.
   - **Depth makes each kilogram cost more:** longer hauls and travel time, hotter rock (roughly 25–30 °C more per km), higher rock stress (slower digging, more support, rockbursts), more water to pump and more air to move. So the cut-off grade rises with depth and the margin per kg falls. The question is at what depth the next level stops paying for itself, which is the stopping rule (Next, item 2) asked one level at a time.

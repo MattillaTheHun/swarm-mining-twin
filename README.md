@@ -4,7 +4,7 @@
 
 ![Robots dig toward a hidden vein, each choosing its own rock, while the map of the ore fills in](media/godot/no_gps.webp)
 
-*A 3D replay of one simulated week. Each robot chooses its own rock (gold is its pick, white came close), finds its way by lidar, and carries its own map. The last scene shows the real vein, which the robots never see.*
+*A 3D replay of one simulated week. Every scout and digger chooses its own rock (gold is its pick, white came close) from its own map, haulers fetch what's been dug, and all of them find their way by lidar. The last scene shows the real vein, which the robots never see.*
 
 ## What happens when you take things away
 
